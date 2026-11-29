@@ -157,6 +157,39 @@ Reglas comunes:
    - Cerrar sesión, borrar mi cuenta y "Acerca de" (cita al artículo del profesor).
 8. **Extras:** Me debes, Wrapped, calendario, coach.
 
+### Diseño aprobado (sesión 1, 28/11/2026)
+El prototipo navegable es `docs/diseno.html`. Se abre en el celular con `python3 -m http.server 8765` dentro de `docs/` y `adb reverse tcp:8765 tcp:8765`. Es la referencia visual de cada pantalla.
+
+**Colores** (el tema sigue al sistema por defecto, y en Ajustes → Apariencia se elige Oscuro, Claro o Sistema):
+
+| Uso | Oscuro | Claro |
+|---|---|---|
+| Fondo | #0C0D22 | #F6F5FB |
+| Tarjeta | #15172E | #FFFFFF |
+| Tarjeta alta (chips, íconos) | #1D2040 | #EFEDF8 |
+| Borde | #2A2D4D | #E4E1F0 |
+| Texto | #F4F2FF | #14152B |
+| Texto suave | #A6A3C4 | #5B5878 |
+| Principal (botones; texto encima #FFFFFF) | #7C3AED | #6D28D9 |
+| Texto morado / activo | #C4B5FD | #6D28D9 |
+| Entra plata | #34D399 | #047857 |
+| Sale plata | #FB7185 | #BE123C |
+| Aviso (texto / fondo / borde) | #FBBF24 / ámbar 12% / ámbar 40% | #92400E / #FEF3C7 / #FCD34D |
+| Barra de abajo | #11122A | #FFFFFF |
+| Torta por categoría | #A78BFA #38BDF8 #F472B6 #FBBF24 #FB923C #818CF8 #64748B | #7C3AED #0284C7 #DB2777 #D97706 #EA580C #4F46E5 #64748B |
+
+Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre + / − y una flecha, no solo color.
+
+**Letra:** Plus Jakarta Sans (`@expo-google-fonts/plus-jakarta-sans`), con pesos 400, 600, 700 y 800. Montos con números de ancho fijo (`fontVariant: ['tabular-nums']`). Tamaños: monto grande 40/800, título 26/700, subtítulo 18/700, texto 16/400, detalle 13, mínimo 12.
+
+**Medidas:**
+- Espacios: 4, 8, 12, 16, 24 y 32.
+- Bordes redondeados: campos 12, tarjetas 16, hoja inferior 24, chips y botones redondos.
+- Toques de 48 como mínimo.
+- Íconos de trazo 2 en 16, 20 y 24 (estilo Lucide: `lucide-react-native`).
+
+**Componentes base:** Botón (principal, secundario y Google), Tarjeta, FilaMovimiento, Chip (filtro y categoría), Campo de texto, Aviso, Interruptor, Selector de tema, Hoja inferior y Barra de abajo con 5 botones (Inicio, Movimientos, + Anotar, Reportes y Ajustes). La barra se oculta en Bienvenida, Activar y Anotar efectivo.
+
 ## 10. Sesiones (en orden)
 | # | Sesión | Termina cuando |
 |---|---|---|
@@ -207,7 +240,7 @@ Reglas comunes:
 | # | Estado | Fecha | Notas para la siguiente sesión |
 |---|---|---|---|
 | 0 | Hecha | 28/11/2026 | Cambios guardados en `borrador-play` (PR #2 a `dev`); falta que un compañero lo apruebe para unirlo. La versión 5 (1.0.0) está aprobada y activa en "Prueba cerrada - Alpha" desde el 28/11. Testers: solo algunos; recordar al usuario completar 12–15 antes del 30/11 |
-| 1 | Pendiente | | |
+| 1 | Hecha | 28/11/2026 | Diseño aprobado por el usuario en su celular (vivo V2418), con modo oscuro y claro. Detalle en "Diseño aprobado" (sección 9) y prototipo en `docs/diseno.html`. Sesión 2: pasar los colores a NativeWind con modo oscuro y claro, cargar Plus Jakarta Sans y armar los componentes base. El usuario quiere ver la app compilada en su celular |
 | 2 | Pendiente | | |
 | 3 | Pendiente | | |
 | 4 | Pendiente | | |

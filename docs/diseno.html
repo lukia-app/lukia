@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LukIA · prototipo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<script>
+  // Tema antes de pintar para que no parpadee
+  try {
+    var t = localStorage.getItem('tema');
+    if (t !== 'claro' && t !== 'oscuro') t = matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'oscuro';
+    document.documentElement.dataset.tema = t;
+  } catch (e) { document.documentElement.dataset.tema = 'oscuro'; }
+</script>
+<style>
+:root {
+  --fondo: #0C0D22; --tarjeta: #15172E; --alta: #1D2040; --borde: #2A2D4D;
+  --texto: #F4F2FF; --suave: #A6A3C4; --principal: #7C3AED; --sobre-principal: #FFFFFF; --brillo: #C4B5FD;
+  --entra: #34D399; --sale: #FB7185; --aviso: #FBBF24; --aviso-fondo: rgba(251,191,36,.12); --aviso-borde: rgba(251,191,36,.4);
+  --barra: #11122A; --glow: rgba(124,58,237,.45); --hero: #241B52; --velo: rgba(5,6,20,.7);
+  --c1: #A78BFA; --c2: #38BDF8; --c3: #F472B6; --c4: #FBBF24; --c5: #FB923C; --c6: #818CF8; --c7: #64748B;
+  color-scheme: dark;
+}
+[data-tema="claro"] {
+  --fondo: #F6F5FB; --tarjeta: #FFFFFF; --alta: #EFEDF8; --borde: #E4E1F0;
+  --texto: #14152B; --suave: #5B5878; --principal: #6D28D9; --brillo: #6D28D9;
+  --entra: #047857; --sale: #BE123C; --aviso: #92400E; --aviso-fondo: #FEF3C7; --aviso-borde: #FCD34D;
+  --barra: #FFFFFF; --glow: rgba(109,40,217,.25); --hero: #EDE7FF; --velo: rgba(20,21,43,.45);
+  --c1: #7C3AED; --c2: #0284C7; --c3: #DB2777; --c4: #D97706; --c5: #EA580C; --c6: #4F46E5; --c7: #64748B;
+  color-scheme: light;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+body { font: 400 16px/1.5 'Plus Jakarta Sans', system-ui, sans-serif; transition: background .2s, color .2s; }
+a { color: var(--brillo); }
+button { font: inherit; color: inherit; cursor: pointer; }
+h1, h2, p { margin: 0; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ico { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ico.s { width: 20px; height: 20px; }
+.ico.xs { width: 16px; height: 16px; }
+:focus-visible { outline: 2px solid var(--brillo); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.pantalla { display: none; flex-direction: column; gap: 14px; max-width: 480px; margin: 0 auto; min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 104px); }
+.pantalla.activa { display: flex; }
+.pantalla.sin-barra { padding-bottom: calc(env(safe-area-inset-bottom) + 28px); }
+.titulo { font-size: 26px; font-weight: 700; line-height: 1.25; }
+.suave { color: var(--suave); }
+.etiqueta { font-size: 13px; font-weight: 700; color: var(--suave); letter-spacing: .3px; }
+
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px; }
+.boton { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border-radius: 999px; border: 0;
+  background: var(--principal); color: var(--sobre-principal); font-size: 16px; font-weight: 700; text-decoration: none;
+  box-shadow: 0 0 24px var(--glow); transition: transform .1s, filter .1s; }
+.boton:active, .fila:active, .chip:active { filter: brightness(1.15); transform: scale(.98); }
+.boton.sec { background: transparent; color: var(--texto); border: 1px solid var(--borde); box-shadow: none; font-weight: 600; min-height: 52px; }
+.boton.google { background: #FFFFFF; color: #14152B; box-shadow: none; border: 1px solid var(--borde); }
+.chip { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--borde); background: var(--alta); color: var(--texto);
+  font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.chip[aria-pressed="true"], .chip[aria-checked="true"] { background: var(--principal); border-color: var(--principal); color: var(--sobre-principal); }
+.chip.revisar { border-color: var(--aviso-borde); background: var(--aviso-fondo); color: var(--aviso); }
+.aviso { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--aviso-fondo);
+  border: 1px solid var(--aviso-borde); font-size: 14px; }
+.aviso .ico { color: var(--aviso); }
+
+.fila { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; background: var(--tarjeta);
+  border: 1px solid var(--borde); border-radius: 16px; color: var(--texto); transition: transform .1s, filter .1s; }
+.fila .cuadro { width: 40px; height: 40px; border-radius: 12px; background: var(--alta); color: var(--brillo); display: flex; align-items: center; justify-content: center; flex: none; }
+.fila .info { flex: 1; min-width: 0; }
+.fila .nombre { display: block; font-size: 15px; font-weight: 600; }
+.fila .detalle { display: block; font-size: 13px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fila .monto { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.fila.por-revisar { background: var(--aviso-fondo); border-color: var(--aviso-borde); }
+.fila.por-revisar .cuadro { background: transparent; color: var(--aviso); }
+.fila.por-revisar .detalle { color: var(--aviso); }
+.entra { color: var(--entra); }
+.sale { color: var(--sale); }
+.lista { display: flex; flex-direction: column; gap: 8px; }
+.dia { display: flex; justify-content: space-between; margin-top: 4px; }
+
+.barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: none; justify-content: space-around; align-items: center;
+  height: calc(80px + env(safe-area-inset-bottom)); padding: 0 8px env(safe-area-inset-bottom); background: var(--barra); border-top: 1px solid var(--borde); }
+.barra.visible { display: flex; }
+.barra a { width: 68px; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font-size: 12px; font-weight: 600; color: var(--suave); text-decoration: none; }
+.barra a[aria-current="page"] { color: var(--brillo); font-weight: 700; }
+.barra .mas { width: 58px; height: 58px; margin-top: -26px; border-radius: 999px; background: var(--principal); color: var(--sobre-principal); box-shadow: 0 0 24px var(--glow); }
+
+.velo { position: fixed; inset: 0; z-index: 10; background: var(--velo); display: flex; align-items: flex-end; justify-content: center; }
+.velo[hidden] { display: none; }
+.hoja { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 16px; padding: 12px 20px calc(env(safe-area-inset-bottom) + 24px);
+  background: var(--tarjeta); border-top: 1px solid var(--borde); border-radius: 24px 24px 0 0; animation: sube .22s ease-out; }
+@keyframes sube { from { transform: translateY(40px); opacity: 0; } }
+.agarre { align-self: center; width: 40px; height: 4px; border-radius: 999px; background: var(--borde); }
+
+.interruptor { appearance: none; -webkit-appearance: none; margin: 0; flex: none; position: relative; width: 48px; height: 28px; border-radius: 999px; background: var(--borde); cursor: pointer; transition: background .15s; }
+.interruptor::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 999px; background: var(--suave); transition: transform .15s; }
+.interruptor:checked { background: var(--principal); }
+.interruptor:checked::after { transform: translateX(20px); background: #FFFFFF; }
+.opciones { padding: 0 16px; }
+.opcion { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; font-size: 15px; color: var(--texto); text-decoration: none; }
+.opcion + .opcion { border-top: 1px solid var(--borde); }
+.segmentos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px; background: var(--alta); }
+.segmentos button { min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--suave); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.segmentos button[aria-checked="true"] { background: var(--tarjeta); color: var(--texto); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-torta" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-celu" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-candado" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-bateria" viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-entra" viewBox="0 0 24 24"><path d="M17 7 7 17M17 17H7V7"/></symbol>
+  <symbol id="i-sale" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+  <symbol id="i-comida" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></symbol>
+  <symbol id="i-bus" viewBox="0 0 24 24"><path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></symbol>
+  <symbol id="i-libro" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></symbol>
+  <symbol id="i-persona" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-camara" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-enviar" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-flecha" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-abajo" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-salir" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-basura" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /></symbol>
+</svg>
+
+<!-- 1 · Bienvenida -->
+<section class="pantalla sin-barra" id="bienvenida" aria-label="Bienvenida" style="gap: 28px">
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 32px">
+    <div style="width: 168px; height: 168px; border-radius: 999px; background: radial-gradient(circle, var(--glow) 0%, transparent 70%); display: flex; align-items: center; justify-content: center">
+      <svg width="132" height="132" viewBox="0 0 100 100" role="img" aria-label="Logo de LukIA" style="filter: drop-shadow(0 0 10px var(--glow))">
+        <g stroke="#A78BFA" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M34 27 34 72 70.7 72 45.5 60.5 34 27M45.5 60.5 34 72"/></g>
+        <g fill="#EDE9FE" stroke="#8B5CF6" stroke-width="2.5"><circle cx="45.5" cy="60.5" r="4.5"/><circle cx="34" cy="72" r="4.5"/><circle cx="70.7" cy="72" r="4.5"/></g>
+        <path d="M34 15 36.5 24.5 46 27 36.5 29.5 34 39 31.5 29.5 22 27 31.5 24.5z" fill="#8B5CF6"/>
+      </svg>
+    </div>
+    <h1 style="font-size: 40px; font-weight: 800; letter-spacing: -1px">LukIA</h1>
+    <p class="suave" style="font-size: 18px; text-align: center">Lleva la cuenta de tu plata<br>sin anotar nada.</p>
+  </div>
+  <div class="lista" style="gap: 12px">
+    <div class="tarjeta" style="display: flex; gap: 14px; align-items: center; padding: 14px 16px; font-size: 15px"><svg class="ico" style="color: var(--brillo)"><use href="#i-campana"/></svg>Anota sola tus pagos de Yape, Plin y tu banco.</div>
+    <div class="tarjeta" style="display: flex; gap: 14px; align-items: center; padding: 14px 16px; font-size: 15px"><svg class="ico" style="color: var(--brillo)"><use href="#i-escudo"/></svg>Los nombres de personas no salen de tu celular.</div>
+    <div class="tarjeta" style="display: flex; gap: 14px; align-items: center; padding: 14px 16px; font-size: 15px"><svg class="ico" style="color: var(--brillo)"><use href="#i-celu"/></svg>Si cambias de celular, recuperas todo.</div>
+  </div>
+  <div style="margin-top: auto; display: flex; flex-direction: column; gap: 14px">
+    <a class="boton google" href="#activar"><span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 999px; border: 2px solid #4285F4; color: #4285F4; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center">G</span>Continuar con Google</a>
+    <p class="suave" style="font-size: 13px; text-align: center">Al continuar aceptas la <a href="#bienvenida">política de privacidad</a>.</p>
+  </div>
+</section>
+
+<!-- 2 · Activar lectura automática -->
+<section class="pantalla sin-barra" id="activar" aria-label="Activar lectura automática" style="gap: 18px">
+  <div class="etiqueta" style="color: var(--brillo)">PASO 1 DE 2</div>
+  <h1 class="titulo">Deja que LukIA anote por ti</h1>
+  <p class="suave">Cuando Yape o tu banco te avisan de un pago, LukIA lo anota solo. Para eso necesita leer esos avisos.</p>
+  <div class="tarjeta" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; font-size: 15px">
+    <div class="entra" style="font-size: 14px; font-weight: 700">Sí leo</div>
+    <div style="display: flex; gap: 10px"><svg class="ico s entra"><use href="#i-check"/></svg>Avisos de Yape, Plin y bancos: monto, comercio y hora.</div>
+    <div style="height: 1px; background: var(--borde)"></div>
+    <div class="sale" style="font-size: 14px; font-weight: 700">No leo</div>
+    <div style="display: flex; gap: 10px"><svg class="ico s sale"><use href="#i-x"/></svg>WhatsApp, mensajes ni otras apps.</div>
+    <div style="display: flex; gap: 10px"><svg class="ico s sale"><use href="#i-x"/></svg>Códigos de verificación.</div>
+  </div>
+  <div style="display: flex; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--hero); border: 1px solid var(--borde); font-size: 14px">
+    <svg class="ico" style="color: var(--brillo)"><use href="#i-candado"/></svg>Los nombres de quienes te yapean se quedan en tu celular. Nunca se suben a internet.
+  </div>
+  <div class="suave" style="display: flex; gap: 12px; font-size: 14px">
+    <svg class="ico"><use href="#i-bateria"/></svg>Paso 2: si tu celular es Xiaomi, Samsung o vivo, te enseñamos a quitarle el ahorro de batería a LukIA para que no deje de leer.
+  </div>
+  <div style="margin-top: auto; display: flex; flex-direction: column; gap: 12px">
+    <a class="boton" href="#inicio">Ir a los ajustes de Android</a>
+    <a class="boton sec" href="#inicio">Ahora no, prefiero anotar yo</a>
+  </div>
+</section>
+
+<!-- 3 · Inicio -->
+<section class="pantalla" id="inicio" aria-label="Inicio">
+  <header>
+    <div class="suave" style="font-size: 14px">Sábado 28 de noviembre</div>
+    <h1 class="titulo">¿Me alcanza?</h1>
+  </header>
+  <div class="aviso" role="status"><svg class="ico s"><use href="#i-alerta"/></svg><span style="flex: 1">No leo avisos desde hace 2 días.</span><a href="#activar" style="font-weight: 700; min-height: 44px; display: flex; align-items: center">Revisar</a></div>
+  <section style="padding: 20px; border-radius: 20px; background: linear-gradient(160deg, var(--hero) 0%, var(--tarjeta) 65%); border: 1px solid var(--borde); box-shadow: 0 0 32px var(--glow); display: flex; flex-direction: column; gap: 10px">
+    <span class="entra" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--tarjeta); font-size: 13px; font-weight: 700"><svg class="ico xs" style="stroke-width: 3"><use href="#i-check"/></svg>Vas bien</span>
+    <p style="font-size: 22px; font-weight: 700; line-height: 1.3">A este ritmo te sobrarían <span class="entra num">S/ 49</span> a fin de mes.</p>
+    <p class="suave" style="font-size: 14px">Gastas unos <b class="num" style="color: var(--texto)">S/ 18.60</b> al día · faltan 2 días</p>
+    <a href="#inicio" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 700; text-decoration: none"><svg class="ico s"><use href="#i-camara"/></svg>Ajustar con mi saldo</a>
+  </section>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+    <div class="tarjeta" style="padding: 14px"><div class="suave" style="display: flex; align-items: center; gap: 6px; font-size: 13px"><svg class="ico xs entra"><use href="#i-entra"/></svg>Entró este mes</div><div class="entra num" style="font-size: 20px; font-weight: 800">+ S/ 600.00</div></div>
+    <div class="tarjeta" style="padding: 14px"><div class="suave" style="display: flex; align-items: center; gap: 6px; font-size: 13px"><svg class="ico xs sale"><use href="#i-sale"/></svg>Salió este mes</div><div class="sale num" style="font-size: 20px; font-weight: 800">− S/ 513.40</div></div>
+  </div>
+  <div style="display: flex; justify-content: space-between; align-items: center">
+    <h2 style="font-size: 18px; font-weight: 700">Lo último</h2>
+    <a href="#movimientos" style="font-size: 14px; font-weight: 600; min-height: 44px; display: flex; align-items: center">Ver todo</a>
+  </div>
+  <div class="lista">
+    <button class="fila" type="button" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-comida"/></svg></span><span class="info"><span class="nombre">Menú Doña Rosa</span><span class="detalle">Comida y menú · BCP · 1:12 pm</span></span><span class="monto sale num">− S/ 8.00</span></button>
+    <button class="fila" type="button" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-persona"/></svg></span><span class="info"><span class="nombre">Te yapeó Carla M.</span><span class="detalle">Me devolvieron · Yape · 11:40 am</span></span><span class="monto entra num">+ S/ 15.00</span></button>
+  </div>
+</section>
+
+<!-- 4 · Movimientos -->
+<section class="pantalla" id="movimientos" aria-label="Movimientos">
+  <h1 class="titulo">Movimientos</h1>
+  <div role="group" aria-label="Filtrar" style="display: flex; gap: 8px; flex-wrap: wrap" id="filtros">
+    <button class="chip" type="button" aria-pressed="true" data-filtro="todo">Todo</button>
+    <button class="chip" type="button" aria-pressed="false" data-filtro="entra">Entradas</button>
+    <button class="chip" type="button" aria-pressed="false" data-filtro="sale">Salidas</button>
+    <button class="chip revisar" type="button" aria-pressed="false" data-filtro="revisar">Revisar 1</button>
+  </div>
+  <div class="dia etiqueta"><span>HOY</span><span class="num">− S/ 10.50 · + S/ 15.00</span></div>
+  <div class="lista">
+    <button class="fila" type="button" data-tipo="sale" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-comida"/></svg></span><span class="info"><span class="nombre">Menú Doña Rosa</span><span class="detalle">Comida y menú · BCP · 1:12 pm</span></span><span class="monto sale num">− S/ 8.00</span></button>
+    <button class="fila" type="button" data-tipo="entra" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-persona"/></svg></span><span class="info"><span class="nombre">Te yapeó Carla M.</span><span class="detalle">Me devolvieron · Yape · 11:40 am</span></span><span class="monto entra num">+ S/ 15.00</span></button>
+    <button class="fila" type="button" data-tipo="sale" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-bus"/></svg></span><span class="info"><span class="nombre">Pasaje</span><span class="detalle">Pasajes · Efectivo · dictado</span></span><span class="monto sale num">− S/ 2.50</span></button>
+  </div>
+  <div class="dia etiqueta"><span>AYER, VIERNES 27</span><span class="num">− S/ 58.50</span></div>
+  <div class="lista">
+    <button class="fila por-revisar" type="button" data-tipo="sale revisar" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-info"/></svg></span><span class="info"><span class="nombre">¿En qué fue esto?</span><span class="detalle">Por revisar · Interbank · 9:05 pm</span></span><span class="monto sale num">− S/ 25.00</span></button>
+    <button class="fila" type="button" data-tipo="sale" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-persona"/></svg></span><span class="info"><span class="nombre">Plin a Jorge P.</span><span class="detalle">Yape a personas · Plin · 7:30 pm</span></span><span class="monto sale num">− S/ 20.00</span></button>
+    <button class="fila" type="button" data-tipo="sale" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-libro"/></svg></span><span class="info"><span class="nombre">Copias</span><span class="detalle">Universidad · Efectivo · dictado</span></span><span class="monto sale num">− S/ 3.50</span></button>
+    <button class="fila" type="button" data-tipo="sale" data-abre-hoja><span class="cuadro"><svg class="ico s"><use href="#i-celu"/></svg></span><span class="info"><span class="nombre">Recarga Claro</span><span class="detalle">Celular e internet · BBVA · 8:10 am</span></span><span class="monto sale num">− S/ 10.00</span></button>
+  </div>
+</section>
+
+<!-- 5 · Anotar efectivo -->
+<section class="pantalla sin-barra" id="efectivo" aria-label="Anotar efectivo" style="gap: 18px">
+  <div style="display: flex; align-items: center; gap: 4px">
+    <a href="#inicio" aria-label="Cerrar" style="width: 48px; height: 48px; margin-left: -12px; display: flex; align-items: center; justify-content: center; color: var(--texto)"><svg class="ico"><use href="#i-x"/></svg></a>
+    <h1 style="font-size: 22px; font-weight: 700">Anotar efectivo</h1>
+  </div>
+  <label style="display: flex; flex-direction: column; gap: 8px; font-weight: 600">¿Qué pagaste o te dieron?
+    <span style="position: relative; display: block">
+      <input id="frase" type="text" value="menu 8 lucas y pasaje 2.50" autocomplete="off" style="width: 100%; height: 60px; padding: 0 60px 0 16px; border: 2px solid var(--principal); border-radius: 12px; background: var(--tarjeta); color: var(--texto); font: 500 17px 'Plus Jakarta Sans', sans-serif">
+      <button type="button" aria-label="Interpretar" style="position: absolute; right: 6px; top: 6px; width: 48px; height: 48px; border: 0; border-radius: 10px; background: var(--principal); color: var(--sobre-principal); display: flex; align-items: center; justify-content: center"><svg class="ico s"><use href="#i-enviar"/></svg></button>
+    </span>
+  </label>
+  <p class="suave" style="margin-top: -8px; display: flex; align-items: center; gap: 8px; font-size: 13px"><svg class="ico xs"><use href="#i-mic"/></svg>Puedes dictarlo con el micrófono del teclado.</p>
+  <div style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--brillo)">
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="fill: currentColor"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>LukIA entendió esto. ¿Está bien?
+  </div>
+  <div class="lista" style="gap: 10px">
+    <div class="tarjeta" style="padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <div class="fila" style="padding: 0; border: 0; background: none"><span class="cuadro"><svg class="ico s"><use href="#i-comida"/></svg></span><span class="info"><span class="nombre">Menú</span><span class="detalle">Gasto · Efectivo · hoy</span></span><span class="monto sale num" style="font-size: 16px; font-weight: 800">− S/ 8.00</span></div>
+      <button class="chip" type="button" style="align-self: flex-start; min-height: 40px">Comida y menú<svg class="ico xs"><use href="#i-abajo"/></svg></button>
+    </div>
+    <div class="tarjeta" style="padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <div class="fila" style="padding: 0; border: 0; background: none"><span class="cuadro"><svg class="ico s"><use href="#i-bus"/></svg></span><span class="info"><span class="nombre">Pasaje</span><span class="detalle">Gasto · Efectivo · hoy</span></span><span class="monto sale num" style="font-size: 16px; font-weight: 800">− S/ 2.50</span></div>
+      <button class="chip" type="button" style="align-self: flex-start; min-height: 40px">Pasajes<svg class="ico xs"><use href="#i-abajo"/></svg></button>
+    </div>
+  </div>
+  <div class="suave" style="display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--borde); font-size: 13px">
+    <svg class="ico s"><use href="#i-reloj"/></svg>¿Sin internet? Lo guardo tal cual y lo ordeno cuando vuelva la señal.
+  </div>
+  <div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+    <a class="boton" href="#movimientos">Guardar 2 gastos</a>
+    <a href="#efectivo" style="min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; text-decoration: none" onclick="document.getElementById('frase').focus(); return false;">Corregir el texto</a>
+  </div>
+</section>
+
+<!-- 6 · Reportes -->
+<section class="pantalla" id="reportes" aria-label="Reportes">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <h1 class="titulo">Reportes</h1>
+    <button class="chip" type="button">Noviembre<svg class="ico xs"><use href="#i-abajo"/></svg></button>
+  </div>
+  <section class="tarjeta" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="font-size: 16px; font-weight: 700">¿En qué se fue la plata?</h2>
+    <div style="display: flex; gap: 16px; align-items: center">
+      <div style="position: relative; width: 132px; height: 132px; flex: none">
+        <svg width="132" height="132" viewBox="0 0 42 42" role="img" aria-label="Gasto por categoría: la mayor es comida y menú con 38%" style="fill: none; stroke-width: 6">
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c1)" stroke-dasharray="37.4 62.6" stroke-dashoffset="25"/>
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c2)" stroke-dasharray="16.4 83.6" stroke-dashoffset="-13"/>
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c3)" stroke-dasharray="13.4 86.6" stroke-dashoffset="-30"/>
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c4)" stroke-dasharray="11.4 88.6" stroke-dashoffset="-44"/>
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c5)" stroke-dasharray="7.4 92.6" stroke-dashoffset="-56"/>
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c6)" stroke-dasharray="5.4 94.6" stroke-dashoffset="-64"/>
+          <circle cx="21" cy="21" r="15.915" style="stroke: var(--c7)" stroke-dasharray="4.4 95.6" stroke-dashoffset="-70"/>
+        </svg>
+        <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2">
+          <span class="suave" style="font-size: 12px">Salió</span><b class="num" style="font-size: 15px">S/ 513</b>
+        </div>
+      </div>
+      <ul style="margin: 0; padding: 0; list-style: none; flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px">
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c1)"></span><span style="flex: 1">Comida y menú</span><b class="num">38%</b></li>
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c2)"></span><span style="flex: 1">Pasajes</span><b class="num">17%</b></li>
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c3)"></span><span style="flex: 1">Salidas</span><b class="num">14%</b></li>
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c4)"></span><span style="flex: 1">Universidad</span><b class="num">12%</b></li>
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c5)"></span><span style="flex: 1">Yape a personas</span><b class="num">8%</b></li>
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c6)"></span><span style="flex: 1">Celular e internet</span><b class="num">6%</b></li>
+        <li style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: var(--c7)"></span><span style="flex: 1">Otros</span><b class="num">5%</b></li>
+      </ul>
+    </div>
+    <p class="suave" style="font-size: 14px">Lo que más pesa: <b style="color: var(--texto)">comida y menú, S/ 196</b>.</p>
+  </section>
+  <section class="tarjeta" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="font-size: 16px; font-weight: 700">Últimos 7 días <span class="suave" style="font-weight: 500">(en soles)</span></h2>
+    <div role="img" aria-label="Gasto por día: el más alto fue el viernes con 58.50 soles" style="height: 150px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; font-size: 12px">
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="suave num">12</span><span style="width: 100%; height: 21px; border-radius: 6px; background: var(--principal)"></span><span class="suave">D</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="suave num">35</span><span style="width: 100%; height: 60px; border-radius: 6px; background: var(--principal)"></span><span class="suave">L</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="suave num">18.5</span><span style="width: 100%; height: 32px; border-radius: 6px; background: var(--principal)"></span><span class="suave">M</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="suave num">22</span><span style="width: 100%; height: 38px; border-radius: 6px; background: var(--principal)"></span><span class="suave">M</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="suave num">15</span><span style="width: 100%; height: 26px; border-radius: 6px; background: var(--principal)"></span><span class="suave">J</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><b class="num">58.5</b><span style="width: 100%; height: 100px; border-radius: 6px; background: var(--principal)"></span><span class="suave">V</span></div>
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 4px"><span class="suave num">10.5</span><span style="width: 100%; height: 18px; border-radius: 6px; background: var(--c1); opacity: .6"></span><b style="color: var(--brillo)">Hoy</b></div>
+    </div>
+  </section>
+</section>
+
+<!-- 7 · Ajustes -->
+<section class="pantalla" id="ajustes" aria-label="Ajustes" style="gap: 12px">
+  <h1 class="titulo">Ajustes</h1>
+  <h2 class="etiqueta" style="margin-top: 6px">APARIENCIA</h2>
+  <div class="segmentos" role="radiogroup" aria-label="Tema" id="temas">
+    <button type="button" role="radio" data-tema="oscuro"><svg class="ico xs"><use href="#i-luna"/></svg>Oscuro</button>
+    <button type="button" role="radio" data-tema="claro"><svg class="ico xs"><use href="#i-sol"/></svg>Claro</button>
+    <button type="button" role="radio" data-tema="sistema"><svg class="ico xs"><use href="#i-celu"/></svg>Sistema</button>
+  </div>
+  <h2 class="etiqueta" style="margin-top: 6px">LECTURA AUTOMÁTICA</h2>
+  <div class="tarjeta opciones">
+    <label class="opcion">Yape<input class="interruptor" type="checkbox" role="switch" checked></label>
+    <label class="opcion">Plin<input class="interruptor" type="checkbox" role="switch" checked></label>
+    <label class="opcion">BCP<input class="interruptor" type="checkbox" role="switch" checked></label>
+    <label class="opcion">Interbank<input class="interruptor" type="checkbox" role="switch"></label>
+    <a class="opcion" href="#ajustes" style="font-weight: 600; color: var(--brillo)">Ver todos los bancos y cajas<svg class="ico s"><use href="#i-flecha"/></svg></a>
+  </div>
+  <h2 class="etiqueta" style="margin-top: 6px">RECORDATORIO DE EFECTIVO</h2>
+  <div class="tarjeta opciones">
+    <a class="opcion" href="#ajustes">Cada noche a las<span style="display: flex; align-items: center; gap: 4px; font-weight: 700; color: var(--brillo)">9:00 pm<svg class="ico s"><use href="#i-flecha"/></svg></span></a>
+  </div>
+  <h2 class="etiqueta" style="margin-top: 6px">CUENTA</h2>
+  <div class="tarjeta opciones">
+    <div class="opcion" style="flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 60px"><span>Conectada con Google</span><span class="suave" style="font-size: 13px">tu.correo@gmail.com</span></div>
+    <a class="opcion" href="#ajustes">Acerca de LukIA<svg class="ico s suave"><use href="#i-flecha"/></svg></a>
+    <a class="opcion" href="#bienvenida" style="justify-content: flex-start"><svg class="ico s suave"><use href="#i-salir"/></svg>Cerrar sesión</a>
+    <a class="opcion sale" href="#ajustes" style="justify-content: flex-start; font-weight: 600"><svg class="ico s"><use href="#i-basura"/></svg>Borrar mi cuenta y mis datos</a>
+  </div>
+</section>
+
+<!-- Barra de abajo -->
+<nav class="barra" aria-label="Secciones" id="barra">
+  <a href="#inicio"><svg class="ico"><use href="#i-inicio"/></svg>Inicio</a>
+  <a href="#movimientos"><svg class="ico"><use href="#i-lista"/></svg>Movimientos</a>
+  <a href="#efectivo" class="mas" aria-label="Anotar efectivo"><svg class="ico" style="width: 28px; height: 28px; stroke-width: 2.5"><use href="#i-mas"/></svg></a>
+  <a href="#reportes"><svg class="ico"><use href="#i-torta"/></svg>Reportes</a>
+  <a href="#ajustes"><svg class="ico"><use href="#i-ajustes"/></svg>Ajustes</a>
+</nav>
+
+<!-- 4b · Cambiar categoría -->
+<div class="velo" id="velo" hidden>
+  <section class="hoja" role="dialog" aria-modal="true" aria-labelledby="titulo-hoja">
+    <div class="agarre" aria-hidden="true"></div>
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span class="cuadro" style="width: 44px; height: 44px; border-radius: 12px; background: var(--alta); color: var(--brillo); display: flex; align-items: center; justify-content: center"><svg class="ico s"><use href="#i-persona"/></svg></span>
+      <div style="flex: 1"><h2 id="titulo-hoja" style="font-size: 18px; font-weight: 700">Plin a Jorge P.</h2><div class="suave" style="font-size: 13px">Viernes 27 · 7:30 pm · Plin</div></div>
+      <div class="sale num" style="font-size: 18px; font-weight: 800">− S/ 20.00</div>
+    </div>
+    <div style="font-size: 14px; font-weight: 700">¿En qué fue?</div>
+    <div role="radiogroup" aria-label="Categoría" id="categorias" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button class="chip" type="button" role="radio" aria-checked="false">Comida y menú</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Pasajes</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Universidad</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Celular e internet</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Salidas</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Compras</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Salud</button>
+      <button class="chip" type="button" role="radio" aria-checked="true">Yape a personas</button>
+      <button class="chip" type="button" role="radio" aria-checked="false">Otros</button>
+    </div>
+    <label style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border-radius: 12px; background: var(--alta); font-size: 14px; line-height: 1.4">
+      <input type="checkbox" checked style="width: 22px; height: 22px; accent-color: var(--principal); flex: none">
+      <span>Recordar esta categoría para Jorge P.<br><span class="suave">Se guarda solo en tu celular.</span></span>
+    </label>
+    <button class="boton" type="button" id="guardar-hoja">Guardar</button>
+  </section>
+</div>
+
+<script>
+  var CON_BARRA = ['inicio', 'movimientos', 'reportes', 'ajustes'];
+  var barra = document.getElementById('barra');
+  var velo = document.getElementById('velo');
+
+  function mostrar() {
+    var id = location.hash.slice(1);
+    if (!document.getElementById(id) || !document.getElementById(id).classList.contains('pantalla')) id = 'bienvenida';
+    document.querySelectorAll('.pantalla').forEach(function (p) { p.classList.toggle('activa', p.id === id); });
+    barra.classList.toggle('visible', CON_BARRA.indexOf(id) >= 0);
+    barra.querySelectorAll('a').forEach(function (a) {
+      if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    velo.hidden = true;
+    window.scrollTo(0, 0);
+  }
+  addEventListener('hashchange', mostrar);
+  mostrar();
+
+  // Hoja de categoría
+  document.querySelectorAll('[data-abre-hoja]').forEach(function (b) { b.addEventListener('click', function () { velo.hidden = false; }); });
+  velo.addEventListener('click', function (e) { if (e.target === velo) velo.hidden = true; });
+  document.getElementById('guardar-hoja').addEventListener('click', function () { velo.hidden = true; });
+  document.querySelectorAll('#categorias .chip').forEach(function (c, _, todos) {
+    c.addEventListener('click', function () { todos.forEach(function (o) { o.setAttribute('aria-checked', String(o === c)); }); });
+  });
+
+  // Filtros de movimientos
+  document.querySelectorAll('#filtros .chip').forEach(function (c, _, todos) {
+    c.addEventListener('click', function () {
+      todos.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); });
+      var f = c.dataset.filtro;
+      document.querySelectorAll('#movimientos .fila').forEach(function (fila) {
+        fila.hidden = f !== 'todo' && fila.dataset.tipo.split(' ').indexOf(f) < 0;
+      });
+    });
+  });
+
+  // Tema: oscuro, claro o el del sistema
+  function guardado() { try { return localStorage.getItem('tema') || 'sistema'; } catch (e) { return 'sistema'; } }
+  function aplicarTema(eleccion) {
+    try { eleccion === 'sistema' ? localStorage.removeItem('tema') : localStorage.setItem('tema', eleccion); } catch (e) {}
+    var real = eleccion === 'sistema' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'claro' : 'oscuro') : eleccion;
+    document.documentElement.dataset.tema = real;
+    document.querySelectorAll('#temas button').forEach(function (b) { b.setAttribute('aria-checked', String(b.dataset.tema === eleccion)); });
+  }
+  document.querySelectorAll('#temas button').forEach(function (b) { b.addEventListener('click', function () { aplicarTema(b.dataset.tema); }); });
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', function () { if (guardado() === 'sistema') aplicarTema('sistema'); });
+  aplicarTema(guardado());
+</script>
+</body>
+</html>
