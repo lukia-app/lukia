@@ -13,7 +13,7 @@
 5. **Pooler de Neon:** si alguien usa `SET`, `LISTEN` o migra por el pooler, aparecen fallos raros. Mitigación: las dos URLs y el ADR.
 6. **`aud` equivocado:** si se configura el client ID de Android en lugar del Web Client ID, todos los logins dan 401. Mitigación: una prueba con GoogleFalso y otra manual al configurar el OAuth (sesión 3).
 7. **Relojes de los celulares:** el recorte a `now() + 5 min` evita lo peor, pero un celular **atrasado** hace que sus ediciones pierdan contra otras más viejas. Es aceptable con un solo celular por usuario (INFERIDO).
-8. **aws-lc-rs en la compilación** necesita un compilador de C, que ya viene en la imagen oficial de Rust y en cargo-chef. En otras imágenes puede faltar (INFERIDO; no lo probé).
+8. **aws-lc-rs en la compilación** necesita un compilador de C, que ya viene en la imagen oficial de Rust y en cargo-chef. En otras imágenes puede faltar (INFERIDO; sin probar).
 9. **Desconocido:** cómo trata Cloud Logging el campo `level` del JSON de tracing (puede que no lo lea como severidad). No bloquea nada.
 
 ## Preguntas abiertas
@@ -23,7 +23,7 @@
 3. ¿Qué **proveedor de respaldo** de IA y si ambos exponen la API compatible con OpenAI? Lo decide la investigación de IA. La estructura (`cliente_openai.rs` + `respaldo.rs`) sirve para los dos casos si la respuesta es sí (INFERIDO).
 4. ¿Caducidad de las sesiones (180 días renovables) y `POST /auth/salir`? Son agregados al mapa y requieren el visto bueno del usuario.
 5. ¿Las migraciones van **al arrancar** (lo recomendado, simple) o como paso aparte del despliegue? Depende del hosting elegido en la sesión 8.
-6. ¿Valor exacto del límite diario de IA (propongo 30 llamadas, con `/categorizar` costando 1 por lote)?
+6. ¿Valor exacto del límite diario de IA (se proponen 30 llamadas, con `/categorizar` costando 1 por lote)?
 
 ## Necesita login
 

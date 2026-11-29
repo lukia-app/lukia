@@ -4,7 +4,7 @@
 
 ### 6.3 Plan de validación que el equipo puede correr solo
 
-**Aviso:** no pude instalar ni probar ninguna app. Esta comparación práctica es trabajo del equipo.
+**Aviso:** en esta investigación no se instaló ni probó ninguna app. Esta comparación práctica es trabajo del equipo.
 
 **Diseño.** Estudio **dentro de sujetos** (cada persona usa las 3 apps), con el orden contrabalanceado por cuadrado latino (3 órdenes), de 12 a 20 participantes. Pueden ser los testers de la prueba cerrada.
 - **LukIA** (con datos sintéticos o propios).
@@ -52,7 +52,7 @@ Es el dato más fuerte para la presentación.
 1. **Decir "somos los únicos que leen Yape" en la presentación sería falso** (Kipu, yaPagué y NotiCobro ya existen; VERIFICADO). Hay que decir "la única que captura gastos **e** ingresos, con efectivo por IA, gratis y sin anuncios" (sección 5.2).
 2. Si Yape o los bancos cambian el texto de sus avisos, los lectores se rompen. Yape Monitor lo advierte (NO VERIFICADO: resumen del buscador; el repo ya no existe). Mitigación: pruebas con textos reales anonimizados + el lector genérico del mapa + la alerta "No leo avisos desde hace 2 días".
 3. Política de Play sobre el acceso a notificaciones: ya está en el mapa (interruptor y versión directa). Kipu está publicada con ese permiso. Eso sugiere que el camino es viable, pero **no prueba** que Google vaya a aprobar a LukIA (INFERIDO).
-4. **Gmail (D11):** según lo que sé antes de hoy, `gmail.readonly` es un permiso restringido y exige una evaluación de seguridad externa con costo. No lo verifiqué hoy: NO VERIFICADO. Por eso queda como L y probablemente fuera del presupuesto.
+4. **Gmail (D11):** según la documentación conocida, `gmail.readonly` es un permiso restringido y exige una evaluación de seguridad externa con costo. No se volvió a verificar: NO VERIFICADO. Por eso queda como L y probablemente fuera del presupuesto.
 5. Las reseñas leídas son pocas (~55) y solo las "más relevantes": los patrones pueden estar sesgados.
 6. Copiar código GPL o AGPL (PennyWise, Cashew, Ivy) obligaría a cambiar la licencia de LukIA. Hay que tomar solo ideas.
 7. Las métricas del estudio con n = 12–20 son de piloto: no hay que presentarlas como efecto general.

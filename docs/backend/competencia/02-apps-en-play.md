@@ -17,7 +17,7 @@ Datos de cada ficha de Play, consultada hoy con `hl=es_419&gl=PE`. Todo lo de la
 | **yaPagué** (`com.yapealert`) | 4.3 · 21 | no aparece | "Caja registradora" por voz para cobros de Yape y Plin (negocios) | Lee notificaciones |
 | **Neto** (web + WhatsApp, sin app nativa) | — | **S/ 0 para anotar; Pro S/ 10 al mes o S/ 99 al año** | Lenguaje natural ("gasté 45 en almuerzo") y **fotos de vouchers de Yape o Plin**. La IA categoriza y arma un resumen mensual. La lectura de correos del banco es una función beta de Pro | "Nunca pedimos tu clave del banco" (NO VERIFICADO, dicho por el vendedor). https://neto.pe/ |
 | **Jackito** (agente por WhatsApp, Telegram y web) | — | Gratis; Lite US$ 4.99; Pro US$ 12.99 al mes | Chat. Con Gmail u Outlook (Pro) importa los correos de consumo del banco | Su blog dice "Ninguna app captura Yape automáticamente: eso no existe todavía" (27-nov-2026). Es **falso** frente a Kipu y yaPagué. https://jackito.app/blog/mejores-apps-gastos-peru (VERIFICADO que lo dice) |
-| **Finti** (web) | No la encontré en la búsqueda de Play Perú | "100% gratis para empezar"; fondos desde S/ 50 | Gmail importa gastos de BCP y Yape. Chat asesor con IA. Dice leer notificaciones de BCP y Yape, sin explicar cómo | "Acceso de solo lectura a Gmail" (NO VERIFICADO). https://www.usefinti.app/ |
+| **Finti** (web) | No aparece en la búsqueda de Play Perú | "100% gratis para empezar"; fondos desde S/ 50 | Gmail importa gastos de BCP y Yape. Chat asesor con IA. Dice leer notificaciones de BCP y Yape, sin explicar cómo | "Acceso de solo lectura a Gmail" (NO VERIFICADO). https://www.usefinti.app/ |
 | **Luca** (web + Google Sheets) | — | Gratis, sin anuncios | Apps Script en tu Drive que lee cada 15 min los correos de BCP y Yape y los pasa a tu hoja. Categoriza con Gemini (opcional) | "Luca no tiene base de datos". https://lucaa.lat/ (VERIFICADO que lo dice) |
 | **conto** (GitHub) | no publicada | — | Flutter + Kotlin `NotificationListenerService` para Yape, Plin, BCP, Interbank y BBVA. SQLite local + Firebase. Categoriza con reglas | "en fase de diseño de arquitectura". https://github.com/cxrlosfer3/conto |
 
@@ -38,7 +38,7 @@ Datos de cada ficha de Play, consultada hoy con `hl=es_419&gl=PE`. Todo lo de la
 | App (paquete) | Nota · opiniones · descargas | Modelo | Automatización | Lo que piden o critican las reseñas visibles |
 |---|---|---|---|---|
 | **Monefy** (`com.monefy.app.lite`) | 4.7 · 195 k · 10 M+ | Freemium | Ninguna; "un solo clic… no necesitas rellenar nada excepto la cantidad" | Piden "copias de seguridad automáticas y programadas en la nube" y separador de miles |
-| **Wallet / BudgetBakers** (`com.droid4you.application.wallet`) | 4.8 · 390 k · 10 M+ | Freemium | Sincroniza con bancos (en Perú no lo verifiqué) | Los pagos programados no se descuentan solos |
+| **Wallet / BudgetBakers** (`com.droid4you.application.wallet`) | 4.8 · 390 k · 10 M+ | Freemium | Sincroniza con bancos (en Perú, NO VERIFICADO) | Los pagos programados no se descuentan solos |
 | **Registro Contable / Money Manager** (`com.realbyteapps.moneymanagerfree`) | 4.8 · 470 k · 10 M+ | Anuncios + freemium | Manual, doble entrada | Elogian 10 años de historial; problemas con la cuenta de compra |
 | **Money Lover** (`com.bookmark.money`) | 4.4 · 208 k · 5 M+ | Anuncios + freemium | Dice que "predice tus gastos futuros basándose en tu historial" | "se cuelga… querer sincronizar cada transacción, a veces **duplica**… o no la registra" |
 | **Mobills** (`br.com.gerenciadorfinanceiro.controller`) | 4.1 · 294 k · 10 M+ | Anuncios + freemium | Manual | "problemas de sincronización al guardar"; anuncios aunque pagues premium |
@@ -58,7 +58,7 @@ Datos de cada ficha de Play, consultada hoy con `hl=es_419&gl=PE`. Todo lo de la
 | App | Nota · opiniones · descargas | Funciones de gasto | Reseñas visibles |
 |---|---|---|---|
 | **Yape** (`com.bcp.innovacxion.yapeapp`) | 4.3 · 786 k · 50 M+ | Historial propio | Un usuario pide **"Modo Oscuro"**; cierres inesperados (VERIFICADO) |
-| **Banca Móvil BCP** (`com.bcp.bank.bcp`) | 4.7 · 784 k · 10 M+ | No encontré un control de gastos en la app; BCP lo tenía en otra app, "Organízate" (NO VERIFICADO, https://www.viabcp.com/blog-bcp/mejores-apps-gestion-finanzas-personales) | "ya no funciona la app sin datos como antes" |
+| **Banca Móvil BCP** (`com.bcp.bank.bcp`) | 4.7 · 784 k · 10 M+ | No se halló un control de gastos en la app; BCP lo tenía en otra app, "Organízate" (NO VERIFICADO, https://www.viabcp.com/blog-bcp/mejores-apps-gestion-finanzas-personales) | "ya no funciona la app sin datos como antes" |
 | **BBVA Perú** (`com.bbva.nxt_peru`) | 4.4 · 572 k · 10 M+ | "Mi Día a Día" agrupa gastos por categoría y "Mis presupuestos" (NO VERIFICADO: la web devolvió 403. https://www.bbva.pe/personas/productos/cuentas/servicios/dia-a-dia.html) | "La nueva versión es más complicada"; "Demora muchos minutos para ingresar" |
 | **Interbank** (`pe.com.interbank.mobilebanking`) | 4.4 · 276 k · 10 M+ | "Activar las alertas de consumo y notificaciones" | "se cuelga a cada rato… cada actualización es peor" |
 | **Nequi** (CO, `com.nequi.MobileApp`) | 4.8 · 4.19 M · 50 M+ | — | Lentitud al cargar |

@@ -22,6 +22,13 @@ Precios de Cloud Run después del cupo gratis (VERIFICADO, https://cloud.google.
 - **Tier 2:** en la misma página aparecen 0.0000336 por vCPU-s y 0.0000035 por GiB-s.
 - **Efecto en Tier 2:** el cupo gratis se aplica como descuento a precio Tier 1, así que en Santiago o São Paulo equivale a unos 128 600 vCPU-s (INFERIDO).
 
+Revisión del 29-nov-2026 de la documentación oficial de Cloud Run (VERIFICADO):
+- **El cupo de la facturación por petición no cambió:** 180 000 vCPU-s, 360 000 GiB-s y 2 M peticiones al mes, sumado por cuenta de facturación. `us-east4` sigue en Tier 1. Fuentes: https://cloud.google.com/run/pricing y https://cloud.google.com/run/docs/locations
+- **La facturación por instancia no conviene:** da más cupo (240 000 vCPU-s y 450 000 GiB-s, a 0.000018 USD por vCPU-s y sin cobro por petición), pero cobra "the entire lifecycle of each instance, even when there are no incoming requests". Fuente: https://cloud.google.com/run/docs/configuring/billing-settings
+- **Una instancia inactiva vive como máximo 15 minutos** si no es mínima. Fuente: https://cloud.google.com/run/docs/container-contract
+- **Límites que importan:** 100 instancias por proyecto y región, y 32 MiB por petición HTTP/1. `--max-instances` debe quedar muy por debajo de 100. Fuente: https://cloud.google.com/run/quotas
+- **La salida a Sudamérica:** la página de red solo mostró las tablas de `us-central1` hacia Norteamérica y Europa (0.12 USD/GiB después del primer GiB). El 0.19 USD/GiB hacia Sudamérica queda sin volver a confirmar.
+
 Reglas de Cloud Run con menos de 1 vCPU (VERIFICADO, https://cloud.google.com/run/docs/configuring/services/cpu):
 - Mínimo 0.08 vCPU.
 - Concurrencia máxima obligatoria de **1**.

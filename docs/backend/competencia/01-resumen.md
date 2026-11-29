@@ -23,7 +23,7 @@
 
    Conclusión: lo que vale es el **pronóstico y la captura automática**, no los presupuestos ni las medallas.
 6. Clasificar con un LLM sin ejemplos es flojo en dominios difíciles: GPT-4o sacó **60.4 %** en transacciones de pymes (VERIFICADO). Las predicciones seguras rinden mucho más: 90 % cuando la confianza pasa de 0.8. Por eso conviene combinar reglas locales, una caché por comercio y la IA solo para lo que quede.
-7. Antes de la presentación propongo **8 cambios pequeños**, casi todos sin gastar tokens. También propongo un **plan de validación** con SUS, el cuestionario del profesor y una comparación dentro de sujetos contra Monefy y Kipu, con la **tasa de captura** como métrica principal.
+7. Antes de la presentación se proponen **8 cambios pequeños**, casi todos sin gastar tokens. También se propone un **plan de validación** con SUS, el cuestionario del profesor y una comparación dentro de sujetos contra Monefy y Kipu, con la **tasa de captura** como métrica principal.
 
 ---
 

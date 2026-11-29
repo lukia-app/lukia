@@ -80,7 +80,7 @@
 
 ## C10. La hora pico de DeepSeek cae en el recordatorio de la noche
 
-- El pico de DeepSeek va de 01:00 a 04:00 UTC, que en Lima son las 20:00 a 23:00. Justo ahí suena el recordatorio de efectivo.
+- El pico de DeepSeek va de 01:00 a 04:00 y de 06:00 a 10:00 UTC, de lunes a viernes, salvo feriados chinos. En Lima son las 20:00 a 23:00 y la 01:00 a 05:00. El primer tramo coincide con el recordatorio de efectivo. VERIFICADO el 29-nov-2026: https://api-docs.deepseek.com/quick_start/pricing
 - **Resolución:** DeepSeek solo actúa de respaldo, así que el efecto es de céntimos. Además, la hora del recordatorio ya se puede cambiar en Ajustes.
 
 ## C11. La competencia pide un campo `confianza` que el esquema de IA no tiene

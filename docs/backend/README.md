@@ -66,7 +66,7 @@ Estos datos no se pudieron confirmar sin una cuenta. Ninguno bloquea la sesión 
 |---|---|
 | ~~Z.ai: límites~~ | **Verificado el 29-nov-2026:** 1 petición a la vez en `glm-4.7-flash` y `glm-4.6v-flash`, sin tope diario. Falta: si `json_object` funciona en el Flash, con la primera llamada real |
 | ~~Cloudflare: neuronas~~ | **Verificado el 29-nov-2026:** `@cf/zai-org/glm-4.7-flash` gasta 5500 neuronas por millón de tokens de entrada y 36 400 por millón de salida. Una frase con ~200 de entrada y ~30 de salida gasta unas 2,2 neuronas, así que el cupo gratis da unas 4500 llamadas al día (INFERIDO). Al pasarse, falla y no cobra |
-| DeepSeek: https://platform.deepseek.com (Billing) | El saldo de regalo y cuándo caduca |
+| ~~DeepSeek: saldo~~ | **Verificado el 29-nov-2026 en el panel del equipo:** 0 USD de saldo, sin saldo de regalo y sin consumo. La recarga mínima es de 2 USD más 6 % de IVA (2,12 USD), con tarjeta o PayPal, y es un pago único: la página no ofrece recarga automática. La alerta de saldo está apagada; conviene encenderla. La cuenta está a nombre de un correo personal: conviene usar el correo del proyecto ([seguridad/03](seguridad/03-secretos-y-equipo.md)) |
 | Neon: consola | Las CU-horas gastadas cada semana de la prueba cerrada |
 | Google Cloud: facturación | La tarjeta, el presupuesto de 1 USD y el ID de cliente OAuth de tipo Web |
 | Supabase: panel | El tamaño del pool del modo sesión y la región `us-east-1` al crear el proyecto |

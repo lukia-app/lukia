@@ -27,7 +27,7 @@
   - Hay un tope de **1024 tokens por imagen**.
   - Las imágenes chicas (menos de ~544×544) se agrandan. Las grandes se achican a ~1300×1300 px de área.
   - La regla de tokens por píxel no está publicada: hay una calculadora en https://api-docs.deepseek.com/quick_start/token_usage.
-- **DeepSeek, regla de conteo** (VERIFICADO, token_usage): 1 carácter en inglés ≈ 0,3 tokens. Para el español uso la misma regla (INFERIDO).
+- **DeepSeek, regla de conteo** (VERIFICADO, token_usage): 1 carácter en inglés ≈ 0,3 tokens. Para el español se usa la misma regla (INFERIDO).
 - **DeepSeek, concurrencia** (VERIFICADO, https://api-docs.deepseek.com/quick_start/rate_limit): `deepseek-flash` permite 2500 peticiones simultáneas por cuenta. Si se pasa, responde 429.
 - **Z.ai, precios** (VERIFICADO, https://docs.z.ai/guides/overview/pricing): GLM-4.7-Flash, GLM-4.5-Flash y GLM-4.6V-Flash (visión) son gratis en entrada, caché y salida. GLM-4.7-FlashX cuesta 0,07 / 0,01 / 0,4 USD por millón. La página no publica límites de uso de los modelos gratis.
 - **Z.ai, límites de los Flash gratis** (NO VERIFICADO, agregadores como https://free-llm.com/provider/z-ai y https://www.developersdigest.tech/models/free-api/zai): reportan ~1 petición simultánea y ~1 petición por segundo. Un sitio habla de ~1000 peticiones al día. El dato oficial estaría en la consola (ver "Necesita login").

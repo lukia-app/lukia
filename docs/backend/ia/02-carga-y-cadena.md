@@ -20,13 +20,13 @@
 | Lanzamiento: 200 usuarios | 660 | 60 | 369 mil | 11 millones |
 | Éxito: 2000 usuarios | 6600 | 600 | 3,7 millones | 111 millones |
 
-**Hora pico:** supongo que el 25 % de las peticiones llega en la hora del recordatorio nocturno. Con 2000 usuarios eso son unas 1650 por hora, o sea unas **27,5 por minuto**. Con 1 sola petición a la vez y 1–2 segundos por respuesta, Z.ai da 30–60 por minuto: queda al límite.
+**Hora pico:** se supone que el 25 % de las peticiones llega en la hora del recordatorio nocturno. Con 2000 usuarios eso son unas 1650 por hora, o sea unas **27,5 por minuto**. Con 1 sola petición a la vez y 1–2 segundos por respuesta, Z.ai da 30–60 por minuto: queda al límite. El límite de 1 petición a la vez quedó VERIFICADO el 29-nov-2026 ([ia/01](01-proveedores.md)). Con el perfil optimizado son 5–8 por minuto y sobra.
 
 **¿Lo gratis alcanza?**
 
 | Proveedor (gratis) | 20 usuarios | 200 usuarios | 2000 usuarios | Motivo |
 |---|---|---|---|---|
-| Z.ai Flash | Sí | Sí | Al límite en hora pico | Sin tope diario publicado; concurrencia de 1 según agregadores |
+| Z.ai Flash | Sí | Sí | Al límite en hora pico | Sin tope diario; concurrencia de 1 (VERIFICADO en el panel, 29-nov-2026) |
 | Cloudflare Workers AI | Sí (310 Neurons) | Sí (3100 Neurons) | No (31 000 Neurons; unos 7 USD/mes más el plan Paid) | Unos 15,5 Neurons por usuario y día |
 | Groq | Sí | Parcial | No | 200 mil tokens por día por modelo y 8 mil por minuto |
 | OpenRouter `:free` | No (50 por día) / Sí con 10 USD | Sí con 10 USD | No | Tope de 1000 por día |

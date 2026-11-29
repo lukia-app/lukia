@@ -2,7 +2,7 @@
 
 > Parte del [diagnóstico del backend](README.md). Sigue a la [conciliación](conciliacion.md) (C1–C12).
 
-Los puntos C13 a C18 salen de la revisión de un "constructor" que leyó todo como si tuviera que programarlo. Cuando un documento de `ia/`, `servidor/` u `hosting/` dice otra cosa, **manda lo que está aquí**.
+Los puntos C13 a C19 salen de una revisión hecha como si hubiera que programarlo todo. Cuando un documento de `ia/`, `servidor/` u `hosting/` dice otra cosa, **manda lo que está aquí**.
 
 ## C13. Una sola política de IA: intentos, tiempos y pausa
 

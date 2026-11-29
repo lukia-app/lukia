@@ -41,7 +41,7 @@ Datos de `gh api repos/...` hoy (VERIFICADO): licencia, estrellas y último push
 | To (2026), arXiv:2601.08640 | Diseño dirigido por metas + gamificación para jóvenes; entrevistas, encuestas y pruebas de usabilidad | Solo cualitativo, sin tamaño de efecto | VERIFICADO (resumen) | Referencia de método para la evaluación |
 | Oros Alzamora (2024), *KALLPAY* (U. Andina del Cusco) | Encuesta cuantitativa sobre adopción de Yape en universitarios del Cusco | La facilidad de uso y la interoperabilidad explican la adopción; los de 18–24 años son los que más adoptan | NO VERIFICADO (https://revistas.uandina.edu.pe/index.php/Kallpay/article/download/1013/467) | Contexto peruano para la introducción |
 
-**Brecha de investigación (INFERIDO):** no encontré ningún artículo revisado por pares que mida la **precisión de capturar pagos desde notificaciones** en LatAm. LukIA podría publicar ese dato: es una contribución propia para la presentación.
+**Brecha de investigación (INFERIDO):** no se halló ningún artículo revisado por pares que mida la **precisión de capturar pagos desde notificaciones** en LatAm. LukIA podría publicar ese dato: es una contribución propia para la presentación.
 
 ---
 

@@ -6,7 +6,7 @@
 
 1. **Gratis y apto para la app publicada: Z.ai.** `GLM-4.7-Flash` (texto) y `GLM-4.6V-Flash` (imagen) cuestan 0 USD. Los Términos dicen que el contenido de la API **no** se usa para entrenar sin permiso explícito. Los datos se procesan en Singapur. Perú no está en la lista de países prohibidos.
 2. **Lo que Z.ai no publica:** el límite real del plan gratis (concurrencia, peticiones por día). Solo se ve con sesión iniciada. Los agregadores hablan de **1 petición a la vez** (NO VERIFICADO).
-3. **Respaldo gratis: Cloudflare Workers AI.** Sirve el **mismo modelo** `@cf/zai-org/glm-4.7-flash`, da 10 000 Neurons por día gratis (unos 645 usuarios activos/día con mis supuestos) y no entrena con los datos.
+3. **Respaldo gratis: Cloudflare Workers AI.** Sirve el **mismo modelo** `@cf/zai-org/glm-4.7-flash`, da 10 000 Neurons por día gratis (unos 645 usuarios activos/día con los supuestos de [ia/02](02-carga-y-cadena.md)) y no entrena con los datos.
 4. **Red de seguridad pagada: DeepSeek `deepseek-flash`.** Unos pocos USD de saldo, solo cuando fallan los dos gratis. Tiene caché de prefijo automática a 0,003–0,006 USD por millón de tokens.
 5. **Gemini (plan gratis) queda descartado como principal.** En el plan gratis Google usa los datos para mejorar sus productos, y hay revisores humanos. Los términos prohíben apps "probablemente usadas por menores de 18", y aunque LukIA está declarada para 18+ en Play, algunos cachimbos tienen 16 o 17 años y la cláusula habla de uso probable, no de la edad declarada. Los límites gratis solo se ven con sesión iniciada.
 6. **Mistral (Free no incluye API) y Alibaba (la cuota gratis de `qwen-flash` y `qwen3-vl-flash` se retiró para cuentas nuevas) no sirven.** OpenRouter `:free` da 50 peticiones por día, o 1000 si se compran 10 USD de créditos una sola vez. Groq gratis alcanza para la prueba cerrada, no para el lanzamiento.
@@ -18,7 +18,7 @@
 ### Z.ai (Zhipu internacional)
 
 - **Precio:** `GLM-4.7-Flash`, `GLM-4.5-Flash` y `GLM-4.6V-Flash` marcan "Free" en entrada, entrada en caché, almacenamiento y salida. **VERIFICADO**: https://docs.z.ai/guides/overview/pricing
-  - Ojo: los tres aparecen ahora dentro del acordeón **"Other Pricing"**, y no en "Latest Models" (allí está `GLM-5.3-Flash`, a 0,15/0,50 USD). No vi aviso de retiro en las notas de versión. **VERIFICADO**: https://docs.z.ai/release-notes/new-released. Que puedan retirarlos es una suposición mía. **INFERIDO**.
+  - Ojo: los tres aparecen ahora dentro del acordeón **"Other Pricing"**, y no en "Latest Models" (allí está `GLM-5.3-Flash`, a 0,15/0,50 USD). Las notas de versión no anuncian su retiro. **VERIFICADO**: https://docs.z.ai/release-notes/new-released. Que puedan retirarlos es una suposición. **INFERIDO**.
   - Versiones pagadas cercanas: `GLM-4.7-FlashX` a 0,07/0,40 USD y `GLM-4.6V-FlashX` a 0,04/0,40 USD por millón de tokens. **VERIFICADO** (misma URL).
 - **Identificadores del modelo:** el esquema de la API solo enumera `glm-5.3`, `glm-5.2`, `glm-5.1`, `glm-5`, `glm-4.7` y `glm-4.6` (texto), y `glm-5.3-flash`, `glm-5.3-flashx` y `glm-5.3-flashx-legal` (visión). **No** aparecen los Flash gratis. **VERIFICADO**: https://docs.z.ai/api-reference/llm/chat-completion
   - Los identificadores esperados son `glm-4.7-flash`, `glm-4.5-flash` y `glm-4.6v-flash`, en minúsculas y siguiendo la convención. Hay que confirmarlos con la primera llamada. **NO VERIFICADO** (OpenRouter usa `z-ai/glm-4.7-flash`: https://openrouter.ai/z-ai/glm-4.7-flash/api).
@@ -48,9 +48,10 @@
 
     No hay límite de peticiones por día: el límite es solo cuántas van al mismo tiempo. La página también dice que, en la prueba gratis, las peticiones de más de 8K de contexto bajan al 1 % de la concurrencia. Las nuestras son de menos de 1K.
   - **Lo que significa (INFERIDO):** con unos 1,5 s por llamada, una sola petición a la vez da como máximo unas 40 por minuto.
-    - En la hora pico con 2000 usuarios, el perfil optimizado da unas 2 por minuto, y Z.ai está ocupado un 5 % del tiempo.
-    - Con el perfil del mapa son unas 8 por minuto, ocupado un 19 % del tiempo.
-    - Las que llegan mientras Z.ai está ocupado pasan a Cloudflare ([revisión C13](../revision-del-constructor.md)).
+    - Se supone, como en [ia/02](02-carga-y-cadena.md), que el 25 % de las llamadas del día cae en la hora del recordatorio.
+    - Con 2000 usuarios y el perfil optimizado (1100–1800 llamadas al día), son unas 5–8 por minuto. Z.ai está ocupado entre el 11 y el 19 % del tiempo.
+    - Con el perfil del mapa (6600 al día), son unas 27 por minuto. Z.ai está ocupado cerca del 70 % del tiempo.
+    - Como la cadena no hace cola ([revisión C13](../revision-del-constructor.md)), la parte que encuentra a Z.ai ocupado se parece a ese porcentaje, y pasa a Cloudflare. Con el perfil optimizado, Cloudflare recibe unas 200–350 llamadas al día, lejos de sus ~4500.
   - **El precio gratis sigue vigente:** `GLM-4.7-Flash`, `GLM-4.5-Flash` y `GLM-4.6V-Flash` marcan "Free" en las cuatro columnas, dentro de "Other Pricing". VERIFICADO el 29-nov-2026: https://docs.z.ai/guides/overview/pricing#other-pricing
 - **Errores:**
   - `1302` (HTTP 429): "Rate limit reached for requests".

@@ -8,14 +8,14 @@
 |---|---|---|
 | Usuarios activos al mes de Yape | **17 millones** al cierre del 3T-2026; 71 transacciones por usuario al mes | VERIFICADO: https://gestion.pe/tu-dinero/yape-alcanza-los-17-millones-de-usuarios-activos-en-que-se-enfocara-ahora-noticia/ (16-nov-2026, CFO de Credicorp) |
 | Yape al 1T-2026 | 16.4 M de usuarios activos al mes, "aproximadamente 82% de la PEA", 67 transacciones por usuario al mes | VERIFICADO: https://grupocredicorp.com/yape-alcanzo-16-4-millones-de-usuarios-activos-mensuales-consolidando-su-cobertura-a-nivel-nacional/ |
-| Plin | No encontré una cifra oficial de 2026; las fuentes se contradicen (3.6 M solo de Plin BBVA, sin año) | NO VERIFICADO |
+| Plin | No hay una cifra oficial de 2026; las fuentes se contradicen (3.6 M solo de Plin BBVA, sin año) | NO VERIFICADO |
 | Transferencias interoperables | "ya superan los 270 millones de operaciones mensuales"; pagos digitales por persona: más de 600 en 2025 (59 antes de la pandemia) | VERIFICADO: https://elperuano.pe/noticia/294355-los-pagos-digitales-se-expanden (26-abr-2026, gerente general del BCR) |
 | Android en Perú | **82.66 %** contra iOS 17.33 % (octubre 2026) | VERIFICADO: https://gs.statcounter.com/os-market-share/mobile/peru |
 | Billeteras digitales | 9 de cada 10 usuarios de servicios financieros digitales usan billetera; ~3/4 a diario; 67 % de adultos con cuenta o billetera en 2025 (42 % en 2020) | NO VERIFICADO (resumen del buscador de la nota SBS de marzo 2026; la web de la SBS dio error de redirección) |
 | Universitarios de Lima | n = 379 (universidades privadas): 81 % dependen total o parcialmente de sus padres (38 % y 43 %); 79 % tienen cuenta de ahorro | VERIFICADO: https://gestion.pe/tu-dinero/universitarios-en-lima-un-40-de-en-peligro-de-desertar-cuando-hacen-crash-noticia/ (estudio Habla Latam + UTEC) |
 | Público al que se puede llegar (cálculo) | ~83 % de los usuarios de Yape tendrían Android | INFERIDO (82.66 % × usuarios; supone la misma proporción en todos los segmentos) |
 
-**Lo que no pude obtener:**
+**Lo que no se pudo obtener:**
 - El reporte del sistema de pagos del BCRP (marzo 2026): el sitio bloquea las descargas automáticas.
 - La encuesta de capacidades financieras de la SBS con el desglose de 18 a 25 años.
 - Un perfil Ipsos 2025-2026 del universitario.
