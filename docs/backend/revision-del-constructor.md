@@ -72,3 +72,11 @@ El cupo gratis de Cloud Run con 2000 usuarios solo alcanza **si se aplica ADR 00
 - **El mapa** (`mapa`, "Sesión 3") solo pide el cliente de **Android**.
 - **El problema:** el `aud` del token que llega al servidor es el **Web Client ID**. Ese es el valor que la app pasa como `webClientId` / `serverClientId`. Si no existe, todos los logins dan 401.
 - **La solución:** en la sesión 3 se crean los dos clientes en el mismo proyecto de Google Cloud. El de Android lleva las dos huellas SHA-1. El servidor solo conoce el Web Client ID, en `GOOGLE_CLIENT_ID`.
+
+## C19. Un respaldo de pago que procese en Singapur en lugar de China (propuesta)
+
+- **Lo nuevo:** el 29-nov-2026 se verificó que `GLM-4.7-FlashX` cuesta 0,07 USD por millón de tokens de entrada y 0,40 USD por millón de salida, con 3 peticiones a la vez.
+- **La comparación:** es el mismo modelo de la cadena gratis, así que funciona con el mismo prompt y el mismo set de oro. Además procesa en Singapur. DeepSeek procesa en China, cambia de modelo y tiene su hora pico justo en la noche de Lima ([C10](conciliacion.md)).
+- **La propuesta:** el tercer eslabón de la cadena pasa a ser `GLM-4.7-FlashX`, y DeepSeek queda como cuarto y opcional. Así la política de privacidad nombra 2 proveedores en lugar de 3.
+- **Decide el usuario**, porque cambia el ADR 0005.
+- **`GLM-5.3-Flash` no se usa como respaldo** aunque permita 50 peticiones a la vez: no deja apagar el razonamiento ([ia/01](ia/01-proveedores.md)), y eso gasta más tokens de salida.

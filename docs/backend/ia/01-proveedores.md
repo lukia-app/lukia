@@ -35,7 +35,23 @@
   - No está documentado si el Base64 va como data URI o crudo. **NO VERIFICADO**.
   - Tampoco está documentado cuántos tokens cuenta una imagen. **NO VERIFICADO**.
 - **Límites del plan gratis:** el FAQ manda a `https://z.ai/manage-apikey/rate-limits`, que pide sesión iniciada. Sin sesión, la URL `docs.z.ai/api-reference/rate-limit.md` redirige a la web. **VERIFICADO**: https://docs.z.ai/help/faq.md
-  - Varios agregadores dicen "1 concurrencia" para GLM-4.7-Flash y unas 3 para FlashX. **NO VERIFICADO**: https://www.developersdigest.tech/models/free-api/zai y https://freellm.net/models/z-ai-zhipu-ai/glm-4-7-flash
+  - **Concurrencia real (VERIFICADO el 29-nov-2026 con la sesión del equipo en https://z.ai/manage-apikey/rate-limits):**
+
+    | Modelo | Peticiones a la vez |
+    |---|---|
+    | `GLM-4.7-Flash` | **1** |
+    | `GLM-4.6V-Flash` | **1** |
+    | `GLM-4.5-Flash` | 2 |
+    | `GLM-4.7-FlashX` | 3 |
+    | `GLM-4.6V-FlashX` | 3 |
+    | `GLM-5.3-Flash` | 50 |
+
+    No hay límite de peticiones por día: el límite es solo cuántas van al mismo tiempo. La página también dice que, en la prueba gratis, las peticiones de más de 8K de contexto bajan al 1 % de la concurrencia. Las nuestras son de menos de 1K.
+  - **Lo que significa (INFERIDO):** con unos 1,5 s por llamada, una sola petición a la vez da como máximo unas 40 por minuto.
+    - En la hora pico con 2000 usuarios, el perfil optimizado da unas 2 por minuto, y Z.ai está ocupado un 5 % del tiempo.
+    - Con el perfil del mapa son unas 8 por minuto, ocupado un 19 % del tiempo.
+    - Las que llegan mientras Z.ai está ocupado pasan a Cloudflare ([revisión C13](../revision-del-constructor.md)).
+  - **El precio gratis sigue vigente:** `GLM-4.7-Flash`, `GLM-4.5-Flash` y `GLM-4.6V-Flash` marcan "Free" en las cuatro columnas, dentro de "Other Pricing". VERIFICADO el 29-nov-2026: https://docs.z.ai/guides/overview/pricing#other-pricing
 - **Errores:**
   - `1302` (HTTP 429): "Rate limit reached for requests".
   - `1305` (HTTP 429): "service may be temporarily overloaded".

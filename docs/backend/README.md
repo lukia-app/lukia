@@ -41,7 +41,7 @@ Empieza por la [conciliación](conciliacion.md) y la [revisión del constructor]
 | [`seguridad/`](seguridad/README.md) | [Amenazas](seguridad/README.md) · [01 Abuso de IA](seguridad/01-abuso-de-ia.md) · [02 Datos de usuarios](seguridad/02-datos-de-usuarios.md) · [03 Secretos y equipo](seguridad/03-secretos-y-equipo.md) · [04 Lista por sesión](seguridad/04-lista-por-sesion.md) |
 | [`adr/`](adr/README.md) | Doce decisiones, una por archivo |
 | [`conciliacion.md`](conciliacion.md) | Choques entre documentos y su resolución (C1–C12) |
-| [`revision-del-constructor.md`](revision-del-constructor.md) | Correcciones de la revisión (C13–C18): **mandan sobre el resto** |
+| [`revision-del-constructor.md`](revision-del-constructor.md) | Correcciones de la revisión (C13–C19): **mandan sobre el resto** |
 
 ## Decisiones que le tocan al equipo
 
@@ -64,8 +64,8 @@ Estos datos no se pudieron confirmar sin una cuenta. Ninguno bloquea la sesión 
 
 | Plataforma | Qué confirmar |
 |---|---|
-| Z.ai: https://z.ai/manage-apikey/rate-limits | Los límites reales de `glm-4.7-flash` y `glm-4.6v-flash`, y si aceptan `json_object` |
-| Cloudflare: panel de Workers AI | Los neuronas que gasta cada llamada a `@cf/zai-org/glm-4.7-flash` |
+| ~~Z.ai: límites~~ | **Verificado el 29-nov-2026:** 1 petición a la vez en `glm-4.7-flash` y `glm-4.6v-flash`, sin tope diario. Falta: si `json_object` funciona en el Flash, con la primera llamada real |
+| ~~Cloudflare: neuronas~~ | **Verificado el 29-nov-2026:** `@cf/zai-org/glm-4.7-flash` gasta 5500 neuronas por millón de tokens de entrada y 36 400 por millón de salida. Una frase con ~200 de entrada y ~30 de salida gasta unas 2,2 neuronas, así que el cupo gratis da unas 4500 llamadas al día (INFERIDO). Al pasarse, falla y no cobra |
 | DeepSeek: https://platform.deepseek.com (Billing) | El saldo de regalo y cuándo caduca |
 | Neon: consola | Las CU-horas gastadas cada semana de la prueba cerrada |
 | Google Cloud: facturación | La tarjeta, el presupuesto de 1 USD y el ID de cliente OAuth de tipo Web |

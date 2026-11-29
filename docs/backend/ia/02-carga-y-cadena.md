@@ -79,7 +79,7 @@ Con DeepSeek fuera de pico el costo se reduce a la mitad.
 - ¿Cuál es el identificador exacto de los Flash gratis (`glm-4.7-flash`, `glm-4.6v-flash`)? ¿Funciona `response_format` en `glm-4.7-flash`? Se resuelve con una llamada de prueba cuando haya clave.
 - ¿Cuántos tokens cuenta una captura de 1080×2400 en `glm-4.6v-flash` y en `deepseek-flash`? Cambia el cálculo de `/ia/leer-saldo`.
 - ¿Cómo se apaga el razonamiento de `glm-4.7-flash` en Cloudflare (`chat_template_kwargs.enable_thinking`)?
-- ¿Cuál es el límite real gratis de Z.ai (concurrencia y peticiones por día) y el de Gemini Flash-Lite?
+- ~~¿Cuál es el límite real gratis de Z.ai?~~ Resuelto el 29-nov-2026: 1 petición a la vez para `glm-4.7-flash` y `glm-4.6v-flash`, sin tope diario ([ia/01](01-proveedores.md)). Sigue abierto el de Gemini Flash-Lite.
 - ~~¿La app acepta usuarios de 16–17 años?~~ Resuelto: la ficha de Play está declarada para 18+. Gemini sigue descartado por entrenar con los datos.
 
 ## Necesita login
