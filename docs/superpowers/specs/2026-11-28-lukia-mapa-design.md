@@ -105,7 +105,7 @@ Frase de efectivo / captura ──▶ [App JS: lectores por app → SQLite local
 - `movimientos`: los mismos campos que en el servidor, más `pendiente_sync`.
 - `contrapartes_locales(nombre, categoria_preferida)`: nombres de personas → categoría que el usuario eligió. **Nunca se sincroniza.**
 - `avisos_procesados(huella)`.
-- `ajustes`: token, apps activadas, hora del recordatorio, último saldo.
+- `ajustes`: apps activadas, hora del recordatorio, último saldo. El token de LukIA va aparte, cifrado, en `expo-secure-store` *(cambio del 01/12/2026)*.
 
 **Servidor (Postgres):**
 - `usuarios(id uuid, google_sub único, correo, creado_en)`
@@ -127,6 +127,7 @@ Los montos siempre se guardan en céntimos enteros, como ya hace `app/gastos.ts`
 | `GET /health` | Ya existe |
 | `POST /auth/google {id_token}` | Verifica el token de Google y crea o encuentra el usuario. Devuelve el token de LukIA |
 | `DELETE /cuenta` | Borra el usuario y todos sus datos (lo exige Play) |
+| `DELETE /sesion` | Cierra solo la sesión de ese token (botón "Cerrar sesión") |
 | `POST /sync {cambios, cursor}` | Aplica los cambios del celular y devuelve los nuevos desde el cursor |
 | `POST /ia/interpretar {texto}` | "menu 8 lucas efectivo" → `{tipo, centimos, categoria, metodo, nota}` |
 | `POST /ia/categorizar {comercios[]}` | Nombres de comercio → categoría (en lote, para gastar menos) |
@@ -224,7 +225,7 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 - **Antes de la sesión 6:**
   - Capturas reales de notificaciones de Yape (recibir), Plin y de **todos los bancos** que se consigan entre los compañeros (BCP, Interbank, BBVA, Scotiabank, BanBif, Banco de la Nación, cajas), tanto pagando como recibiendo.
   - 3 o 4 capturas por app. Se pueden tapar nombres y números.
-- **Sesión 3:** crear **dos** clientes OAuth de Google en el mismo proyecto: uno **Android**, con la huella SHA-1 de la llave de firma de Play (Play Console → Integridad de la app) y la de la llave de subida (ya la tenemos), y uno **Web**, cuyo ID usa el servidor.
+- **Sesión 3:** crear en el mismo proyecto de Google un cliente OAuth **Web**, cuyo ID usa el servidor, y **tres** clientes **Android** (paquete `com.lukiapp.finanzas`). Cada cliente Android admite una sola huella SHA-1, así que hay uno por llave: la de pruebas (`android/app/debug.keystore`, la que firma el APK local), la de subida y la de firma de Play (Play Console → Integridad de la app). *(Cambio del 01/12/2026: antes decía un cliente Android con dos huellas.)*
 - **Sesión 5:** crear las cuentas de Z.ai y Cloudflare (gratis, sin tarjeta) y cargar 2–5 USD en DeepSeek de respaldo.
 - **Sesión 8:** registrar una tarjeta en Google Cloud si se usa Cloud Run (cobro esperado 0 USD, con alerta de 1 USD) y crear los proyectos de Supabase; aprobar cualquier gasto.
 
@@ -244,7 +245,7 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 | 0 | Hecha | 28/11/2026 | Cambios guardados en `borrador-play` (PR #2 a `dev`); falta que un compañero lo apruebe para unirlo. La versión 5 (1.0.0) está aprobada y activa en "Prueba cerrada - Alpha" desde el 28/11. Testers: solo algunos; recordar al usuario completar 12–15 antes del 30/11 |
 | 1 | Hecha | 28/11/2026 | Diseño aprobado por el usuario en su celular (vivo V2418), con modo oscuro y claro. Detalle en "Diseño aprobado" (sección 9) y prototipo en `docs/diseno.html`. Sesión 2: pasar los colores a NativeWind con modo oscuro y claro, cargar Plus Jakarta Sans y armar los componentes base. El usuario quiere ver la app compilada en su celular |
 | 2 | Hecha | 01/12/2026 | Base nueva en `app/src/` (Expo Router, NativeWind 4, tema Oscuro/Claro/Sistema, SQLite con migraciones, componentes base); PR #6. El usuario la aprobó en su celular. Los ajustes van en `expo-sqlite/kv-store`, no en una tabla. Los gastos de la 1.0 se importan una vez y no se borran. APK local: `npx expo prebuild -p android` y `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a` con JDK 21 (`~/.local/share/jdk21`; Java 27 no sirve), unos 12 min; la cola gratis de EAS tardó más de 1 h. Sesión 3: crear los dos clientes OAuth (Android y Web) y Postgres en Docker; quitar el `shortcut:` de `src/app/index.tsx` (siempre abre en Bienvenida) y conectar "Continuar con Google". Faltan en Ajustes: Cerrar sesión y Borrar mi cuenta |
-| 3 | Pendiente | | |
+| 3 | Hecha | 01/12/2026 | Servidor con Postgres (Docker local y en el CI), `/auth/google`, `DELETE /sesion` y `DELETE /cuenta`; app con Continuar con Google, Cerrar sesión y Borrar mi cuenta; PR #7. Probado en el celular del usuario. Google Cloud está en la **cuenta del usuario** (proyecto `lukia-516419`), no en la de Alex. Creados el cliente Web y los Android de pruebas y de subida; **falta el de la llave de firma de Play** (huella en el Play Console de Alex). La pantalla de Google sigue en "Testing": solo entran los correos de *Usuarios de prueba*; publicarla en la sesión 8 (pide la página de privacidad y el dominio). Para probar en el celular: `app/.env` con `EXPO_PUBLIC_API_URL=http://<IP de la PC>:8080` y `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`; `server/.env` con `GOOGLE_CLIENT_ID`; tras `expo prebuild`, agregar a mano `android:usesCleartextTraffic="true"` en `android/app/src/main/AndroidManifest.xml` (solo en local, la carpeta no va a git). Sesión 4: si el servidor responde 401, borrar el token y volver a Bienvenida (`shortcut:` en `src/app/index.tsx`); centralizar los errores del servidor. Sesión 8: las sesiones no vencen (`shortcut:` en `server/src/auth.rs`). Pendiente que el usuario decida si "Borrar mi cuenta" también borra los datos del celular |
 | 4 | Pendiente | | |
 | 5 | Pendiente | | |
 | 6 | Pendiente | | |

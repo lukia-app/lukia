@@ -1,6 +1,7 @@
 import { Redirect } from 'expo-router';
+import { haySesion } from '../sesion';
 
-// shortcut: siempre abre en Bienvenida; en la sesión 3, con el login, ir a las pestañas si ya hay sesión
+// shortcut: solo mira si hay token guardado; en la sesión 4, con /sync, un 401 del servidor debe borrar el token y volver a Bienvenida
 export default function Entrada() {
-  return <Redirect href="/bienvenida" />;
+  return <Redirect href={haySesion() ? '/(tabs)' : '/bienvenida'} />;
 }

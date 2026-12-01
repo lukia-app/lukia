@@ -1,0 +1,15 @@
+# Postgres solo para desarrollo local: docker compose up -d
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: lukia
+      POSTGRES_PASSWORD: lukia
+      POSTGRES_DB: lukia
+    ports:
+      - "5432:5432"
+    volumes:
+      - datos:/var/lib/postgresql/data
+
+volumes:
+  datos:
