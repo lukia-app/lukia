@@ -16,6 +16,7 @@ export type Movimiento = {
 
 // Crear un Intl.DateTimeFormat es caro en Hermes: se crean una vez.
 export const FECHA_LARGA = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+const FECHA_CON_ANIO = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const HORA = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit' });
 
 export type Filtro = 'todo' | 'entra' | 'sale' | 'revisar';
@@ -26,7 +27,7 @@ export function filtrar(movimientos: Movimiento[], filtro: Filtro): Movimiento[]
   return movimientos.filter((m) => (m.tipo === 'ingreso') === (filtro === 'entra'));
 }
 
-export type Dia = { titulo: string; entradas: number; salidas: number; movimientos: Movimiento[] };
+export type Dia = { clave: string; titulo: string; entradas: number; salidas: number; movimientos: Movimiento[] };
 
 function claveDia(fecha: Date): string {
   return `${fecha.getFullYear()}-${fecha.getMonth()}-${fecha.getDate()}`;
@@ -41,10 +42,10 @@ export function agruparPorDia(movimientos: Movimiento[], hoy = new Date()): Dia[
     const clave = claveDia(fecha);
     let dia = dias.get(clave);
     if (!dia) {
-      const nombre = FECHA_LARGA.format(fecha);
+      const nombre = (fecha.getFullYear() === hoy.getFullYear() ? FECHA_LARGA : FECHA_CON_ANIO).format(fecha);
       const titulo =
         clave === claveDia(hoy) ? 'Hoy' : clave === claveDia(ayer) ? `Ayer, ${nombre.split(',')[0]}` : nombre;
-      dia = { titulo: titulo.toUpperCase(), entradas: 0, salidas: 0, movimientos: [] };
+      dia = { clave, titulo: titulo.toUpperCase(), entradas: 0, salidas: 0, movimientos: [] };
       dias.set(clave, dia);
     }
     dia.movimientos.push(m);

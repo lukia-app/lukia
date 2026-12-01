@@ -5,7 +5,9 @@ import { detalleDeMovimiento, nombreDeMovimiento, type Movimiento } from '../mov
 import { useTema } from '../tema';
 import { Texto } from './Texto';
 
-export function FilaMovimiento({ movimiento: m, onPress }: { movimiento: Movimiento; onPress?: () => void }) {
+export function FilaMovimiento({
+  movimiento: m, onPress, pista,
+}: { movimiento: Movimiento; onPress?: () => void; pista?: string }) {
   const { c } = useTema();
   const revisar = !!m.por_revisar;
   const nombre = nombreDeMovimiento(m);
@@ -14,7 +16,7 @@ export function FilaMovimiento({ movimiento: m, onPress }: { movimiento: Movimie
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${nombre}, ${monto}`}
-      accessibilityHint="Cambiar la categoría"
+      accessibilityHint={pista}
       onPress={onPress}
       className={`flex-row items-center gap-3 rounded-2xl border px-3 py-2.5 ${
         revisar ? 'border-aviso-borde bg-aviso-fondo' : 'border-borde bg-tarjeta'

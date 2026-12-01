@@ -1,16 +1,34 @@
 import '../../global.css';
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import {
   useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { Boton } from '../componentes/base';
+import { Texto } from '../componentes/Texto';
 import { aplicarTemaGuardado, useTema } from '../tema';
 
 SplashScreen.preventAutoHideAsync();
 aplicarTemaGuardado();
+
+/** Si algo falla (por ejemplo, leer la base del celular), un mensaje claro en vez de cerrarse. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const { c, variables } = useTema();
+  return (
+    <View style={[{ flex: 1, backgroundColor: c.fondo }, variables]} className="justify-center gap-4 px-5">
+      <Texto peso="negrita" className="text-[22px]" accessibilityRole="header">
+        Algo salió mal
+      </Texto>
+      <Texto tono="suave" className="text-base">
+        No pudimos leer tus datos. No se borró nada. Prueba otra vez y, si sigue, cierra y abre LukIA.
+      </Texto>
+      <Boton texto="Probar otra vez" onPress={retry} />
+    </View>
+  );
+}
 
 export default function Raiz() {
   const { oscuro, c, variables } = useTema();

@@ -42,17 +42,20 @@ const BOTONES = {
 } as const;
 
 export function Boton({
-  texto, onPress, variante = 'principal', icono,
-}: { texto: string; onPress: () => void; variante?: keyof typeof BOTONES; icono?: ReactNode }) {
+  texto, onPress, variante = 'principal', icono, desactivado,
+}: { texto: string; onPress: () => void; variante?: keyof typeof BOTONES; icono?: ReactNode; desactivado?: boolean }) {
   const { c } = useTema();
   const estilo = BOTONES[variante];
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
+      disabled={desactivado}
+      accessibilityState={{ disabled: !!desactivado }}
       className={`flex-row items-center justify-center gap-2.5 rounded-full px-6 ${estilo.caja}`}
       style={({ pressed }) => [
-        variante === 'principal' && { boxShadow: `0 0 24px ${c.glow}` },
+        variante === 'principal' && !desactivado && { boxShadow: `0 0 24px ${c.glow}` },
+        desactivado && { opacity: 0.5 },
         pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 },
       ]}
     >

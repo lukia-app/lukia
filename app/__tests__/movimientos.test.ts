@@ -37,3 +37,8 @@ test('nombreDeMovimiento prefiere comercio, luego persona y nota', () => {
   expect(nombreDeMovimiento(mov({ categoria: 'Pasajes' }))).toBe('Pasajes');
   expect(nombreDeMovimiento(mov({ comercio: 'Tambo', por_revisar: 1 }))).toBe('¿En qué fue esto?');
 });
+
+test('agruparPorDia agrega el año si no es el actual', () => {
+  const [dia] = agruparPorDia([mov({ fecha: new Date(2025, 10, 24, 8).toISOString() })], hoy);
+  expect(dia.titulo).toMatch(/2025/);
+});

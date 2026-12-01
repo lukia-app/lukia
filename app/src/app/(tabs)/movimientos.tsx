@@ -28,7 +28,9 @@ export default function Movimientos() {
   useFocusEffect(cargar);
 
   const porRevisar = useMemo(() => filtrar(todos, 'revisar').length, [todos]);
-  const dias = useMemo(() => agruparPorDia(filtrar(todos, filtro)), [todos, filtro]);
+  // Si se revisó lo último pendiente, el chip "Revisar" desaparece: se vuelve a mostrar todo.
+  const filtroVisible = filtro === 'revisar' && porRevisar === 0 ? 'todo' : filtro;
+  const dias = useMemo(() => agruparPorDia(filtrar(todos, filtroVisible)), [todos, filtroVisible]);
 
   function abrir(m: Movimiento) {
     setAbierto(m);
@@ -48,10 +50,10 @@ export default function Movimientos() {
       <Titulo>Movimientos</Titulo>
       <View accessibilityLabel="Filtrar" className="flex-row flex-wrap gap-2">
         {FILTROS.map(([valor, texto]) => (
-          <Chip key={valor} texto={texto} activo={filtro === valor} onPress={() => setFiltro(valor)} />
+          <Chip key={valor} texto={texto} activo={filtroVisible === valor} onPress={() => setFiltro(valor)} />
         ))}
         {porRevisar > 0 && (
-          <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtro === 'revisar'} onPress={() => setFiltro('revisar')} />
+          <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtroVisible === 'revisar'} onPress={() => setFiltro('revisar')} />
         )}
       </View>
       {dias.length === 0 && (
@@ -62,7 +64,7 @@ export default function Movimientos() {
         </Texto>
       )}
       {dias.map((dia) => (
-        <View key={dia.titulo} className="gap-2">
+        <View key={dia.clave} className="gap-2">
           <View className="mt-1 flex-row justify-between">
             <Texto tono="suave" peso="negrita" className="text-[13px] tracking-wide">
               {dia.titulo}
@@ -74,7 +76,7 @@ export default function Movimientos() {
             </Texto>
           </View>
           {dia.movimientos.map((m) => (
-            <FilaMovimiento key={m.id} movimiento={m} onPress={() => abrir(m)} />
+            <FilaMovimiento key={m.id} movimiento={m} pista="Cambiar la categoría" onPress={() => abrir(m)} />
           ))}
         </View>
       ))}
@@ -101,7 +103,7 @@ export default function Movimientos() {
                 <Chip key={nombre} rol="radio" texto={nombre} activo={categoria === nombre} onPress={() => setCategoria(nombre)} />
               ))}
             </View>
-            <Boton texto="Guardar" onPress={guardar} />
+            <Boton texto="Guardar" onPress={guardar} desactivado={!categoria} />
           </>
         )}
       </HojaInferior>

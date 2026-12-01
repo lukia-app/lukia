@@ -31,16 +31,16 @@ type GastoViejo = { centimos: number; descripcion: string; fecha: number };
 
 /**
  * Convierte los gastos de la versión 1.0 (guardados en kv-store) en filas de movimientos.
- * Si el texto está dañado devuelve [] y lo viejo queda intacto en kv-store.
+ * Devuelve null si el texto no se puede leer; las entradas sueltas inválidas se saltan.
  */
 export function gastosViejosAFilas(texto: string | null, nuevoId: () => string) {
   let gastos: unknown;
   try {
     gastos = JSON.parse(texto ?? '[]');
   } catch {
-    return [];
+    return null;
   }
-  if (!Array.isArray(gastos)) return [];
+  if (!Array.isArray(gastos)) return null;
   return gastos
     .filter(
       (g: Partial<GastoViejo>): g is GastoViejo =>
@@ -57,26 +57,40 @@ export function migrar(db: SQLiteDatabase): void {
   for (let v = version; v < MIGRACIONES.length; v++) {
     db.withTransactionSync(() => {
       db.execSync(MIGRACIONES[v]);
-      if (v === 0) {
-        for (const fila of gastosViejosAFilas(Storage.getItemSync('gastos'), Crypto.randomUUID)) {
-          db.runSync(
-            `INSERT INTO movimientos (id, tipo, centimos, categoria, metodo, origen, nota, fecha, actualizado_en)
-             VALUES (?, 'gasto', ?, 'Otros', 'otro', 'manual', ?, ?, ?)`,
-            ...fila,
-          );
-        }
-      }
       db.execSync(`PRAGMA user_version = ${v + 1}`);
     });
   }
+}
+
+const HUELLA_V1 = 'v1:importado';
+
+/**
+ * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
+ * Si lo viejo está dañado no se marca nada y se reintenta al abrir; kv-store nunca se borra.
+ */
+export function importarGastosViejos(db: SQLiteDatabase): void {
+  if (db.getFirstSync('SELECT 1 FROM movimientos WHERE huella = ? LIMIT 1', HUELLA_V1)) return;
+  const filas = gastosViejosAFilas(Storage.getItemSync('gastos'), Crypto.randomUUID);
+  if (!filas?.length) return;
+  db.withTransactionSync(() => {
+    for (const fila of filas) {
+      db.runSync(
+        `INSERT INTO movimientos (id, tipo, centimos, categoria, metodo, origen, nota, fecha, actualizado_en, huella)
+         VALUES (?, 'gasto', ?, 'Otros', 'otro', 'manual', ?, ?, ?, ?)`,
+        ...fila, HUELLA_V1,
+      );
+    }
+  });
 }
 
 let abierta: SQLiteDatabase | null = null;
 
 export function db(): SQLiteDatabase {
   if (!abierta) {
-    abierta = openDatabaseSync('lukia.db');
-    migrar(abierta);
+    const nueva = openDatabaseSync('lukia.db');
+    migrar(nueva);
+    importarGastosViejos(nueva);
+    abierta = nueva; // solo se guarda si migró bien; si falló, se reintenta en la próxima llamada
   }
   return abierta;
 }

@@ -17,6 +17,7 @@ export function BarraAbajo({ state, navigateToTab, insets }: BottomTabBarProps) 
   const { c } = useTema();
   const { bottom } = insets;
   const pestanas = state.routes.map((ruta, i) => {
+    if (!PESTANAS[ruta.name]) return null; // una ruta nueva en (tabs) no rompe la barra
     const { texto, Icono } = PESTANAS[ruta.name];
     const activa = state.index === i;
     return (

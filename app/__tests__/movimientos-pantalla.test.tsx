@@ -29,3 +29,12 @@ test('sin movimientos explica qué va a pasar', async () => {
   await render(<Movimientos />);
   expect(screen.getByText(/Aún no hay movimientos/)).toBeTruthy();
 });
+
+test('Guardar no hace nada hasta elegir categoría', async () => {
+  jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
+  jest.mocked(cambiarCategoria).mockClear();
+  await render(<Movimientos />);
+  await fireEvent.press(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'));
+  await fireEvent.press(screen.getByText('Guardar'));
+  expect(cambiarCategoria).not.toHaveBeenCalled();
+});
