@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Bell, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react-native';
-import { Boton, Pantalla, Tarjeta } from '../componentes/base';
+import { Aviso, Boton, Pantalla, Tarjeta } from '../componentes/base';
 import { Texto } from '../componentes/Texto';
+import { entrarConGoogle } from '../sesion';
 import { useTema } from '../tema';
 
 const PUNTOS: [LucideIcon, string][] = [
@@ -30,6 +32,22 @@ function Logo() {
 
 export default function Bienvenida() {
   const { c } = useTema();
+  const [entrando, setEntrando] = useState(false);
+  const [error, setError] = useState(false);
+
+  async function entrar() {
+    setEntrando(true);
+    setError(false);
+    try {
+      if (await entrarConGoogle()) router.replace('/activar');
+    } catch (e) {
+      console.warn(e);
+      setError(true);
+    } finally {
+      setEntrando(false);
+    }
+  }
+
   return (
     <Pantalla>
       <View className="items-center gap-3 pt-8">
@@ -55,11 +73,12 @@ export default function Bienvenida() {
         ))}
       </View>
       <View className="mt-auto gap-3.5 pt-4">
-        {/* shortcut: todavía no hay login; en la sesión 3 este botón abre Google */}
+        {error && <Aviso texto="No pudimos entrar. Revisa tu internet y prueba otra vez." />}
         <Boton
           variante="google"
-          texto="Continuar con Google"
-          onPress={() => router.push('/activar')}
+          texto={entrando ? 'Entrando…' : 'Continuar con Google'}
+          onPress={entrar}
+          desactivado={entrando}
           icono={
             <View className="h-6 w-6 items-center justify-center rounded-full border-2 border-[#4285F4]">
               <Texto peso="extra" className="text-[13px]" style={{ color: '#4285F4' }}>

@@ -105,7 +105,7 @@ Frase de efectivo / captura ──▶ [App JS: lectores por app → SQLite local
 - `movimientos`: los mismos campos que en el servidor, más `pendiente_sync`.
 - `contrapartes_locales(nombre, categoria_preferida)`: nombres de personas → categoría que el usuario eligió. **Nunca se sincroniza.**
 - `avisos_procesados(huella)`.
-- `ajustes`: token, apps activadas, hora del recordatorio, último saldo.
+- `ajustes`: apps activadas, hora del recordatorio, último saldo. El token de LukIA va aparte, cifrado, en `expo-secure-store` *(cambio del 01/12/2026)*.
 
 **Servidor (Postgres):**
 - `usuarios(id uuid, google_sub único, correo, creado_en)`
@@ -127,6 +127,7 @@ Los montos siempre se guardan en céntimos enteros, como ya hace `app/gastos.ts`
 | `GET /health` | Ya existe |
 | `POST /auth/google {id_token}` | Verifica el token de Google y crea o encuentra el usuario. Devuelve el token de LukIA |
 | `DELETE /cuenta` | Borra el usuario y todos sus datos (lo exige Play) |
+| `DELETE /sesion` | Cierra solo la sesión de ese token (botón "Cerrar sesión") |
 | `POST /sync {cambios, cursor}` | Aplica los cambios del celular y devuelve los nuevos desde el cursor |
 | `POST /ia/interpretar {texto}` | "menu 8 lucas efectivo" → `{tipo, centimos, categoria, metodo, nota}` |
 | `POST /ia/categorizar {comercios[]}` | Nombres de comercio → categoría (en lote, para gastar menos) |
@@ -224,7 +225,7 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 - **Antes de la sesión 6:**
   - Capturas reales de notificaciones de Yape (recibir), Plin y de **todos los bancos** que se consigan entre los compañeros (BCP, Interbank, BBVA, Scotiabank, BanBif, Banco de la Nación, cajas), tanto pagando como recibiendo.
   - 3 o 4 capturas por app. Se pueden tapar nombres y números.
-- **Sesión 3:** crear **dos** clientes OAuth de Google en el mismo proyecto: uno **Android**, con la huella SHA-1 de la llave de firma de Play (Play Console → Integridad de la app) y la de la llave de subida (ya la tenemos), y uno **Web**, cuyo ID usa el servidor.
+- **Sesión 3:** crear en el mismo proyecto de Google un cliente OAuth **Web**, cuyo ID usa el servidor, y **tres** clientes **Android** (paquete `com.lukiapp.finanzas`). Cada cliente Android admite una sola huella SHA-1, así que hay uno por llave: la de pruebas (`android/app/debug.keystore`, la que firma el APK local), la de subida y la de firma de Play (Play Console → Integridad de la app). *(Cambio del 01/12/2026: antes decía un cliente Android con dos huellas.)*
 - **Sesión 5:** crear las cuentas de Z.ai y Cloudflare (gratis, sin tarjeta) y cargar 2–5 USD en DeepSeek de respaldo.
 - **Sesión 8:** registrar una tarjeta en Google Cloud si se usa Cloud Run (cobro esperado 0 USD, con alerta de 1 USD) y crear los proyectos de Supabase; aprobar cualquier gasto.
 

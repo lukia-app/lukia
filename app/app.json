@@ -41,7 +41,8 @@
           "backgroundColor": "#0C0D22"
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {
