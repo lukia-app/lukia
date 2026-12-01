@@ -1,7 +1,28 @@
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { Tabs } from 'expo-router';
+import { addNetworkStateListener } from 'expo-network';
 import { BarraAbajo } from '../../componentes/BarraAbajo';
+import { sincronizar } from '../../datos/sync';
 
 export default function Pestanas() {
+  // Sincroniza al abrir, al volver a la app y al volver la señal
+  useEffect(() => {
+    sincronizar();
+    const app = AppState.addEventListener('change', (estado) => estado === 'active' && sincronizar());
+    // la red avisa también cambios de señal: solo cuenta cuando vuelve el internet o cambia de red
+    // (de datos a wifi, por ejemplo: el pedido anterior pudo fallar por la red vieja)
+    let antes = { hay: true, tipo: '' };
+    const red = addNetworkStateListener(({ isInternetReachable = false, type }) => {
+      if (isInternetReachable && (!antes.hay || type !== antes.tipo)) sincronizar();
+      antes = { hay: isInternetReachable, tipo: String(type) };
+    });
+    return () => {
+      app.remove();
+      red.remove();
+    };
+  }, []);
+
   return (
     <Tabs tabBar={(props) => <BarraAbajo {...props} />} screenOptions={{ headerShown: false }}>
       <Tabs.Screen name="index" />

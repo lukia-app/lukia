@@ -6,6 +6,8 @@ import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
 import Storage from 'expo-sqlite/kv-store';
+import { contarPendientes } from '../../datos/db';
+import { sincronizar } from '../../datos/sync';
 import { borrarCuenta, cerrarSesion } from '../../sesion';
 import { useTema } from '../../tema';
 
@@ -35,8 +37,21 @@ export default function Ajustes() {
   const [borrar, setBorrar] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [errorBorrar, setErrorBorrar] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+  const [sinSubir, setSinSubir] = useState(0);
 
   async function salir() {
+    if (saliendo) return;
+    setSaliendo(true);
+    await sincronizar(); // lo que no se suba se pierde al limpiar el celular
+    const pendientes = contarPendientes();
+    setSaliendo(false);
+    if (pendientes > 0) setSinSubir(pendientes);
+    else await salirYa();
+  }
+
+  async function salirYa() {
+    setSinSubir(0);
     await cerrarSesion().catch(console.warn); // el token se borra antes de lo que puede fallar
     router.replace('/bienvenida');
   }
@@ -76,7 +91,7 @@ export default function Ajustes() {
           <ChevronRight size={20} color={c.suave} />
         </Opcion>
         <Separador />
-        <Opcion texto="Cerrar sesión" icono={LogOut} onPress={salir} />
+        <Opcion texto={saliendo ? 'Guardando tus cambios…' : 'Cerrar sesión'} icono={LogOut} onPress={salir} />
         <Separador />
         <Opcion
           texto="Borrar mi cuenta"
@@ -101,11 +116,22 @@ export default function Ajustes() {
           ¿Borrar tu cuenta?
         </Texto>
         <Texto tono="suave" className="text-sm leading-5">
-          Se borran tu cuenta y todo lo que LukIA guardó en el servidor. No se puede deshacer.
+          Se borran tu cuenta, todo lo que LukIA guardó en el servidor y lo que hay en este celular. No se puede deshacer.
         </Texto>
         {errorBorrar && <Aviso texto="No pudimos borrarla. Revisa tu internet y prueba otra vez." />}
         <Boton texto={borrando ? 'Borrando…' : 'Sí, borrar mi cuenta'} onPress={confirmarBorrado} desactivado={borrando} />
         <Boton variante="secundario" texto="Cancelar" onPress={() => setBorrar(false)} desactivado={borrando} />
+      </HojaInferior>
+      <HojaInferior visible={sinSubir > 0} onCerrar={() => setSinSubir(0)}>
+        <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+          ¿Salir sin guardar tus cambios?
+        </Texto>
+        <Texto tono="suave" className="text-sm leading-5">
+          {sinSubir === 1 ? 'Tienes 1 cambio' : `Tienes ${sinSubir} cambios`} que aún no llegan al servidor. Revisa tu internet;
+          si sales ahora, se pierden.
+        </Texto>
+        <Boton texto="Salir igual" onPress={salirYa} />
+        <Boton variante="secundario" texto="Cancelar" onPress={() => setSinSubir(0)} />
       </HojaInferior>
     </Pantalla>
   );

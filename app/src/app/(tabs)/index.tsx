@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { ArrowDownLeft, ArrowUpRight, Sparkles } from 'lucide-react-native';
 import { Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { Texto } from '../../componentes/Texto';
 import { listarMovimientos, totalesDelMes } from '../../datos/db';
+import { useRecargar } from '../../datos/sync';
 import { montoConSigno } from '../../montos';
 import { FECHA_LARGA, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
@@ -34,12 +35,11 @@ export default function Inicio() {
   const [ultimos, setUltimos] = useState<Movimiento[]>([]);
   const [totales, setTotales] = useState({ entradas: 0, salidas: 0 });
 
-  useFocusEffect(
-    useCallback(() => {
-      setUltimos(listarMovimientos(3));
-      setTotales(totalesDelMes());
-    }, []),
-  );
+  const cargar = useCallback(() => {
+    setUltimos(listarMovimientos(3));
+    setTotales(totalesDelMes());
+  }, []);
+  useRecargar(cargar);
 
   const hoy = FECHA_LARGA.format(new Date());
   return (

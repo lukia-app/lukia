@@ -1,12 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { Texto } from '../../componentes/Texto';
 import { CATEGORIAS_GASTO, CATEGORIAS_INGRESO, IconoCategoria } from '../../categorias';
 import { cambiarCategoria, listarMovimientos } from '../../datos/db';
+import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
 import { agruparPorDia, filtrar, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
@@ -25,7 +25,7 @@ export default function Movimientos() {
   const [categoria, setCategoria] = useState('');
 
   const cargar = useCallback(() => setTodos(listarMovimientos()), []);
-  useFocusEffect(cargar);
+  useRecargar(cargar);
 
   const porRevisar = useMemo(() => filtrar(todos, 'revisar').length, [todos]);
   // Si se revisó lo último pendiente, el chip "Revisar" desaparece: se vuelve a mostrar todo.
@@ -41,6 +41,7 @@ export default function Movimientos() {
     if (abierto && categoria) {
       cambiarCategoria(abierto.id, categoria);
       setTodos((lista) => lista.map((m) => (m.id === abierto.id ? { ...m, categoria, por_revisar: 0 } : m)));
+      sincronizar();
     }
     setAbierto(null);
   }

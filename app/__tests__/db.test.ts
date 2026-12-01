@@ -1,8 +1,9 @@
+import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { gastosViejosAFilas, importarGastosViejos, migrar } from '../src/datos/db';
+import { aplicarSync, gastosViejosAFilas, importarGastosViejos, limpiarDatosLocales, migrar, type FilaSync } from '../src/datos/db';
 
 jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
-jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: jest.fn() } }));
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: jest.fn(), removeItemSync: jest.fn() } }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'id-1' }));
 
 const id = () => 'id';
@@ -20,6 +21,11 @@ test('distingue lo ilegible (null) de las entradas sueltas inválidas', () => {
   expect(gastosViejosAFilas('{"a":1}', id)).toBeNull();
   const mezcla = JSON.stringify([{ centimos: 0, descripcion: 'x', fecha: 1 }, { centimos: 100, descripcion: 'ok', fecha: 0 }, null]);
   expect(gastosViejosAFilas(mezcla, id)).toHaveLength(1);
+  // fuera de los límites del servidor: se salta o se recorta para no trabar la sincronización
+  const grandes = JSON.stringify([{ centimos: 2 ** 31, descripcion: 'x', fecha: 0 }, { centimos: 1, descripcion: 'y'.repeat(600), fecha: 0 }]);
+  const filas = gastosViejosAFilas(grandes, id)!;
+  expect(filas).toHaveLength(1);
+  expect(filas[0][2]).toHaveLength(500);
 });
 
 function dbFalsa(version: number, yaImportado = false) {
@@ -59,4 +65,40 @@ test('importa lo viejo una sola vez y no marca nada si está dañado', () => {
   const danada = dbFalsa(1);
   importarGastosViejos(danada as never);
   expect(danada.sql).toEqual([]);
+});
+
+// db() abre la base una sola vez: todas las pruebas de abajo comparten esta
+const abierta = { ...dbFalsa(1, true), llamadas: [] as unknown[][] };
+abierta.runSync = ((s: string, ...args: unknown[]) => {
+  abierta.llamadas.push([s.trim().split(/\s+/)[0], ...args]);
+  return { changes: 1 };
+}) as never;
+
+describe('con la base abierta', () => {
+  beforeAll(() => jest.mocked(openDatabaseSync).mockReturnValue(abierta as never));
+  beforeEach(() => {
+    abierta.sql.length = 0;
+    abierta.llamadas.length = 0;
+  });
+
+  const fila: FilaSync = {
+    id: 'a', tipo: 'gasto', centimos: 850, categoria: 'Salidas', metodo: 'yape', origen: 'notificacion',
+    comercio: null, nota: null, fecha: '2026-12-01T17:00:00Z', huella: null, actualizado_en: '2026-12-01T18:00:00.5Z',
+    borrado: true,
+  };
+
+  test('aplicarSync marca solo lo no editado y guarda las fechas como toISOString', () => {
+    expect(aplicarSync([{ ...fila, actualizado_en: 'x' }], [fila])).toBe(1);
+    expect(abierta.llamadas[0]).toEqual(['UPDATE', 'a', 'x']);
+    expect(abierta.llamadas[1]).toEqual([
+      'INSERT', 'a', 'gasto', 850, 'Salidas', 'yape', 'notificacion', null, null,
+      '2026-12-01T17:00:00.000Z', null, '2026-12-01T18:00:00.500Z', 1,
+    ]);
+  });
+
+  test('limpiar borra las tablas, el cursor, el dueño y lo de la 1.0', () => {
+    limpiarDatosLocales();
+    expect(abierta.sql.join(' ')).toMatch(/DELETE FROM movimientos;.*contrapartes_locales;.*avisos_procesados;/);
+    for (const clave of ['gastos', 'sync:cursor', 'usuario']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
+  });
 });

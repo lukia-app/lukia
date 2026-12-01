@@ -1,11 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import Movimientos from '../src/app/(tabs)/movimientos';
 import { cambiarCategoria, listarMovimientos } from '../src/datos/db';
+import { sincronizar } from '../src/datos/sync';
 import type { Movimiento } from '../src/movimientos';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
-jest.mock('expo-router', () => ({ useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
 jest.mock('../src/datos/db', () => ({ listarMovimientos: jest.fn(), cambiarCategoria: jest.fn() }));
+jest.mock('../src/datos/sync', () => ({
+  sincronizar: jest.fn(),
+  useRecargar: (fn: () => void) => require('react').useEffect(fn, [fn]),
+}));
 
 const pendiente: Movimiento = {
   id: 'a', tipo: 'gasto', centimos: 2500, categoria: 'Otros', metodo: 'tarjeta', origen: 'notificacion', comercio: null,
@@ -22,6 +26,7 @@ test('muestra lo pendiente y guarda la categoría elegida', async () => {
   await fireEvent.press(screen.getByText('Guardar'));
 
   expect(cambiarCategoria).toHaveBeenCalledWith('a', 'Pasajes');
+  expect(sincronizar).toHaveBeenCalled();
 });
 
 test('sin movimientos explica qué va a pasar', async () => {
