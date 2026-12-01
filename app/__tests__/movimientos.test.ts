@@ -1,0 +1,44 @@
+import { agruparPorDia, filtrar, nombreDeMovimiento, type Movimiento } from '../src/movimientos';
+
+function mov(cambios: Partial<Movimiento>): Movimiento {
+  return {
+    id: Math.random().toString(), tipo: 'gasto', centimos: 100, categoria: 'Otros', metodo: 'yape', origen: 'notificacion',
+    comercio: null, nota: null, contraparte: null, fecha: new Date(2026, 11, 1, 13).toISOString(), por_revisar: 0,
+    ...cambios,
+  };
+}
+
+const hoy = new Date(2026, 11, 1, 20);
+const lista = [
+  mov({ tipo: 'gasto', centimos: 800, fecha: new Date(2026, 11, 1, 13).toISOString() }),
+  mov({ tipo: 'ingreso', centimos: 1500, fecha: new Date(2026, 11, 1, 11).toISOString() }),
+  mov({ tipo: 'gasto', centimos: 2500, por_revisar: 1, fecha: new Date(2026, 10, 30, 21).toISOString() }),
+  mov({ tipo: 'gasto', centimos: 1000, fecha: new Date(2026, 10, 24, 8).toISOString() }),
+];
+
+test('filtrar separa entradas, salidas y por revisar', () => {
+  expect(filtrar(lista, 'todo')).toHaveLength(4);
+  expect(filtrar(lista, 'entra').map((m) => m.centimos)).toEqual([1500]);
+  expect(filtrar(lista, 'sale').map((m) => m.centimos)).toEqual([800, 2500, 1000]);
+  expect(filtrar(lista, 'revisar').map((m) => m.centimos)).toEqual([2500]);
+});
+
+test('agruparPorDia pone hoy, ayer y la fecha, con sus totales', () => {
+  const dias = agruparPorDia(lista, hoy);
+  expect(dias.map((d) => d.titulo)).toEqual(['HOY', 'AYER, LUNES', expect.stringMatching(/^MARTES,? 24 DE NOVIEMBRE$/)]);
+  expect(dias[0]).toMatchObject({ entradas: 1500, salidas: 800 });
+  expect(dias[1]).toMatchObject({ entradas: 0, salidas: 2500 });
+});
+
+test('nombreDeMovimiento prefiere comercio, luego persona y nota', () => {
+  expect(nombreDeMovimiento(mov({ comercio: 'Tambo', contraparte: 'Carla' }))).toBe('Tambo');
+  expect(nombreDeMovimiento(mov({ contraparte: 'Carla', nota: 'x' }))).toBe('Carla');
+  expect(nombreDeMovimiento(mov({ nota: 'Menú' }))).toBe('Menú');
+  expect(nombreDeMovimiento(mov({ categoria: 'Pasajes' }))).toBe('Pasajes');
+  expect(nombreDeMovimiento(mov({ comercio: 'Tambo', por_revisar: 1 }))).toBe('¿En qué fue esto?');
+});
+
+test('agruparPorDia agrega el año si no es el actual', () => {
+  const [dia] = agruparPorDia([mov({ fecha: new Date(2025, 10, 24, 8).toISOString() })], hoy);
+  expect(dia.titulo).toMatch(/2025/);
+});
