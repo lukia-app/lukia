@@ -6,6 +6,13 @@
     "production": {
       "autoIncrement": true,
       "credentialsSource": "local"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "credentialsSource": "local"
     }
   }
 }

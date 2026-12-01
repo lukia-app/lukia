@@ -1,0 +1,110 @@
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
+import { FilaMovimiento } from '../../componentes/FilaMovimiento';
+import { HojaInferior } from '../../componentes/HojaInferior';
+import { Texto } from '../../componentes/Texto';
+import { CATEGORIAS_GASTO, CATEGORIAS_INGRESO, IconoCategoria } from '../../categorias';
+import { cambiarCategoria, listarMovimientos } from '../../datos/db';
+import { formatearMonto, montoConSigno } from '../../montos';
+import { agruparPorDia, filtrar, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
+import { useTema } from '../../tema';
+
+const FILTROS: [Filtro, string][] = [
+  ['todo', 'Todo'],
+  ['entra', 'Entradas'],
+  ['sale', 'Salidas'],
+];
+
+export default function Movimientos() {
+  const { c } = useTema();
+  const [todos, setTodos] = useState<Movimiento[]>([]);
+  const [filtro, setFiltro] = useState<Filtro>('todo');
+  const [abierto, setAbierto] = useState<Movimiento | null>(null);
+  const [categoria, setCategoria] = useState('');
+
+  const cargar = useCallback(() => setTodos(listarMovimientos()), []);
+  useFocusEffect(cargar);
+
+  const porRevisar = todos.filter((m) => m.por_revisar).length;
+  const dias = agruparPorDia(filtrar(todos, filtro));
+
+  function abrir(m: Movimiento) {
+    setAbierto(m);
+    setCategoria(m.por_revisar ? '' : m.categoria);
+  }
+
+  function guardar() {
+    if (abierto && categoria) {
+      cambiarCategoria(abierto.id, categoria);
+      cargar();
+    }
+    setAbierto(null);
+  }
+
+  return (
+    <Pantalla>
+      <Titulo>Movimientos</Titulo>
+      <View accessibilityLabel="Filtrar" className="flex-row flex-wrap gap-2">
+        {FILTROS.map(([valor, texto]) => (
+          <Chip key={valor} texto={texto} activo={filtro === valor} onPress={() => setFiltro(valor)} />
+        ))}
+        {porRevisar > 0 && (
+          <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtro === 'revisar'} onPress={() => setFiltro('revisar')} />
+        )}
+      </View>
+      {dias.length === 0 && (
+        <Texto tono="suave" className="text-base">
+          {todos.length === 0
+            ? 'Aún no hay movimientos. Cuando pagues o te paguen, aparecerán aquí.'
+            : 'No hay movimientos con este filtro.'}
+        </Texto>
+      )}
+      {dias.map((dia) => (
+        <View key={dia.titulo} className="gap-2">
+          <View className="mt-1 flex-row justify-between">
+            <Texto tono="suave" peso="negrita" className="text-[13px] tracking-wide">
+              {dia.titulo}
+            </Texto>
+            <Texto tono="suave" peso="negrita" className="text-[13px]" numeros>
+              {[dia.salidas && `− ${formatearMonto(dia.salidas)}`, dia.entradas && `+ ${formatearMonto(dia.entradas)}`]
+                .filter(Boolean)
+                .join(' · ')}
+            </Texto>
+          </View>
+          {dia.movimientos.map((m) => (
+            <FilaMovimiento key={m.id} movimiento={m} onPress={() => abrir(m)} />
+          ))}
+        </View>
+      ))}
+
+      <HojaInferior visible={!!abierto} onCerrar={() => setAbierto(null)}>
+        {abierto && (
+          <>
+            <View className="flex-row items-center gap-3">
+              <View className="h-11 w-11 items-center justify-center rounded-xl bg-alta">
+                <IconoCategoria categoria={abierto.por_revisar ? null : abierto.categoria} color={c.brillo} />
+              </View>
+              <Texto peso="negrita" className="flex-1 text-lg" numberOfLines={1} accessibilityRole="header">
+                {nombreDeMovimiento(abierto)}
+              </Texto>
+              <Texto tono={abierto.tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-lg" numeros>
+                {montoConSigno(abierto.tipo, abierto.centimos)}
+              </Texto>
+            </View>
+            <Texto peso="negrita" className="text-sm">
+              ¿En qué fue?
+            </Texto>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Categoría" className="flex-row flex-wrap gap-2">
+              {(abierto.tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_GASTO).map((nombre) => (
+                <Chip key={nombre} rol="radio" texto={nombre} activo={categoria === nombre} onPress={() => setCategoria(nombre)} />
+              ))}
+            </View>
+            <Boton texto="Guardar" onPress={guardar} />
+          </>
+        )}
+      </HojaInferior>
+    </Pantalla>
+  );
+}
