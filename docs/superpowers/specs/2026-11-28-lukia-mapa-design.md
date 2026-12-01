@@ -2,6 +2,8 @@
 
 Guía para construir la app sesión por sesión. Aprobado por el usuario el 28/11/2026. Cada sesión lee este mapa primero, hace la siguiente sesión pendiente del "Avance" y lo actualiza al terminar.
 
+**Referencia para las sesiones 3 a 8:** la investigación del backend en `docs/backend/README.md` (PR #4). El 01/12/2026 el usuario aceptó sus ADR 0005 (IA), 0006 (IA solo cuando el lector duda) y 0012 (Supabase), y la revisión C18 (dos clientes OAuth); ya están aplicados aquí. El resto de sus propuestas (por ejemplo C19) sigue pendiente de decidir.
+
 ## 1. Qué es y por qué
 LukIA es una app Android de finanzas para universitarios peruanos: gente con ingresos variables (propinas, mesada, cachuelos) que paga casi todo con Yape. Se basa en el artículo del profesor Grados-Espinoza (2025) y construye su "trabajo futuro": IA, mejor diseño (su punto débil, con ~33% de aprobación) y análisis de tendencias. Al final se mide con su mismo cuestionario.
 
@@ -28,7 +30,8 @@ LukIA es una app Android de finanzas para universitarios peruanos: gente con ing
 - **Fechas:**
   - La presentación es el **7 o el 14 de diciembre de 2026** (no está confirmado cuál).
   - La versión que se presenta (sesiones 0 a 8) debe estar en la prueba cerrada **antes del 6/12**.
-  - Publicarla para todos antes de la presentación no es posible por los plazos de Google: 12 testers durante 14 días más hasta 7 días de revisión. Lo más pronto es del 15 al 21 de diciembre, y solo si los testers entran a más tardar el 30/11.
+  - Publicarla para todos antes de la presentación no es posible por los plazos de Google: 12 testers durante 14 días más hasta 7 días de revisión.
+  - **No se consiguieron los 12 testers al 30/11 (dicho por el usuario el 01/12).** No habrá producción en diciembre; se sigue igual con el código y se presenta con la prueba cerrada.
   - En la presentación, la app se instala desde Play con el enlace de la prueba cerrada, y el profesor puede ser tester.
   - Los testers responden el cuestionario del profesor (Google Forms) en los últimos días de la prueba, alrededor del 10 al 13 de diciembre. Esto es una decisión mía, porque el usuario no lo sabía.
 - **Alcance:** el pedido es todo, así que las sesiones siguen la prioridad. De la 9 en adelante son extras para después de la presentación.
@@ -37,9 +40,9 @@ LukIA es una app Android de finanzas para universitarios peruanos: gente con ing
   - Cada versión sube con un versionCode mayor, que Expo incrementa en remoto.
   - Las actualizaciones van a "Prueba cerrada - Alpha" y no reinician los 14 días.
 - **Costos:**
-  - DeepSeek: unos 5 USD.
+  - IA: 0 USD con Z.ai y Cloudflare; DeepSeek de respaldo con una recarga de 2 a 5 USD.
   - Servidor: gratis o unos pocos soles al mes.
-  - Base de datos: plan gratis.
+  - Base de datos: Supabase Free (0 USD hasta unos 400 MB).
 - **Privacidad:**
   - A la IA y al servidor solo van montos, comercios, categorías y fechas, más el texto que el usuario escribe para el efectivo.
   - Los nombres de personas y el texto crudo de las notificaciones nunca salen del celular.
@@ -48,7 +51,7 @@ LukIA es una app Android de finanzas para universitarios peruanos: gente con ing
 ## 4. Cómo se construye (decidido)
 La propuesta ya fija el stack:
 - **App:** React Native + Expo + TypeScript, Expo Router, NativeWind, react-native-gifted-charts, expo-notifications, expo-image-picker.
-- **Servidor:** Rust + Axum, SQLx con Postgres, reqwest para llamar a DeepSeek.
+- **Servidor:** Rust + Axum, SQLx con Postgres, reqwest para llamar a la IA.
 
 Lo que se agrega con las respuestas de hoy:
 
@@ -56,7 +59,7 @@ Lo que se agrega con las respuestas de hoy:
 |---|---|---|
 | Captura automática | Servicio de lectura de notificaciones de Android, escrito como módulo propio de Expo en Kotlin | Usuario: "que sea automático"; el método es mi decisión |
 | Apps que se leen | Yape, Plin y **todos los bancos peruanos**: BCP, Interbank, BBVA, Scotiabank, BanBif, Banco de la Nación, cajas municipales y billeteras de bancos. Los nombres de paquete exactos se confirman en la sesión 6 | Usuario |
-| Yape cuando el usuario paga | **Yape solo avisa cuando te pagan.** Cuando tú pagas avisa el banco (el usuario lo comprobó con BCP). Las salidas se capturan por la notificación del banco | Usuario (prueba real) |
+| Yape cuando el usuario paga | **Yape solo avisa cuando te pagan.** Cuando tú pagas avisa el banco (el usuario lo comprobó con BCP). Las salidas se capturan por la notificación del banco. **Corrección del 01/12:** Yape sí manda un **correo** cuando tú pagas (al parecer solo si es más de S/ 10). No se usa: leer los avisos de Gmail obligaría a mirar todos los correos y arriesga la revisión de Google | Usuario (prueba real) |
 | Mismo pago avisado dos veces | Un pago puede avisarse en Yape y en el banco. Se juntan si coinciden el monto, la dirección y la hora (±3 minutos), aunque vengan de apps distintas | Mi decisión |
 | Bancos con formato desconocido | Un lector genérico en el celular: busca "S/ 12.50" y palabras como "pagaste", "consumo", "recibiste" o "te yapeó". Lo que no entiende queda como "por revisar" y **no se manda a la IA**, porque puede traer nombres | Mi decisión |
 | Yape solo con DNI (sin banco) | Sus pagos no generan aviso de banco y no se capturan solos. Se cubren con la frase rápida y la captura del saldo, y la app lo explica | Mi decisión |
@@ -70,7 +73,9 @@ Lo que se agrega con las respuestas de hoy:
 | Categorías | La lista propuesta en la sección 6, a ajustar cuando haya encuesta | Usuario me lo delegó |
 | Diseño | Lo propongo yo, partiendo de los colores del ícono (#0C0D22 y morado), y el usuario lo aprueba viendo las pantallas | Usuario |
 | Servidor en internet | El más barato que funcione bien (gratis o pocos soles); se comparan precios actuales en la sesión 8 | Usuario |
-| DeepSeek | Todavía no hay clave. Se construye con una IA falsa para las pruebas y en la sesión 5 se crea la cuenta. Datos confirmados en la documentación oficial (nov 2026): modelo `deepseek-flash`, lee imágenes, tiene salida JSON (`response_format: json_object`) y cuesta unos 0.15–0.30 USD por millón de tokens de entrada. Usar el **modo sin "thinking"**, que es más barato y rápido (el modo con thinking viene activado por defecto) | Usuario y verificación |
+| Proveedor de IA (cambiado el 01/12) | Una cadena detrás de un trait `ProveedorIa`, todos compatibles con OpenAI: 1) **Z.ai** `glm-4.7-flash` (texto, `json_object`) y `glm-4.6v-flash` (imágenes), gratis; 2) **Cloudflare Workers AI** `@cf/zai-org/glm-4.7-flash`, gratis; 3) **DeepSeek** `deepseek-flash` de respaldo con 2–5 USD. Thinking apagado y `temperature 0`. Se pasa al siguiente ante 429, 5xx, timeout o JSON inválido. Las pruebas usan una IA falsa. Detalle: ADR 0005 | Usuario (acepta ADR 0005) |
+| Cuándo se llama a la IA (nuevo, 01/12) | Primero un lector de frases con reglas y un diccionario de unas 150 marcas en el celular; luego una caché compartida comercio → categoría en Postgres (sin `usuario_id`, escrita solo por la IA); la IA solo si eso duda, y en lote. El saldo se lee con **ML Kit en el celular**; `/ia/leer-saldo` queda de respaldo detrás de un interruptor. Detalle: ADR 0006 | Usuario (acepta ADR 0006) |
+| Base de datos (cambiado el 01/12) | **Supabase Free** en `us-east-1` desde la prueba cerrada, en vez de Neon (que se cae cerca de los 60 usuarios al día). Pooler en modo sesión (puerto 5432), copia diaria propia con `pg_dump`. Detalle: ADR 0012 | Usuario (acepta ADR 0012) |
 
 **Alternativas descartadas:**
 - *Servidor como única fuente de los datos (propuesta original):* sin señal no se puede anotar, y las notificaciones llegan aunque no haya datos móviles.
@@ -82,7 +87,7 @@ Notificación de Yape/banco ──▶ [Kotlin: filtra por app, descarta códigos
                                         │
 Frase de efectivo / captura ──▶ [App JS: lectores por app → SQLite local] ──sync──▶ [Rust Axum] ──▶ Postgres
                                         │                                              │
-                                   pantallas                                     DeepSeek (clave solo aquí)
+                                   pantallas                               IA: Z.ai → Cloudflare → DeepSeek (claves solo aquí)
 ```
 1. **Kotlin (`LukiaNotificaciones`):**
    - Recibe cada notificación y mira solo el nombre de la app que la envió. Si no está en la lista, la ignora sin leer el texto.
@@ -125,7 +130,7 @@ Los montos siempre se guardan en céntimos enteros, como ya hace `app/gastos.ts`
 | `POST /sync {cambios, cursor}` | Aplica los cambios del celular y devuelve los nuevos desde el cursor |
 | `POST /ia/interpretar {texto}` | "menu 8 lucas efectivo" → `{tipo, centimos, categoria, metodo, nota}` |
 | `POST /ia/categorizar {comercios[]}` | Nombres de comercio → categoría (en lote, para gastar menos) |
-| `POST /ia/leer-saldo {imagen}` | Captura de Yape o del banco → `{centimos}` |
+| `POST /ia/leer-saldo {imagen}` | Respaldo detrás de un interruptor: el saldo se lee primero en el celular con ML Kit. Captura de Yape o del banco → `{centimos}` |
 | `GET /resumen?mes=AAAA-MM` | Entradas, salidas, gasto por categoría y por día, proyección de "¿Me alcanza?" |
 
 Reglas comunes:
@@ -196,12 +201,12 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 | 0 | Guardar lo pendiente (paquete, llave local, ficha, este mapa y `CLAUDE.md`), PR a `dev` | El PR tiene el CI en verde |
 | 1 | Diseño: propuesta visual de las pantallas 1 a 7 en el navegador, el usuario la aprueba; colores, tipografía y componentes base | El diseño está aprobado |
 | 2 | Base de la app: Expo Router, NativeWind, SQLite con migraciones, versión de prueba para instalar en el celular, pantallas vacías navegables | Se instala en el celular y navega |
-| 3 | Servidor base: Postgres local (Docker), migraciones SQLx, `/auth/google`, sesiones, `DELETE /cuenta`, Postgres en el CI | `cargo test` pasa, con pruebas que usan Postgres |
+| 3 | Servidor base: Postgres local (Docker), migraciones SQLx, `/auth/google` (el `aud` es el **Web Client ID**, en `GOOGLE_CLIENT_ID`), sesiones, `DELETE /cuenta`, Postgres en el CI | `cargo test` pasa, con pruebas que usan Postgres |
 | 4 | Movimientos y sincronización: `/sync` en el servidor; en la app, la bandeja de salida, la lista de movimientos y la edición de categoría | Un gasto creado sin internet aparece en el servidor al volver la señal |
-| 5 | IA: cuenta de DeepSeek (revisar en su documentación actual el modelo, el modo JSON y la lectura de imágenes), `/ia/interpretar`, `/ia/categorizar`, límite diario, IA falsa en las pruebas; pantalla "Anotar efectivo" y recordatorio de la noche | "menu 8 lucas efectivo" queda bien guardado |
+| 5 | IA: lector de frases con reglas y diccionario de marcas en el celular; cuentas de Z.ai, Cloudflare y DeepSeek (confirmar con clave real los modelos, el modo JSON y los límites); trait `ProveedorIa` con la cadena, caché comercio → categoría, `/ia/interpretar`, `/ia/categorizar`, límite diario, IA falsa en las pruebas; pantalla "Anotar efectivo" y recordatorio de la noche | "menu 8 lucas efectivo" queda bien guardado |
 | 6 | Lectura automática: módulo Kotlin, cola, revisión al reconectar, lectores de Yape, Plin y bancos **con las capturas reales**, huella anti-duplicados, pantalla de activación y avisos de batería | Un pago real de Yape aparece solo en la lista |
-| 7 | ¿Me alcanza? y reportes: `/resumen`, cálculo, `/ia/leer-saldo`, gráficos, pantalla de inicio | La proyección es correcta en las pruebas con datos inventados |
-| 8 | Publicar la v2: elegir el servidor (comparar precios actuales), Postgres gratis (Neon), variables secretas; actualizar `docs/privacidad.html` y una página web para pedir el borrado de la cuenta; formulario "Seguridad de los datos"; revisar lo que exige Play para el acceso a notificaciones; ficha completa; build y subida a la prueba cerrada | Google aprueba la versión |
+| 7 | ¿Me alcanza? y reportes: `/resumen`, cálculo, lectura del saldo con ML Kit en el celular (`/ia/leer-saldo` solo de respaldo), gráficos, pantalla de inicio | La proyección es correcta en las pruebas con datos inventados |
+| 8 | Publicar la v2: elegir el servidor (comparar precios actuales; la investigación recomienda Cloud Run, ver `docs/backend/hosting/`), Supabase Free (`lukia-prod` y `lukia-prueba`) con copia diaria y prueba de restauración, variables secretas; actualizar `docs/privacidad.html` y una página web para pedir el borrado de la cuenta; formulario "Seguridad de los datos"; revisar lo que exige Play para el acceso a notificaciones; ficha completa; build y subida a la prueba cerrada | Google aprueba la versión |
 | 9 | Extra: foto de boleta → gasto (IA con imágenes) | |
 | 10 | Extra: Me debes (amigos por código o QR, recordatorios amables) | |
 | 11 | Extra: resumen Wrapped del mes para compartir | |
@@ -215,16 +220,13 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 **Calendario objetivo:** sesiones 0 a 4 entre el 29/11 y el 2/12 · sesiones 5 a 7 entre el 3/12 y el 5/12 · sesión 8 el 5–6/12, para que esté en la prueba antes del 7/12.
 
 ## 11. Lo que necesito del usuario y cuándo
-- **YA (urgente, antes de cualquier sesión):**
-  - Meter entre 12 y 15 testers en la lista "Testers LukIA" a más tardar el 30/11.
-  - Comprobar que la versión 5 ya fue aprobada y pasarles el enlace para unirse.
-  - Sin esto no hay acceso a producción en diciembre.
+- **Testers:** no se llegó a 12 al 30/11, así que no hay producción en diciembre. Igual conviene sumar los que se pueda a la prueba cerrada (y al profesor) para la presentación y el cuestionario.
 - **Antes de la sesión 6:**
   - Capturas reales de notificaciones de Yape (recibir), Plin y de **todos los bancos** que se consigan entre los compañeros (BCP, Interbank, BBVA, Scotiabank, BanBif, Banco de la Nación, cajas), tanto pagando como recibiendo.
   - 3 o 4 capturas por app. Se pueden tapar nombres y números.
-- **Sesión 3:** crear el cliente OAuth de Google para Android. Necesita la huella SHA-1 de la llave de firma de Play (está en Play Console → Integridad de la app) y la de la llave de subida (ya la tenemos).
-- **Sesión 5:** crear la cuenta de DeepSeek y cargarle unos 5 USD.
-- **Sesión 8:** si se elige un servidor de pago o con tarjeta, aprobar el gasto.
+- **Sesión 3:** crear **dos** clientes OAuth de Google en el mismo proyecto: uno **Android**, con la huella SHA-1 de la llave de firma de Play (Play Console → Integridad de la app) y la de la llave de subida (ya la tenemos), y uno **Web**, cuyo ID usa el servidor.
+- **Sesión 5:** crear las cuentas de Z.ai y Cloudflare (gratis, sin tarjeta) y cargar 2–5 USD en DeepSeek de respaldo.
+- **Sesión 8:** registrar una tarjeta en Google Cloud si se usa Cloud Run (cobro esperado 0 USD, con alerta de 1 USD) y crear los proyectos de Supabase; aprobar cualquier gasto.
 
 ## 12. Lo que queda a criterio del constructor
 - Nombres internos, estructura de carpetas y librerías menores.
