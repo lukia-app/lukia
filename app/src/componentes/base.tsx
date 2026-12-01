@@ -2,14 +2,15 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TriangleAlert, type LucideIcon } from 'lucide-react-native';
+import { colores } from '../colores';
 import { useTema } from '../tema';
 import { Texto } from './Texto';
 
 /** Fondo, márgenes y scroll de cada pantalla. */
-export function Pantalla({ children, conBarra = true }: { children: ReactNode; conBarra?: boolean }) {
+export function Pantalla({ children }: { children: ReactNode }) {
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerClassName={`grow gap-4 px-5 pt-6 ${conBarra ? 'pb-8' : 'pb-6'}`}>{children}</ScrollView>
+      <ScrollView contentContainerClassName="grow gap-4 px-5 pb-8 pt-6">{children}</ScrollView>
     </SafeAreaView>
   );
 }
@@ -37,7 +38,7 @@ export function Tarjeta({ className, ...props }: ViewProps) {
 const BOTONES = {
   principal: { caja: 'min-h-14 bg-principal', tono: 'sobre-principal' },
   secundario: { caja: 'min-h-[52px] border border-borde', tono: 'texto' },
-  google: { caja: 'min-h-14 border border-borde bg-white', tono: 'google' },
+  google: { caja: 'min-h-14 border border-borde bg-white', tono: 'texto' },
 } as const;
 
 export function Boton({
@@ -56,7 +57,12 @@ export function Boton({
       ]}
     >
       {icono}
-      <Texto tono={estilo.tono} peso={variante === 'secundario' ? 'semi' : 'negrita'} className="text-base">
+      <Texto
+        tono={estilo.tono}
+        peso={variante === 'secundario' ? 'semi' : 'negrita'}
+        className="text-base"
+        style={variante === 'google' && { color: colores.claro.texto }} // fondo blanco fijo en los dos temas
+      >
         {texto}
       </Texto>
     </Pressable>
@@ -64,8 +70,8 @@ export function Boton({
 }
 
 export function Chip({
-  texto, activo, onPress, revisar, rol = 'button', icono,
-}: { texto: string; activo?: boolean; onPress?: () => void; revisar?: boolean; rol?: 'button' | 'radio'; icono?: ReactNode }) {
+  texto, activo, onPress, revisar, rol = 'button',
+}: { texto: string; activo?: boolean; onPress?: () => void; revisar?: boolean; rol?: 'button' | 'radio' }) {
   const caja = activo
     ? 'border-principal bg-principal'
     : revisar
@@ -82,7 +88,6 @@ export function Chip({
       <Texto tono={activo ? 'sobre-principal' : revisar ? 'aviso' : 'texto'} peso="semi" className="text-sm">
         {texto}
       </Texto>
-      {icono}
     </Pressable>
   );
 }
@@ -139,13 +144,13 @@ export function Interruptor({ valor, onCambio, etiqueta }: { valor: boolean; onC
 
 /** Fila de una lista de opciones dentro de una Tarjeta (Ajustes). */
 export function Opcion({
-  texto, children, onPress, icono: Icono, tono = 'texto',
-}: { texto: string; children?: ReactNode; onPress?: () => void; icono?: LucideIcon; tono?: 'texto' | 'sale' | 'brillo' }) {
+  texto, children, onPress, icono: Icono,
+}: { texto: string; children?: ReactNode; onPress?: () => void; icono?: LucideIcon }) {
   const { c } = useTema();
   const contenido = (
     <>
-      {Icono && <Icono size={20} color={c[tono === 'texto' ? 'suave' : tono]} />}
-      <Texto tono={tono} peso={tono === 'texto' ? 'texto' : 'semi'} className="flex-1 text-[15px]">
+      {Icono && <Icono size={20} color={c.suave} />}
+      <Texto className="flex-1 text-[15px]">
         {texto}
       </Texto>
       {children}

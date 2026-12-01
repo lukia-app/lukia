@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
@@ -27,8 +27,8 @@ export default function Movimientos() {
   const cargar = useCallback(() => setTodos(listarMovimientos()), []);
   useFocusEffect(cargar);
 
-  const porRevisar = todos.filter((m) => m.por_revisar).length;
-  const dias = agruparPorDia(filtrar(todos, filtro));
+  const porRevisar = useMemo(() => filtrar(todos, 'revisar').length, [todos]);
+  const dias = useMemo(() => agruparPorDia(filtrar(todos, filtro)), [todos, filtro]);
 
   function abrir(m: Movimiento) {
     setAbierto(m);
@@ -38,7 +38,7 @@ export default function Movimientos() {
   function guardar() {
     if (abierto && categoria) {
       cambiarCategoria(abierto.id, categoria);
-      cargar();
+      setTodos((lista) => lista.map((m) => (m.id === abierto.id ? { ...m, categoria, por_revisar: 0 } : m)));
     }
     setAbierto(null);
   }

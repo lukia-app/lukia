@@ -7,8 +7,27 @@ import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { Texto } from '../../componentes/Texto';
 import { listarMovimientos, totalesDelMes } from '../../datos/db';
 import { montoConSigno } from '../../montos';
-import type { Movimiento } from '../../movimientos';
+import { FECHA_LARGA, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
+
+function Resumen({ tipo, centimos }: { tipo: 'ingreso' | 'gasto'; centimos: number }) {
+  const { c } = useTema();
+  const entra = tipo === 'ingreso';
+  const Icono = entra ? ArrowDownLeft : ArrowUpRight;
+  return (
+    <Tarjeta className="flex-1 p-3.5">
+      <View className="flex-row items-center gap-1.5">
+        <Icono size={16} color={entra ? c.entra : c.sale} />
+        <Texto tono="suave" className="text-[13px]">
+          {entra ? 'Entró este mes' : 'Salió este mes'}
+        </Texto>
+      </View>
+      <Texto tono={entra ? 'entra' : 'sale'} peso="extra" className="text-xl" numeros>
+        {montoConSigno(tipo, centimos)}
+      </Texto>
+    </Tarjeta>
+  );
+}
 
 export default function Inicio() {
   const { c } = useTema();
@@ -22,7 +41,7 @@ export default function Inicio() {
     }, []),
   );
 
-  const hoy = new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hoy = FECHA_LARGA.format(new Date());
   return (
     <Pantalla>
       <View>
@@ -50,24 +69,8 @@ export default function Inicio() {
         </Texto>
       </View>
       <View className="flex-row gap-3">
-        {(
-          [
-            ['Entró este mes', 'ingreso', totales.entradas, ArrowDownLeft, c.entra],
-            ['Salió este mes', 'gasto', totales.salidas, ArrowUpRight, c.sale],
-          ] as const
-        ).map(([texto, tipo, centimos, Icono, color]) => (
-          <Tarjeta key={texto} className="flex-1 p-3.5">
-            <View className="flex-row items-center gap-1.5">
-              <Icono size={16} color={color} />
-              <Texto tono="suave" className="text-[13px]">
-                {texto}
-              </Texto>
-            </View>
-            <Texto tono={tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-xl" numeros>
-              {montoConSigno(tipo, centimos)}
-            </Texto>
-          </Tarjeta>
-        ))}
+        <Resumen tipo="ingreso" centimos={totales.entradas} />
+        <Resumen tipo="gasto" centimos={totales.salidas} />
       </View>
       <View className="flex-row items-center justify-between">
         <Texto peso="negrita" className="text-lg" accessibilityRole="header">

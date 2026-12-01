@@ -2,7 +2,7 @@ import { Text, type TextProps } from 'react-native';
 
 const TONOS = {
   texto: 'text-texto', suave: 'text-suave', brillo: 'text-brillo', entra: 'text-entra', sale: 'text-sale',
-  aviso: 'text-aviso', 'sobre-principal': 'text-sobre-principal', google: 'text-[#14152B]',
+  aviso: 'text-aviso', 'sobre-principal': 'text-sobre-principal',
 };
 const PESOS = { texto: 'font-texto', semi: 'font-semi', negrita: 'font-negrita', extra: 'font-extra' };
 

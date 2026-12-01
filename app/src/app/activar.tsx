@@ -10,7 +10,7 @@ export default function Activar() {
   // shortcut: ambos botones van al inicio; en la sesión 6 el principal abre el permiso de Android
   const alInicio = () => router.replace('/(tabs)');
   return (
-    <Pantalla conBarra={false}>
+    <Pantalla>
       <Etiqueta tono="brillo">PASO 1 DE 2</Etiqueta>
       <Titulo>Deja que LukIA anote por ti</Titulo>
       <Texto tono="suave" className="text-base">

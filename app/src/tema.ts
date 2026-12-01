@@ -1,26 +1,24 @@
 import { Appearance, useColorScheme } from 'react-native';
 import { vars } from 'nativewind';
 import { colores } from './colores';
-import { guardarAjuste, leerAjuste } from './datos/db';
+import Storage from 'expo-sqlite/kv-store';
 
 export type Preferencia = 'sistema' | 'oscuro' | 'claro';
 export type Colores = (typeof colores)['oscuro'];
 
-const VARIABLES = {
-  oscuro: vars(Object.fromEntries(Object.entries(colores.oscuro).map(([n, v]) => [`--${n}`, v]))),
-  claro: vars(Object.fromEntries(Object.entries(colores.claro).map(([n, v]) => [`--${n}`, v]))),
-};
+// vars() agrega el "--" a cada nombre.
+const VARIABLES = { oscuro: vars(colores.oscuro), claro: vars(colores.claro) };
 
 const ESQUEMA = { sistema: 'unspecified', oscuro: 'dark', claro: 'light' } as const;
 
 export function temaGuardado(): Preferencia {
-  const valor = leerAjuste('tema');
+  const valor = Storage.getItemSync('tema');
   return valor === 'oscuro' || valor === 'claro' ? valor : 'sistema';
 }
 
 /** Cambia el tema de toda la app (y de los diálogos de Android) y lo recuerda. */
 export function elegirTema(preferencia: Preferencia): void {
-  guardarAjuste('tema', preferencia);
+  Storage.setItemSync('tema', preferencia);
   Appearance.setColorScheme(ESQUEMA[preferencia]);
 }
 

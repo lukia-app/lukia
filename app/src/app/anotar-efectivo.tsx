@@ -10,7 +10,7 @@ export default function AnotarEfectivo() {
   const { c } = useTema();
   const [frase, setFrase] = useState('');
   return (
-    <Pantalla conBarra={false}>
+    <Pantalla>
       <View className="flex-row items-center gap-1">
         <Pressable
           accessibilityRole="button"

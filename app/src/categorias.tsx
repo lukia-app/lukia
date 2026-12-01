@@ -25,7 +25,7 @@ const ICONOS: Record<string, LucideIcon> = {
 };
 
 /** Ícono de la categoría; las que no tienen uno propio (Otros, por revisar) usan un signo de pregunta. */
-export function IconoCategoria({ categoria, color, size = 20 }: { categoria: string | null; color: string; size?: number }) {
+export function IconoCategoria({ categoria, color }: { categoria: string | null; color: string }) {
   const Icono = (categoria && ICONOS[categoria]) || CircleHelp;
-  return <Icono size={size} color={color} />;
+  return <Icono size={20} color={color} />;
 }

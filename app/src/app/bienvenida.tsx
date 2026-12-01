@@ -31,7 +31,7 @@ function Logo() {
 export default function Bienvenida() {
   const { c } = useTema();
   return (
-    <Pantalla conBarra={false}>
+    <Pantalla>
       <View className="items-center gap-3 pt-8">
         <View
           className="h-[168px] w-[168px] items-center justify-center rounded-full"

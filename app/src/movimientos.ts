@@ -14,6 +14,10 @@ export type Movimiento = {
   por_revisar: number; // 0 o 1, como lo guarda SQLite
 };
 
+// Crear un Intl.DateTimeFormat es caro en Hermes: se crean una vez.
+export const FECHA_LARGA = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+const HORA = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit' });
+
 export type Filtro = 'todo' | 'entra' | 'sale' | 'revisar';
 
 export function filtrar(movimientos: Movimiento[], filtro: Filtro): Movimiento[] {
@@ -37,7 +41,7 @@ export function agruparPorDia(movimientos: Movimiento[], hoy = new Date()): Dia[
     const clave = claveDia(fecha);
     let dia = dias.get(clave);
     if (!dia) {
-      const nombre = fecha.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+      const nombre = FECHA_LARGA.format(fecha);
       const titulo =
         clave === claveDia(hoy) ? 'Hoy' : clave === claveDia(ayer) ? `Ayer, ${nombre.split(',')[0]}` : nombre;
       dia = { titulo: titulo.toUpperCase(), entradas: 0, salidas: 0, movimientos: [] };
@@ -61,6 +65,6 @@ const METODOS: Record<Movimiento['metodo'], string> = {
 };
 
 export function detalleDeMovimiento(m: Movimiento): string {
-  const hora = new Date(m.fecha).toLocaleTimeString('es-PE', { hour: 'numeric', minute: '2-digit' });
+  const hora = HORA.format(new Date(m.fecha));
   return [m.por_revisar ? 'Por revisar' : m.categoria, METODOS[m.metodo], hora].join(' · ');
 }

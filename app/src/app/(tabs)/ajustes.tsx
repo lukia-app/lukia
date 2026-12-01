@@ -4,7 +4,7 @@ import { Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } f
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
-import { guardarAjuste, leerAjuste } from '../../datos/db';
+import Storage from 'expo-sqlite/kv-store';
 import { useTema } from '../../tema';
 
 // shortcut: lista corta y solo se recuerda; en la sesión 6 decide qué avisos lee el módulo de Kotlin
@@ -12,7 +12,7 @@ const APPS = ['Yape', 'Plin', 'BCP', 'Interbank', 'BBVA', 'Scotiabank'];
 
 function AppLeida({ nombre }: { nombre: string }) {
   const clave = `leer:${nombre}`;
-  const [activa, setActiva] = useState(() => leerAjuste(clave) !== 'no');
+  const [activa, setActiva] = useState(() => Storage.getItemSync(clave) !== 'no');
   return (
     <Opcion texto={nombre}>
       <Interruptor
@@ -20,7 +20,7 @@ function AppLeida({ nombre }: { nombre: string }) {
         valor={activa}
         onCambio={(v) => {
           setActiva(v);
-          guardarAjuste(clave, v ? 'si' : 'no');
+          Storage.setItemSync(clave, v ? 'si' : 'no');
         }}
       />
     </Opcion>

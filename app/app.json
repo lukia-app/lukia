@@ -40,7 +40,8 @@
           "imageWidth": 160,
           "backgroundColor": "#0C0D22"
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
       "eas": {

@@ -24,8 +24,7 @@ const MIGRACIONES = [
   );
   CREATE INDEX movimientos_fecha ON movimientos (fecha);
   CREATE TABLE contrapartes_locales (nombre TEXT PRIMARY KEY NOT NULL, categoria_preferida TEXT NOT NULL);
-  CREATE TABLE avisos_procesados (huella TEXT PRIMARY KEY NOT NULL);
-  CREATE TABLE ajustes (clave TEXT PRIMARY KEY NOT NULL, valor TEXT NOT NULL);`,
+  CREATE TABLE avisos_procesados (huella TEXT PRIMARY KEY NOT NULL);`,
 ];
 
 type GastoViejo = { centimos: number; descripcion: string; fecha: number };
@@ -80,14 +79,6 @@ export function db(): SQLiteDatabase {
     migrar(abierta);
   }
   return abierta;
-}
-
-export function leerAjuste(clave: string): string | null {
-  return db().getFirstSync<{ valor: string }>('SELECT valor FROM ajustes WHERE clave = ?', clave)?.valor ?? null;
-}
-
-export function guardarAjuste(clave: string, valor: string): void {
-  db().runSync('INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)', clave, valor);
 }
 
 const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar';
