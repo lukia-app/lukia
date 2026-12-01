@@ -243,7 +243,7 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 |---|---|---|---|
 | 0 | Hecha | 28/11/2026 | Cambios guardados en `borrador-play` (PR #2 a `dev`); falta que un compañero lo apruebe para unirlo. La versión 5 (1.0.0) está aprobada y activa en "Prueba cerrada - Alpha" desde el 28/11. Testers: solo algunos; recordar al usuario completar 12–15 antes del 30/11 |
 | 1 | Hecha | 28/11/2026 | Diseño aprobado por el usuario en su celular (vivo V2418), con modo oscuro y claro. Detalle en "Diseño aprobado" (sección 9) y prototipo en `docs/diseno.html`. Sesión 2: pasar los colores a NativeWind con modo oscuro y claro, cargar Plus Jakarta Sans y armar los componentes base. El usuario quiere ver la app compilada en su celular |
-| 2 | Pendiente | | |
+| 2 | Hecha | 01/12/2026 | Base nueva en `app/src/` (Expo Router, NativeWind 4, tema Oscuro/Claro/Sistema, SQLite con migraciones, componentes base); PR #6. El usuario la aprobó en su celular. Los ajustes van en `expo-sqlite/kv-store`, no en una tabla. Los gastos de la 1.0 se importan una vez y no se borran. APK local: `npx expo prebuild -p android` y `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a` con JDK 21 (`~/.local/share/jdk21`; Java 27 no sirve), unos 12 min; la cola gratis de EAS tardó más de 1 h. Sesión 3: crear los dos clientes OAuth (Android y Web) y Postgres en Docker; quitar el `shortcut:` de `src/app/index.tsx` (siempre abre en Bienvenida) y conectar "Continuar con Google". Faltan en Ajustes: Cerrar sesión y Borrar mi cuenta |
 | 3 | Pendiente | | |
 | 4 | Pendiente | | |
 | 5 | Pendiente | | |
