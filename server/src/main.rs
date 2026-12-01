@@ -1,4 +1,5 @@
 mod auth;
+mod sync;
 
 use std::sync::Arc;
 
@@ -31,6 +32,7 @@ fn app(estado: Estado) -> Router {
         .route("/auth/google", post(auth::login))
         .route("/sesion", delete(auth::cerrar_sesion))
         .route("/cuenta", delete(auth::borrar_cuenta))
+        .route("/sync", post(sync::sync))
         .with_state(estado)
 }
 
@@ -170,6 +172,11 @@ mod tests {
             pedir(&app, "DELETE", "/cuenta", Some("otro"), None).await.0,
             StatusCode::UNAUTHORIZED
         );
+        let vacio = json!({ "cambios": [], "cursor": 0 });
+        assert_eq!(
+            pedir(&app, "POST", "/sync", None, Some(vacio)).await.0,
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[sqlx::test]
@@ -207,5 +214,123 @@ mod tests {
         // solo queda beto con su sesión
         assert_eq!(contar(&db, "usuarios").await, 1);
         assert_eq!(contar(&db, "sesiones").await, 1);
+    }
+
+    const ID: &str = "7b0c1f3e-4a5d-4e6f-8a9b-0c1d2e3f4a5b";
+
+    fn gasto(categoria: &str, actualizado_en: &str) -> Value {
+        json!({
+            "id": ID, "tipo": "gasto", "centimos": 850, "categoria": categoria,
+            "metodo": "efectivo", "origen": "manual", "comercio": null, "nota": "menú",
+            "fecha": "2026-12-01T17:00:00.000Z", "huella": null,
+            "actualizado_en": actualizado_en, "borrado": false
+        })
+    }
+
+    async fn sync(app: &Router, token: &str, cambios: Value, cursor: i64) -> (StatusCode, Value) {
+        let cuerpo = json!({ "cambios": cambios, "cursor": cursor });
+        pedir(app, "POST", "/sync", Some(token), Some(cuerpo)).await
+    }
+
+    /// Sube un solo gasto con esa categoría y fecha de edición.
+    async fn subir(
+        app: &Router,
+        token: &str,
+        categoria: &str,
+        actualizado_en: &str,
+    ) -> (StatusCode, Value) {
+        sync(app, token, json!([gasto(categoria, actualizado_en)]), 0).await
+    }
+
+    #[sqlx::test]
+    async fn sync_sube_y_otro_celular_lo_baja(db: PgPool) {
+        let app = probar(db);
+        let cel1 = entrar(&app, "ana").await;
+        let cel2 = entrar(&app, "ana").await;
+        let (s, r) = subir(&app, &cel1, "Salidas", "2026-12-01T17:00:00.000Z").await;
+        assert_eq!(s, StatusCode::OK);
+        let cursor = r["cursor"].as_i64().unwrap();
+        assert!(cursor > 0);
+        assert!(r["usuario"].is_string());
+
+        let (_, r) = sync(&app, &cel2, json!([]), 0).await;
+        assert_eq!(r["cambios"][0]["categoria"], "Salidas");
+        assert_eq!(r["cambios"][0]["nota"], "menú");
+        assert!(r["cambios"][0].get("version").is_none());
+        // desde el cursor ya no llega nada repetido
+        let (_, r) = sync(&app, &cel2, json!([]), cursor).await;
+        assert_eq!(r["cambios"], json!([]));
+        assert_eq!(r["cursor"], cursor);
+    }
+
+    #[sqlx::test]
+    async fn sync_gana_el_cambio_mas_reciente(db: PgPool) {
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        let (_, r) = subir(&app, &t, "Salidas", "2026-12-01T18:00:00Z").await;
+        let cursor = r["cursor"].as_i64().unwrap();
+        // un cambio más viejo que llega tarde no pisa al nuevo, y ese celular recibe la ganadora
+        let viejo = json!([gasto("Compras", "2026-12-01T17:00:00Z")]);
+        let (_, r) = sync(&app, &t, viejo, cursor).await;
+        assert_eq!(r["cambios"][0]["categoria"], "Salidas");
+        let (_, r) = subir(&app, &t, "Compras", "2026-12-01T19:00:00Z").await;
+        assert_eq!(r["cambios"][0]["categoria"], "Compras");
+        assert_eq!(r["cambios"].as_array().unwrap().len(), 1);
+    }
+
+    #[sqlx::test]
+    async fn sync_no_muestra_ni_pisa_lo_de_otro(db: PgPool) {
+        let app = probar(db);
+        let ana = entrar(&app, "ana").await;
+        let beto = entrar(&app, "beto").await;
+        subir(&app, &ana, "Salidas", "2026-12-01T17:00:00Z").await;
+
+        let (s, r) = subir(&app, &beto, "Compras", "2030-01-01T00:00:00Z").await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(r["cambios"], json!([]));
+        let (_, r) = sync(&app, &ana, json!([]), 0).await;
+        assert_eq!(r["cambios"][0]["categoria"], "Salidas");
+    }
+
+    #[sqlx::test]
+    async fn sync_rechaza_datos_invalidos(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        let malos = [
+            ("tipo", json!("regalo")),
+            ("metodo", json!("bitcoin")),
+            ("centimos", json!(0)),
+            ("centimos", json!(-5)),
+            ("categoria", json!("")),
+            ("nota", json!("x".repeat(501))),
+            ("fecha", json!("ayer")),
+        ];
+        for (campo, valor) in malos {
+            let mut m = gasto("Salidas", "2026-12-01T17:00:00Z");
+            m[campo] = valor;
+            assert_eq!(
+                sync(&app, &t, json!([m]), 0).await.0,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{campo}"
+            );
+        }
+        let muchos: Vec<Value> = (0..501)
+            .map(|_| gasto("Salidas", "2026-12-01T17:00:00Z"))
+            .collect();
+        assert_eq!(
+            sync(&app, &t, json!(muchos), 0).await.0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(contar(&db, "movimientos").await, 0);
+    }
+
+    #[sqlx::test]
+    async fn borrar_cuenta_borra_sus_movimientos(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        subir(&app, &t, "Salidas", "2026-12-01T17:00:00Z").await;
+        assert_eq!(contar(&db, "movimientos").await, 1);
+        pedir(&app, "DELETE", "/cuenta", Some(&t), None).await;
+        assert_eq!(contar(&db, "movimientos").await, 0);
     }
 }

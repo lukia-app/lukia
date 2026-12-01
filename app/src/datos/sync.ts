@@ -1,0 +1,62 @@
+import { useEffect } from 'react';
+import { useFocusEffect } from 'expo-router';
+import Storage from 'expo-sqlite/kv-store';
+import { api, tokenActual } from '../sesion';
+import { aplicarSync, CLAVE_CURSOR, CLAVE_USUARIO, contarPendientes, pendientesDeSubir, type FilaSync } from './db';
+
+const LOTE = 500; // lo máximo que acepta el servidor por pedido
+const PAGINA = 1000; // lo máximo que devuelve
+
+const oyentes = new Set<() => void>();
+let enCurso: Promise<void> | null = null;
+
+/**
+ * Carga los datos de una pantalla al entrar y cada vez que llegan del servidor
+ * (las pestañas siguen montadas, así que entrar no basta). `cargar` debe venir de useCallback.
+ */
+export function useRecargar(cargar: () => void) {
+  useFocusEffect(cargar);
+  useEffect(() => {
+    oyentes.add(cargar);
+    return () => {
+      oyentes.delete(cargar);
+    };
+  }, [cargar]);
+}
+
+/**
+ * Sube lo pendiente y baja lo nuevo. Si ya está corriendo, espera a esa misma vuelta.
+ * Sin internet no pasa nada: lo pendiente se queda para la próxima.
+ */
+export function sincronizar(): Promise<void> {
+  enCurso ??= vuelta()
+    .catch(console.warn)
+    .finally(() => {
+      enCurso = null;
+    });
+  return enCurso;
+}
+
+async function vuelta() {
+  let cambiadas = 0;
+  try {
+    for (let token = tokenActual(); token; ) {
+      const subidas = pendientesDeSubir(LOTE);
+      const cursor = Number(Storage.getItemSync(CLAVE_CURSOR) ?? 0);
+      const r = await api<{ cambios: FilaSync[]; cursor: number; usuario: string }>('POST', '/sync', {
+        cambios: subidas,
+        cursor,
+      });
+      // si se cerró sesión (o entró otra cuenta) mientras viajaba, la respuesta ya no es de este celular
+      if (tokenActual() !== token) return;
+      cambiadas += aplicarSync(subidas, r.cambios);
+      Storage.setItemSync(CLAVE_USUARIO, r.usuario);
+      // va después de guardar las filas: si se corta en medio, solo se vuelven a bajar
+      Storage.setItemSync(CLAVE_CURSOR, String(r.cursor));
+      // sigue si el servidor tiene más o si algo se editó mientras viajaba
+      if (r.cambios.length < PAGINA && contarPendientes() === 0) break;
+    }
+  } finally {
+    if (cambiadas > 0) oyentes.forEach((fn) => fn());
+  }
+}

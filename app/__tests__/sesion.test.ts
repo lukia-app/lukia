@@ -1,5 +1,7 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { borrarCuenta, cerrarSesion, entrarConGoogle, haySesion } from '../src/sesion';
+import { router } from 'expo-router';
+import { limpiarDatosLocales } from '../src/datos/db';
+import { api, borrarCuenta, cerrarSesion, entrarConGoogle, haySesion } from '../src/sesion';
 
 const mockGuardado = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
@@ -7,6 +9,13 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: async (k: string, v: string) => void mockGuardado.set(k, v),
   deleteItemAsync: async (k: string) => void mockGuardado.delete(k),
 }));
+const mockKv = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: { getItemSync: (k: string) => mockKv.get(k) ?? null, setItemSync: (k: string, v: string) => void mockKv.set(k, v) },
+}));
+jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
+jest.mock('../src/datos/db', () => ({ limpiarDatosLocales: jest.fn() }));
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: jest.fn(), signIn: jest.fn(), signOut: jest.fn(async () => null) },
   isSuccessResponse: (r: { type: string }) => r.type === 'success',
@@ -19,12 +28,14 @@ globalThis.fetch = fetchFalso;
 
 beforeEach(() => {
   mockGuardado.clear();
+  mockKv.clear();
   fetchFalso.mockReset();
+  jest.clearAllMocks();
 });
 
 test('entrar cambia el token de Google por uno de LukIA', async () => {
   jest.mocked(GoogleSignin.signIn).mockResolvedValue({ type: 'success', data: { idToken: 'g123' } } as never);
-  fetchFalso.mockResolvedValue(respuesta(200, { token: 'lukia' }));
+  fetchFalso.mockResolvedValue(respuesta(200, { token: 'lukia', usuario: 'u1' }));
 
   expect(await entrarConGoogle()).toBe(true);
   expect(JSON.parse(fetchFalso.mock.calls[0][1].body)).toEqual({ id_token: 'g123' });
@@ -76,4 +87,45 @@ test('si Google falla al salir, la cuenta borrada no se muestra como error', asy
 
   await expect(borrarCuenta()).resolves.toBeUndefined();
   expect(haySesion()).toBe(false);
+});
+
+test('si entra otra cuenta, primero se limpia lo de la anterior', async () => {
+  jest.mocked(GoogleSignin.signIn).mockResolvedValue({ type: 'success', data: { idToken: 'g' } } as never);
+  fetchFalso.mockResolvedValue(respuesta(200, { token: 't', usuario: 'u1' }));
+  await entrarConGoogle(); // la primera vez no se borra nada (por ejemplo, lo importado de la 1.0)
+  await entrarConGoogle(); // la misma cuenta tampoco
+  expect(limpiarDatosLocales).not.toHaveBeenCalled();
+
+  fetchFalso.mockResolvedValue(respuesta(200, { token: 't', usuario: 'u2' }));
+  await entrarConGoogle();
+  expect(limpiarDatosLocales).toHaveBeenCalledTimes(1);
+});
+
+test('un 401 olvida la sesión y vuelve a Bienvenida, sin borrar los datos', async () => {
+  mockGuardado.set('token', 'vencido');
+  fetchFalso.mockResolvedValue(respuesta(401));
+
+  await expect(api('POST', '/sync', {})).rejects.toMatchObject({ status: 401 });
+  expect(haySesion()).toBe(false);
+  expect(router.replace).toHaveBeenCalledWith('/bienvenida');
+  expect(limpiarDatosLocales).not.toHaveBeenCalled();
+});
+
+test('cerrar sesión y borrar la cuenta limpian el celular', async () => {
+  mockGuardado.set('token', 'lukia');
+  fetchFalso.mockResolvedValue(respuesta(204));
+  await cerrarSesion();
+  expect(limpiarDatosLocales).toHaveBeenCalledTimes(1);
+
+  mockGuardado.set('token', 'lukia');
+  fetchFalso.mockResolvedValue(respuesta(401)); // la cuenta ya no existía
+  await borrarCuenta();
+  expect(limpiarDatosLocales).toHaveBeenCalledTimes(2);
+});
+
+test('si borrar la cuenta falla, no se limpia el celular', async () => {
+  mockGuardado.set('token', 'lukia');
+  fetchFalso.mockResolvedValue(respuesta(500));
+  await expect(borrarCuenta()).rejects.toThrow();
+  expect(limpiarDatosLocales).not.toHaveBeenCalled();
 });

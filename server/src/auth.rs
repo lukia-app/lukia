@@ -150,7 +150,8 @@ pub async fn login(
         .execute(&e.db)
         .await
         .map_err(error_db)?;
-    Ok(Json(json!({ "token": token })))
+    // El celular guarda el usuario para saber de quién son sus datos
+    Ok(Json(json!({ "token": token, "usuario": usuario_id })))
 }
 
 /// DELETE /sesion: cierra solo esta sesión.

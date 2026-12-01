@@ -28,6 +28,7 @@ const MIGRACIONES = [
 ];
 
 type GastoViejo = { centimos: number; descripcion: string; fecha: number };
+const MAX_CENTIMOS = 2 ** 31 - 1; // el servidor guarda los céntimos en un integer de Postgres
 
 /**
  * Convierte los gastos de la versión 1.0 (guardados en kv-store) en filas de movimientos.
@@ -44,11 +45,13 @@ export function gastosViejosAFilas(texto: string | null, nuevoId: () => string) 
   return gastos
     .filter(
       (g: Partial<GastoViejo>): g is GastoViejo =>
-        Number.isSafeInteger(g?.centimos) && g.centimos! > 0 && typeof g.descripcion === 'string' && Number.isFinite(g.fecha),
+        Number.isSafeInteger(g?.centimos) && g.centimos! > 0 && g.centimos! <= MAX_CENTIMOS &&
+        typeof g.descripcion === 'string' && Number.isFinite(g.fecha),
     )
     .map((g) => {
       const fecha = new Date(g.fecha).toISOString();
-      return [nuevoId(), g.centimos, g.descripcion, fecha, fecha];
+      // el servidor rechaza notas de más de 500 letras, y una sola fila rechazada traba toda la sincronización
+      return [nuevoId(), g.centimos, [...g.descripcion].slice(0, 500).join(''), fecha, fecha];
     });
 }
 
@@ -63,14 +66,18 @@ export function migrar(db: SQLiteDatabase): void {
 }
 
 const HUELLA_V1 = 'v1:importado';
+const GASTOS_V1 = 'gastos';
+// Claves de kv-store que se borran con los datos
+export const CLAVE_CURSOR = 'sync:cursor';
+export const CLAVE_USUARIO = 'usuario'; // de quién son los datos del celular
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
- * Si lo viejo está dañado no se marca nada y se reintenta al abrir; kv-store nunca se borra.
+ * Si lo viejo está dañado no se marca nada y se reintenta al abrir. Solo se borra con `limpiarDatosLocales`.
  */
 export function importarGastosViejos(db: SQLiteDatabase): void {
   if (db.getFirstSync('SELECT 1 FROM movimientos WHERE huella = ? LIMIT 1', HUELLA_V1)) return;
-  const filas = gastosViejosAFilas(Storage.getItemSync('gastos'), Crypto.randomUUID);
+  const filas = gastosViejosAFilas(Storage.getItemSync(GASTOS_V1), Crypto.randomUUID);
   if (!filas?.length) return;
   db.withTransactionSync(() => {
     for (const fila of filas) {
@@ -121,4 +128,68 @@ export function cambiarCategoria(id: string, categoria: string): void {
     `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,
     categoria, new Date().toISOString(), id,
   );
+}
+
+/** Un movimiento como viaja a /sync: sin `contraparte` ni `por_revisar`, que solo viven en el celular. */
+export type FilaSync = Omit<Movimiento, 'contraparte' | 'por_revisar'> & {
+  huella: string | null;
+  actualizado_en: string;
+  borrado: boolean;
+};
+
+const CAMPOS_SYNC = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, fecha, huella, actualizado_en, borrado';
+
+export function pendientesDeSubir(limite: number): FilaSync[] {
+  return db()
+    .getAllSync<Omit<FilaSync, 'borrado'> & { borrado: number }>(
+      `SELECT ${CAMPOS_SYNC} FROM movimientos WHERE pendiente_sync = 1 LIMIT ?`,
+      limite,
+    )
+    .map((f) => ({ ...f, borrado: !!f.borrado }));
+}
+
+export function contarPendientes(): number {
+  return db().getFirstSync<{ n: number }>('SELECT count(*) AS n FROM movimientos WHERE pendiente_sync = 1')?.n ?? 0;
+}
+
+/**
+ * Marca lo subido y guarda lo que llegó del servidor, todo junto.
+ * Solo se marca lo que no se editó mientras viajaba, y lo que llega solo pisa si es más nuevo.
+ * Devuelve cuántas filas cambiaron por lo que llegó (el servidor también devuelve lo recién subido).
+ */
+export function aplicarSync(subidas: FilaSync[], llegadas: FilaSync[]): number {
+  const base = db();
+  let cambiadas = 0;
+  base.withTransactionSync(() => {
+    for (const s of subidas) {
+      base.runSync('UPDATE movimientos SET pendiente_sync = 0 WHERE id = ? AND actualizado_en = ?', s.id, s.actualizado_en);
+    }
+    for (const l of llegadas) {
+      cambiadas += base.runSync(
+        `INSERT INTO movimientos (${CAMPOS_SYNC}, pendiente_sync) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+         ON CONFLICT (id) DO UPDATE SET
+           tipo = excluded.tipo, centimos = excluded.centimos, categoria = excluded.categoria, metodo = excluded.metodo,
+           origen = excluded.origen, comercio = excluded.comercio, nota = excluded.nota, fecha = excluded.fecha,
+           huella = excluded.huella, actualizado_en = excluded.actualizado_en, borrado = excluded.borrado, pendiente_sync = 0
+         WHERE excluded.actualizado_en > movimientos.actualizado_en`,
+        // el servidor manda las fechas en otro formato; se guardan como toISOString para poder compararlas como texto
+        l.id, l.tipo, l.centimos, l.categoria, l.metodo, l.origen, l.comercio, l.nota,
+        new Date(l.fecha).toISOString(), l.huella, new Date(l.actualizado_en).toISOString(), l.borrado ? 1 : 0,
+      ).changes;
+    }
+  });
+  return cambiadas;
+}
+
+/** Deja el celular como recién instalado (salvo tema y apps leídas): al cerrar sesión o borrar la cuenta. */
+export function limpiarDatosLocales(): void {
+  // Lo de la 1.0 primero (para que no se reimporte) y la marca de dueño al final:
+  // si se corta a la mitad, la próxima cuenta que entre igual limpia lo que quedó
+  Storage.removeItemSync(GASTOS_V1);
+  const base = db();
+  base.withTransactionSync(() =>
+    base.execSync('DELETE FROM movimientos; DELETE FROM contrapartes_locales; DELETE FROM avisos_procesados;'),
+  );
+  Storage.removeItemSync(CLAVE_CURSOR);
+  Storage.removeItemSync(CLAVE_USUARIO);
 }
