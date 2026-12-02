@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use axum::{Json, extract::State, http::StatusCode};
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -341,13 +340,14 @@ pub async fn interpretar(
     if texto.is_empty() || !corto(texto, MAX_TEXTO) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    // Se reserva la llamada antes de ir a la IA: así dos pedidos a la vez no pasan el tope
-    let dia: NaiveDate = sqlx::query_scalar(
+    // Se cuenta antes de ir a la IA (así dos pedidos a la vez no pasan el tope) y no se devuelve
+    // si falla: el usuario puede forzar fallas con frases hechas a propósito y llamar sin límite
+    sqlx::query_scalar::<_, i32>(
         "INSERT INTO uso_ia (usuario_id, dia, llamadas)
          VALUES ($1, (now() AT TIME ZONE 'America/Lima')::date, 1)
          ON CONFLICT (usuario_id, dia) DO UPDATE SET llamadas = uso_ia.llamadas + 1
          WHERE uso_ia.llamadas < $2
-         RETURNING dia",
+         RETURNING llamadas",
     )
     .bind(s.usuario_id)
     .bind(LIMITE_DIARIO)
@@ -356,17 +356,10 @@ pub async fn interpretar(
     .map_err(error_db)?
     .ok_or(StatusCode::TOO_MANY_REQUESTS)?;
 
-    if let Some(r) = e.ia.interpretar(texto).await {
-        return Ok(Json(r));
-    }
-    // Si la IA no respondió, esa llamada no cuenta
-    sqlx::query("UPDATE uso_ia SET llamadas = llamadas - 1 WHERE usuario_id = $1 AND dia = $2")
-        .bind(s.usuario_id)
-        .bind(dia)
-        .execute(&e.db)
+    e.ia.interpretar(texto)
         .await
-        .map_err(error_db)?;
-    Err(StatusCode::SERVICE_UNAVAILABLE)
+        .map(Json)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
 }
 
 #[cfg(test)]

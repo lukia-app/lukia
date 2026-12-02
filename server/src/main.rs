@@ -373,14 +373,14 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn interpretar_tiene_tope_diario_y_las_fallas_no_cuentan(db: PgPool) {
+    async fn interpretar_tiene_tope_diario_y_las_fallas_cuentan(db: PgPool) {
         let app = probar(db);
         let ana = entrar(&app, "ana").await;
         assert_eq!(
             interpretar(&app, Some(&ana), "esto falla").await.0,
             StatusCode::SERVICE_UNAVAILABLE
         );
-        for _ in 0..20 {
+        for _ in 0..19 {
             assert_eq!(
                 interpretar(&app, Some(&ana), "menu 8").await.0,
                 StatusCode::OK
