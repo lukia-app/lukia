@@ -61,7 +61,7 @@ export function nombreDeMovimiento(m: Movimiento): string {
   return m.comercio ?? m.contraparte ?? m.nota ?? m.categoria;
 }
 
-const METODOS: Record<Movimiento['metodo'], string> = {
+export const METODOS: Record<Movimiento['metodo'], string> = {
   yape: 'Yape', plin: 'Plin', tarjeta: 'Tarjeta', efectivo: 'Efectivo', otro: 'Otro',
 };
 

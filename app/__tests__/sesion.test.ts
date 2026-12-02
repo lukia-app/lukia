@@ -1,6 +1,7 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { router } from 'expo-router';
 import { limpiarDatosLocales } from '../src/datos/db';
+import { apagarRecordatorio } from '../src/recordatorio';
 import { api, borrarCuenta, cerrarSesion, entrarConGoogle, haySesion } from '../src/sesion';
 
 const mockGuardado = new Map<string, string>();
@@ -16,6 +17,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 jest.mock('../src/datos/db', () => ({ limpiarDatosLocales: jest.fn() }));
+jest.mock('../src/recordatorio', () => ({ apagarRecordatorio: jest.fn(() => Promise.resolve()) }));
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: jest.fn(), signIn: jest.fn(), signOut: jest.fn(async () => null) },
   isSuccessResponse: (r: { type: string }) => r.type === 'success',
@@ -109,6 +111,7 @@ test('un 401 olvida la sesión y vuelve a Bienvenida, sin borrar los datos', asy
   expect(haySesion()).toBe(false);
   expect(router.replace).toHaveBeenCalledWith('/bienvenida');
   expect(limpiarDatosLocales).not.toHaveBeenCalled();
+  expect(apagarRecordatorio).toHaveBeenCalled(); // sin sesión no avisa en la noche
 });
 
 test('cerrar sesión y borrar la cuenta limpian el celular', async () => {

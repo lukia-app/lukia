@@ -1,4 +1,5 @@
 mod auth;
+mod ia;
 mod sync;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use sqlx::PgPool;
 pub struct Estado {
     pub db: PgPool,
     pub google: Arc<auth::Google>,
+    pub ia: Arc<ia::Ia>,
 }
 
 /// Errores de la base: se anotan en el log y el celular solo ve un 500.
@@ -33,6 +35,7 @@ fn app(estado: Estado) -> Router {
         .route("/sesion", delete(auth::cerrar_sesion))
         .route("/cuenta", delete(auth::borrar_cuenta))
         .route("/sync", post(sync::sync))
+        .route("/ia/interpretar", post(ia::interpretar))
         .with_state(estado)
 }
 
@@ -65,6 +68,7 @@ async fn main() {
     let estado = Estado {
         db,
         google: Arc::new(google),
+        ia: Arc::new(ia::Ia::desde_entorno()),
     };
     axum::serve(listener, app(estado)).await.unwrap();
 }
@@ -81,6 +85,7 @@ mod tests {
         app(Estado {
             db,
             google: Arc::new(auth::Google::Falso),
+            ia: Arc::new(ia::Ia::Falsa),
         })
     }
 
@@ -332,5 +337,64 @@ mod tests {
         assert_eq!(contar(&db, "movimientos").await, 1);
         pedir(&app, "DELETE", "/cuenta", Some(&t), None).await;
         assert_eq!(contar(&db, "movimientos").await, 0);
+    }
+
+    async fn interpretar(app: &Router, token: Option<&str>, texto: &str) -> (StatusCode, Value) {
+        let cuerpo = json!({ "texto": texto });
+        pedir(app, "POST", "/ia/interpretar", token, Some(cuerpo)).await
+    }
+
+    #[sqlx::test]
+    async fn interpretar_devuelve_el_contrato(db: PgPool) {
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        let (s, r) = interpretar(&app, Some(&t), "menu 8 lucas efectivo").await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(
+            r,
+            json!({ "tipo": "gasto", "centimos": 800, "categoria": "Comida y menú",
+                    "metodo": "efectivo", "nota": null })
+        );
+        assert_eq!(
+            interpretar(&app, None, "menu 8").await.0,
+            StatusCode::UNAUTHORIZED
+        );
+        for malo in ["x".repeat(201), "   ".into()] {
+            assert_eq!(
+                interpretar(&app, Some(&t), &malo).await.0,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
+        // 200 letras sí entran
+        assert_eq!(
+            interpretar(&app, Some(&t), &"x".repeat(200)).await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test]
+    async fn interpretar_tiene_tope_diario_y_las_fallas_cuentan(db: PgPool) {
+        let app = probar(db);
+        let ana = entrar(&app, "ana").await;
+        assert_eq!(
+            interpretar(&app, Some(&ana), "esto falla").await.0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        for _ in 0..19 {
+            assert_eq!(
+                interpretar(&app, Some(&ana), "menu 8").await.0,
+                StatusCode::OK
+            );
+        }
+        assert_eq!(
+            interpretar(&app, Some(&ana), "menu 8").await.0,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // el tope es por usuario
+        let beto = entrar(&app, "beto").await;
+        assert_eq!(
+            interpretar(&app, Some(&beto), "menu 8").await.0,
+            StatusCode::OK
+        );
     }
 }

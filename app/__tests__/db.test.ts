@@ -1,6 +1,6 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { aplicarSync, gastosViejosAFilas, importarGastosViejos, limpiarDatosLocales, migrar, type FilaSync } from '../src/datos/db';
+import { aplicarSync, gastosViejosAFilas, guardarMovimiento, importarGastosViejos, limpiarDatosLocales, migrar, type FilaSync } from '../src/datos/db';
 
 jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: jest.fn(), removeItemSync: jest.fn() } }));
@@ -94,6 +94,20 @@ describe('con la base abierta', () => {
       'INSERT', 'a', 'gasto', 850, 'Salidas', 'yape', 'notificacion', null, null,
       '2026-12-01T17:00:00.000Z', null, '2026-12-01T18:00:00.500Z', 1,
     ]);
+  });
+
+  test('guardarMovimiento inserta con id nuevo, fecha de ahora y pendiente de subir', () => {
+    const id = guardarMovimiento({
+      tipo: 'gasto', centimos: 800, categoria: 'Otros', metodo: 'efectivo', origen: 'frase', comercio: null, nota: 'Menú',
+      contraparte: null, por_revisar: 1,
+    });
+    expect(id).toBe('id-1');
+    const [orden, ...valores] = abierta.llamadas[0];
+    expect(orden).toBe('INSERT');
+    expect(valores.slice(0, 9)).toEqual(['id-1', 'gasto', 800, 'Otros', 'efectivo', 'frase', null, 'Menú', null]);
+    expect(valores[9]).toBe(valores[10]); // fecha = actualizado_en
+    expect(Date.now() - Date.parse(valores[9] as string)).toBeLessThan(5000);
+    expect(valores[11]).toBe(1);
   });
 
   test('limpiar borra las tablas, el cursor, el dueño y lo de la 1.0', () => {
