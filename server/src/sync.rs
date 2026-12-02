@@ -28,7 +28,7 @@ pub struct Movimiento {
     version: i64,
 }
 
-fn corto(texto: &str, max: usize) -> bool {
+pub fn corto(texto: &str, max: usize) -> bool {
     texto.chars().count() <= max
 }
 

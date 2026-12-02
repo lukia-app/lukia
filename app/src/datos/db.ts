@@ -123,6 +123,20 @@ export function totalesDelMes(hoy = new Date()): { entradas: number; salidas: nu
   return { entradas: fila?.entradas ?? 0, salidas: fila?.salidas ?? 0 };
 }
 
+/** Guarda un movimiento nuevo de hoy, pendiente de subir. Devuelve su id. */
+export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'>): string {
+  const id = Crypto.randomUUID();
+  const ahora = new Date().toISOString();
+  db().runSync(
+    `INSERT INTO movimientos (id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha,
+       actualizado_en, por_revisar, pendiente_sync)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    id, m.tipo, m.centimos, m.categoria, m.metodo, m.origen, m.comercio, m.nota, m.contraparte, ahora, ahora,
+    m.por_revisar,
+  );
+  return id;
+}
+
 export function cambiarCategoria(id: string, categoria: string): void {
   db().runSync(
     `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,

@@ -4,7 +4,7 @@ import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { Texto } from '../../componentes/Texto';
-import { CATEGORIAS_GASTO, CATEGORIAS_INGRESO, IconoCategoria } from '../../categorias';
+import { categoriasDe, IconoCategoria } from '../../categorias';
 import { cambiarCategoria, listarMovimientos } from '../../datos/db';
 import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
@@ -100,7 +100,7 @@ export default function Movimientos() {
               ¿En qué fue?
             </Texto>
             <View accessibilityRole="radiogroup" accessibilityLabel="Categoría" className="flex-row flex-wrap gap-2">
-              {(abierto.tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_GASTO).map((nombre) => (
+              {categoriasDe(abierto.tipo).map((nombre) => (
                 <Chip key={nombre} rol="radio" texto={nombre} activo={categoria === nombre} onPress={() => setCategoria(nombre)} />
               ))}
             </View>
