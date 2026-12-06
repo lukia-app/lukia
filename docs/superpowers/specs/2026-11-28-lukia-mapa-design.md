@@ -28,6 +28,7 @@ LukIA es una app Android de finanzas para universitarios peruanos: gente con ing
 
 ## 3. Límites
 - **Fechas:**
+  - **Cambio del 06/12 (decidido por el usuario): LukIA ya no sale por Play Store, ni en la prueba cerrada.** Los amigos la prueban con un APK firmado que se les pasa directo (la forma final de repartirla se decide después). Calendario: app lista el **mié 9/12**, amigos prueban el jue 10, arreglos el vie 11, presentación preparada el sáb–dom y presentada el **lun 14/12**. Lo de abajo sobre Play queda solo como historia.
   - La presentación es el **7 o el 14 de diciembre de 2026** (no está confirmado cuál).
   - La versión que se presenta (sesiones 0 a 8) debe estar en la prueba cerrada **antes del 6/12**.
   - Publicarla para todos antes de la presentación no es posible por los plazos de Google: 12 testers durante 14 días más hasta 7 días de revisión.
@@ -206,9 +207,9 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 | 3 | Servidor base: Postgres local (Docker), migraciones SQLx, `/auth/google` (el `aud` es el **Web Client ID**, en `GOOGLE_CLIENT_ID`), sesiones, `DELETE /cuenta`, Postgres en el CI | `cargo test` pasa, con pruebas que usan Postgres |
 | 4 | Movimientos y sincronización: `/sync` en el servidor; en la app, la bandeja de salida, la lista de movimientos y la edición de categoría | Un gasto creado sin internet aparece en el servidor al volver la señal |
 | 5 | IA: lector de frases con reglas y diccionario de marcas en el celular; cuentas de Z.ai, Cloudflare y DeepSeek (confirmar con clave real los modelos, el modo JSON y los límites); la cadena de proveedores, `/ia/interpretar`, límite diario, IA falsa en las pruebas; pantalla "Anotar efectivo" y recordatorio de la noche | "menu 8 lucas efectivo" queda bien guardado |
-| 6 | Lectura automática: módulo Kotlin, cola, `/ia/categorizar` con la caché comercio → categoría (movidos desde la sesión 5 el 02/12, decidido por el usuario), revisión al reconectar, lectores de Yape, Plin y bancos **con las capturas reales**, huella anti-duplicados, pantalla de activación y avisos de batería | Un pago real de Yape aparece solo en la lista |
+| 6 | Lectura automática: módulo Kotlin, cola, `/ia/categorizar` con la caché comercio → categoría (movidos desde la sesión 5 el 02/12, decidido por el usuario), revisión al reconectar, lectores de Yape, Plin y bancos **con las capturas reales**, huella anti-duplicados, pantalla de activación y avisos de batería. *(06/12: como se instala por APK, en Android 13+ el acceso a notificaciones está bloqueado hasta que el usuario toca Info de la app → ⋮ → Permitir ajustes restringidos; la pantalla de activación debe mostrar esos pasos. Solo lectores de las apps con capturas reales.)* | Un pago real de Yape aparece solo en la lista |
 | 7 | ¿Me alcanza? y reportes: `/resumen`, cálculo, lectura del saldo con ML Kit en el celular (`/ia/leer-saldo` solo de respaldo), gráficos, pantalla de inicio | La proyección es correcta en las pruebas con datos inventados |
-| 8 | Publicar la v2: elegir el servidor (comparar precios actuales; la investigación recomienda Cloud Run, ver `docs/backend/hosting/`), Supabase Free (`lukia-prod` y `lukia-prueba`) con copia diaria y prueba de restauración, variables secretas; actualizar `docs/privacidad.html` y una página web para pedir el borrado de la cuenta; formulario "Seguridad de los datos"; revisar lo que exige Play para el acceso a notificaciones; ficha completa; build y subida a la prueba cerrada | Google aprueba la versión |
+| 8 | *(Recortada el 06/12: sin ficha de Play, sin "Seguridad de los datos", sin revisión de Play ni cliente OAuth de la llave de firma de Play. Queda: servidor en internet, Supabase `lukia-prod` con copia diaria, variables secretas, quitar `usesCleartextTraffic`, agregar los correos de los amigos en "Usuarios de prueba" de Google y APK firmado con la llave de subida. Hecho = el APK final entra con el correo de un amigo contra el servidor real.)* Antes: Publicar la v2: elegir el servidor (comparar precios actuales; la investigación recomienda Cloud Run, ver `docs/backend/hosting/`), Supabase Free (`lukia-prod` y `lukia-prueba`) con copia diaria y prueba de restauración, variables secretas; actualizar `docs/privacidad.html` y una página web para pedir el borrado de la cuenta; formulario "Seguridad de los datos"; revisar lo que exige Play para el acceso a notificaciones; ficha completa; build y subida a la prueba cerrada | Google aprueba la versión |
 | 9 | Extra: foto de boleta → gasto (IA con imágenes) | |
 | 10 | Extra: Me debes (amigos por código o QR, recordatorios amables) | |
 | 11 | Extra: resumen Wrapped del mes para compartir | |
@@ -219,7 +220,9 @@ Todos los textos pasan el contraste 4.5:1. Las entradas y salidas llevan siempre
 - Las sesiones 0 a 8 son las de las 2 semanas. Si el tiempo se acaba, la 7 se reduce al cálculo básico y la 8 nunca se salta.
 - Cada sesión empieza leyendo este mapa y termina con pruebas, `/simplify`, `/code-review` y un PR a `dev`.
 
-**Calendario objetivo:** sesiones 0 a 4 entre el 29/11 y el 2/12 · sesiones 5 a 7 entre el 3/12 y el 5/12 · sesión 8 el 5–6/12, para que esté en la prueba antes del 7/12.
+**Calendario nuevo (06/12):** lun 7/12 sesión 6 · mar 8/12 sesión 7 (puede avanzar en paralelo con la 6) · mié 9/12 sesión 8 recortada.
+
+**Calendario anterior:** sesiones 0 a 4 entre el 29/11 y el 2/12 · sesiones 5 a 7 entre el 3/12 y el 5/12 · sesión 8 el 5–6/12, para que esté en la prueba antes del 7/12.
 
 ## 11. Lo que necesito del usuario y cuándo
 - **Testers:** no se llegó a 12 al 30/11, así que no hay producción en diciembre. Igual conviene sumar los que se pueda a la prueba cerrada (y al profesor) para la presentación y el cuestionario.
