@@ -10,6 +10,11 @@ export const CATEGORIAS_GASTO = [
 ] as const;
 export const CATEGORIAS_INGRESO = ['Mesada o propina', 'Cachuelo o trabajo', 'Me devolvieron', 'Otros ingresos'] as const;
 
+export const categoriasDe = (tipo: 'gasto' | 'ingreso'): readonly string[] =>
+  tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_GASTO;
+/** "Otros" u "Otros ingresos": la última de cada lista. */
+export const otros = (tipo: 'gasto' | 'ingreso') => categoriasDe(tipo).at(-1)!;
+
 const ICONOS: Record<string, LucideIcon> = {
   'Comida y menú': Utensils,
   Pasajes: Bus,

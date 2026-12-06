@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import { addNetworkStateListener } from 'expo-network';
 import { BarraAbajo } from '../../componentes/BarraAbajo';
 import { sincronizar } from '../../datos/sync';
+import { escucharToques, prepararRecordatorio } from '../../recordatorio';
 
 export default function Pestanas() {
   // Sincroniza al abrir, al volver a la app y al volver la señal
@@ -21,6 +22,13 @@ export default function Pestanas() {
       app.remove();
       red.remove();
     };
+  }, []);
+
+  // Recordatorio de efectivo: aquí ya hay sesión
+  useEffect(() => {
+    prepararRecordatorio().catch(console.warn);
+    const toques = escucharToques();
+    return () => toques.remove();
   }, []);
 
   return (

@@ -1,13 +1,15 @@
 import { Fragment, useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, Info, LogOut, Trash2 } from 'lucide-react-native';
-import { Aviso, Boton, Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
+import { Aviso, Boton, Chip, Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
 import Storage from 'expo-sqlite/kv-store';
 import { contarPendientes } from '../../datos/db';
 import { sincronizar } from '../../datos/sync';
+import { guardarRecordatorio, HORAS, leerRecordatorio, type Recordatorio } from '../../recordatorio';
 import { borrarCuenta, cerrarSesion } from '../../sesion';
 import { useTema } from '../../tema';
 
@@ -28,6 +30,31 @@ function AppLeida({ nombre }: { nombre: string }) {
         }}
       />
     </Opcion>
+  );
+}
+
+function RecordatorioEfectivo() {
+  const [r, setR] = useState(leerRecordatorio);
+  function cambiar(nuevo: Recordatorio) {
+    setR(nuevo);
+    guardarRecordatorio(nuevo).catch(console.warn);
+  }
+  return (
+    <Tarjeta>
+      <Opcion texto="Avisarme cada noche">
+        <Interruptor etiqueta="Recordatorio de efectivo" valor={r.encendido} onCambio={(v) => cambiar({ ...r, encendido: v })} />
+      </Opcion>
+      {r.encendido && (
+        <>
+          <Separador />
+          <View accessibilityRole="radiogroup" accessibilityLabel="Hora del recordatorio" className="flex-row flex-wrap gap-2 p-4">
+            {HORAS.map((hora) => (
+              <Chip key={hora} rol="radio" texto={`${hora}:00`} activo={r.hora === hora} onPress={() => cambiar({ ...r, hora })} />
+            ))}
+          </View>
+        </>
+      )}
+    </Tarjeta>
   );
 }
 
@@ -85,6 +112,8 @@ export default function Ajustes() {
           </Fragment>
         ))}
       </Tarjeta>
+      <Etiqueta>RECORDATORIO DE EFECTIVO</Etiqueta>
+      <RecordatorioEfectivo />
       <Etiqueta>CUENTA</Etiqueta>
       <Tarjeta>
         <Opcion texto="Acerca de LukIA" icono={Info} onPress={() => setAcerca(true)}>
