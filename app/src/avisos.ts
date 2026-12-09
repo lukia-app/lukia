@@ -1,0 +1,93 @@
+import { leerFrase } from './frase';
+import { leerMonto } from './montos';
+import type { Movimiento } from './movimientos';
+
+/** Un aviso tal como lo guarda el módulo de Kotlin. */
+export type Aviso = { app: string; titulo: string; texto: string; hora: number };
+
+export type AvisoLeido = {
+  tipo: Movimiento['tipo'];
+  centimos: number;
+  metodo: Movimiento['metodo'];
+  comercio: string | null;
+  /** Nombre de la persona: nunca sale del celular. */
+  contraparte: string | null;
+  /** No se supo si entró o salió plata. */
+  dudoso: boolean;
+};
+
+// Paquetes confirmados en un celular real el 09/12, salvo BBVA. Plin no tiene app propia: avisa el banco.
+export const APPS = [
+  { nombre: 'Yape', paquete: 'com.bcp.innovacxion.yapeapp' },
+  { nombre: 'BCP', paquete: 'com.bcp.bank.bcp' },
+  { nombre: 'Interbank', paquete: 'pe.com.interbank.mobilebanking' },
+  { nombre: 'BBVA', paquete: 'com.bbva.nxt_peru' },
+  { nombre: 'Scotiabank', paquete: 'pe.com.scotiabank.blpm.android.client' },
+  { nombre: 'Banco de la Nación', paquete: 'pe.com.bn.app.bancodelanacion' },
+] as const;
+
+const YAPE = APPS[0].paquete;
+
+const sinTildes = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
+
+// "S/ 1,250.50", "S/.12", "S/ 8" (solo soles: un aviso en dólares no se entiende y se ignora)
+const MONTO = /S\/\.?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/i;
+const ENTRA = /\b(recibiste|te yape|te plin|te envi|te transfiri|te deposit|te pag|abono|deposito a tu|devolucion)/;
+const SALE = /\b(pagaste|yapeaste|plineaste|enviaste|transferiste|consumo|compra|retiro|retiraste|cargo|debito)/;
+// Lo que sigue a "en" en un consumo: "consumo de S/ 25.00 en TAMBO SAN ISIDRO." → comercio
+const COMERCIO = /\ben\s+([\p{Lu}\d*][\p{Lu}\p{N}*&'.\- ]{1,40}?)(?=\s*(?:[.,;]|\s+(?:el|con|por|a las)\b|$))/u;
+// "Juan Perez te envió…" o "…te yapeó Juan Perez" / "Yapeaste S/ 10 a Juan Perez"
+const PERSONA_ANTES = /^([\p{L}.]+(?:\s+[\p{L}.]+){0,3})\s+te\s+(?:yape|envi|plin|transfiri)/iu;
+const PERSONA_DESPUES = /\b(?:de|a)\s+(\p{Lu}[\p{L}.]*(?:\s+\p{Lu}[\p{L}.]*){0,3})/u;
+
+/** Lee un aviso de Yape o del banco. Devuelve null si no hay un monto en soles (no hay nada que anotar). */
+export function leerAviso(aviso: Aviso): AvisoLeido | null {
+  const completo = `${aviso.titulo}. ${aviso.texto}`;
+  const m = MONTO.exec(completo);
+  if (!m) return null;
+  const centimos = leerMonto(`${m[1].replace(/,/g, '')}.${m[2] ?? '00'}`);
+  if (!centimos) return null;
+
+  const plano = sinTildes(completo.toLowerCase());
+  const entra = ENTRA.test(plano);
+  const sale = SALE.test(plano);
+  const tipo = entra && !sale ? 'ingreso' : 'gasto';
+  const metodo: Movimiento['metodo'] =
+    aviso.app === YAPE || plano.includes('yape')
+      ? 'yape'
+      : plano.includes('plin')
+        ? 'plin'
+        : /tarjeta|consumo|compra/.test(plano)
+          ? 'tarjeta'
+          : 'otro';
+
+  const comercio = metodo === 'tarjeta' ? (COMERCIO.exec(aviso.texto)?.[1].trim() ?? null) : null;
+  const persona = comercio
+    ? null
+    : (PERSONA_ANTES.exec(aviso.texto)?.[1] ?? PERSONA_DESPUES.exec(aviso.texto.slice(m.index ?? 0))?.[1] ?? null);
+
+  return { tipo, centimos, metodo, comercio, contraparte: persona?.trim() ?? null, dudoso: entra === sale };
+}
+
+/**
+ * Categoría con lo que se sabe en el celular. `porRevisar` si hay que preguntarle al usuario
+ * (o, para un comercio, a la IA). `recordada` es la que el usuario eligió antes para esa persona.
+ */
+export function categoriaDeAviso(l: AvisoLeido, recordada: string | null): { categoria: string; porRevisar: boolean } {
+  if (recordada) return { categoria: recordada, porRevisar: l.dudoso };
+  const otros = l.tipo === 'ingreso' ? 'Otros ingresos' : 'Otros';
+  if (l.comercio) {
+    const { categoria, tipo } = leerFrase(l.comercio);
+    return categoria && tipo === 'gasto' ? { categoria, porRevisar: l.dudoso } : { categoria: otros, porRevisar: true };
+  }
+  // A una persona: es "Yape a personas"; de una persona: no se sabe si es mesada, cachuelo o devolución
+  if (l.tipo === 'gasto' && l.contraparte) return { categoria: 'Yape a personas', porRevisar: l.dudoso };
+  return { categoria: otros, porRevisar: true };
+}
+
+/** Texto para la huella anti-duplicados: app + monto + minuto + texto normalizado. Se guarda solo su hash. */
+export function textoDeHuella(a: Aviso, centimos: number): string {
+  const minuto = Math.floor(a.hora / 60000);
+  const texto = sinTildes(`${a.titulo} ${a.texto}`.toLowerCase()).replace(/\s+/g, ' ').trim();
+  return `${a.app}|${centimos}|${minuto}|${texto}`;
+}

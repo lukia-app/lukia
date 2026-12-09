@@ -1,7 +1,7 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import {
-  aplicarSync, gastosPorDia, gastosViejosAFilas, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
+  aplicarSync, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
   limpiarDatosLocales, migrar, type FilaSync,
 } from '../src/datos/db';
 
@@ -108,9 +108,25 @@ describe('con la base abierta', () => {
     const [orden, ...valores] = abierta.llamadas[0];
     expect(orden).toBe('INSERT');
     expect(valores.slice(0, 9)).toEqual(['id-1', 'gasto', 800, 'Otros', 'efectivo', 'frase', null, 'Menú', null]);
-    expect(valores[9]).toBe(valores[10]); // fecha = actualizado_en
+    expect(valores[10]).toBeNull(); // sin huella
+    expect(valores[9]).toBe(valores[11]); // fecha = actualizado_en
     expect(Date.now() - Date.parse(valores[9] as string)).toBeLessThan(5000);
-    expect(valores[11]).toBe(1);
+    expect(valores[12]).toBe(1);
+  });
+
+  test('guardarAvisos guarda el aviso nuevo con su fecha y huella, y se salta el repetido de otra app', () => {
+    const aviso = { app: 'com.bcp.bank.bcp', titulo: 'Consumo', texto: '…', hora: Date.UTC(2026, 11, 9, 15) };
+    const leido = { tipo: 'gasto' as const, centimos: 2550, metodo: 'tarjeta' as const, comercio: 'TAMBO', contraparte: null, dudoso: false };
+    const antes = abierta.getFirstSync;
+    abierta.getFirstSync = (() => null) as never;
+    expect(guardarAvisos([{ huella: 'h1', aviso, leido }])).toBe(1);
+    expect(abierta.llamadas[1]).toEqual([
+      'INSERT', 'id-1', 'gasto', 2550, 'Comida y menú', 'tarjeta', 'notificacion', 'TAMBO', null, null,
+      '2026-12-09T15:00:00.000Z', 'com.bcp.bank.bcp:h1', expect.any(String), 0,
+    ]);
+    abierta.getFirstSync = (() => ({ 1: 1 })) as never; // ya hay uno igual de otra app
+    expect(guardarAvisos([{ huella: 'h2', aviso, leido }])).toBe(0);
+    abierta.getFirstSync = antes;
   });
 
   test('gastosPorDia suma por día local y deja en 0 los días sin gastos', () => {

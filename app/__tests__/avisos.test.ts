@@ -1,0 +1,48 @@
+import { APPS, categoriaDeAviso, leerAviso, textoDeHuella, type Aviso } from '../src/avisos';
+
+const [yape, bcp] = APPS.map((a) => a.paquete);
+const aviso = (app: string, titulo: string, texto: string): Aviso => ({ app, titulo, texto, hora: Date.UTC(2026, 11, 9, 15, 30, 20) });
+
+// Lector genérico: textos con la forma típica de los avisos (se cambian por los reales cuando se tengan)
+test('un consumo con tarjeta sale con el comercio', () => {
+  expect(leerAviso(aviso(bcp, 'Consumo', 'Realizaste un consumo de S/ 25.50 en TAMBO SAN ISIDRO.'))).toEqual({
+    tipo: 'gasto', centimos: 2550, metodo: 'tarjeta', comercio: 'TAMBO SAN ISIDRO', contraparte: null, dudoso: false,
+  });
+});
+
+test('un yapeo recibido es ingreso, con la persona solo en el celular', () => {
+  const l = leerAviso(aviso(yape, 'Yape', 'Juan Perez te envió un pago por S/ 10'));
+  expect(l).toMatchObject({ tipo: 'ingreso', centimos: 1000, metodo: 'yape', contraparte: 'Juan Perez', dudoso: false });
+});
+
+test('un yapeo enviado es gasto a una persona', () => {
+  const l = leerAviso(aviso(bcp, 'Yape', 'Yapeaste S/ 1,250.00 a Maria Lopez'));
+  expect(l).toMatchObject({ tipo: 'gasto', centimos: 125000, metodo: 'yape', contraparte: 'Maria Lopez' });
+});
+
+test('sin monto en soles no hay nada que anotar', () => {
+  expect(leerAviso(aviso(bcp, 'Operación en curso.', 'Hemos generado y autocompletado la clave'))).toBeNull();
+  expect(leerAviso(aviso(bcp, 'Consumo', 'Realizaste un consumo de US$ 10.00 en STEAM'))).toBeNull();
+});
+
+test('si no dice si entró o salió, queda dudoso', () => {
+  expect(leerAviso(aviso(bcp, 'BCP', 'Movimiento de S/ 5.00'))).toMatchObject({ tipo: 'gasto', dudoso: true });
+});
+
+test('categoría: comercio conocido, persona recordada y lo que hay que revisar', () => {
+  const base = { tipo: 'gasto' as const, centimos: 100, metodo: 'tarjeta' as const, comercio: null, contraparte: null, dudoso: false };
+  expect(categoriaDeAviso({ ...base, comercio: 'TAMBO SAN ISIDRO' }, null)).toEqual({ categoria: 'Comida y menú', porRevisar: false });
+  expect(categoriaDeAviso({ ...base, comercio: 'XYZ SAC' }, null)).toEqual({ categoria: 'Otros', porRevisar: true });
+  expect(categoriaDeAviso({ ...base, contraparte: 'Ana' }, null)).toEqual({ categoria: 'Yape a personas', porRevisar: false });
+  expect(categoriaDeAviso({ ...base, tipo: 'ingreso', contraparte: 'Ana' }, null)).toEqual({ categoria: 'Otros ingresos', porRevisar: true });
+  expect(categoriaDeAviso({ ...base, tipo: 'ingreso', contraparte: 'Ana' }, 'Mesada o propina')).toEqual({
+    categoria: 'Mesada o propina', porRevisar: false,
+  });
+});
+
+test('la huella junta el mismo aviso aunque cambien espacios o tildes, pero no otro minuto', () => {
+  const a = aviso(yape, 'Yape', 'Te envió  un pago por S/ 10');
+  const b = { ...a, texto: 'Te envio un pago por S/ 10', hora: a.hora + 30_000 };
+  expect(textoDeHuella(a, 1000)).toBe(textoDeHuella({ ...b, hora: a.hora + 5_000 }, 1000));
+  expect(textoDeHuella(a, 1000)).not.toBe(textoDeHuella({ ...b, hora: a.hora + 60_000 }, 1000));
+});

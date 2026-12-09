@@ -1,6 +1,8 @@
 import * as Crypto from 'expo-crypto';
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
+import LukiaNotificaciones from '../../modules/lukia-notificaciones';
+import { categoriaDeAviso, type Aviso, type AvisoLeido } from '../avisos';
 import type { Movimiento } from '../movimientos';
 
 // Cada texto es una versión; nunca se edita una ya publicada, se agrega otra al final.
@@ -173,25 +175,71 @@ export function guardarSaldo(centimos: number): void {
   Storage.setItemSync(CLAVE_SALDO, JSON.stringify({ centimos, fecha: new Date().toISOString() }));
 }
 
-/** Guarda un movimiento nuevo de hoy, pendiente de subir. Devuelve su id. */
-export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'>): string {
+/** Guarda un movimiento nuevo (de hoy si no trae fecha), pendiente de subir. Devuelve su id. */
+export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'> & { fecha?: string; huella?: string }): string {
   const id = Crypto.randomUUID();
   const ahora = new Date().toISOString();
   db().runSync(
     `INSERT INTO movimientos (id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha,
-       actualizado_en, por_revisar, pendiente_sync)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-    id, m.tipo, m.centimos, m.categoria, m.metodo, m.origen, m.comercio, m.nota, m.contraparte, ahora, ahora,
-    m.por_revisar,
+       huella, actualizado_en, por_revisar, pendiente_sync)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    id, m.tipo, m.centimos, m.categoria, m.metodo, m.origen, m.comercio, m.nota, m.contraparte, m.fecha ?? ahora,
+    m.huella ?? null, ahora, m.por_revisar,
   );
   return id;
 }
 
+const TRES_MINUTOS = 3 * 60_000;
+
+/**
+ * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
+ * por otra app (mismo monto y dirección a ± 3 minutos). Devuelve cuántos movimientos creó.
+ */
+export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: AvisoLeido }[]): number {
+  const base = db();
+  let nuevos = 0;
+  base.withTransactionSync(() => {
+    for (const { huella, aviso, leido } of avisos) {
+      if (base.runSync('INSERT OR IGNORE INTO avisos_procesados (huella) VALUES (?)', huella).changes === 0) continue;
+      const repetido = base.getFirstSync(
+        `SELECT 1 FROM movimientos WHERE origen = 'notificacion' AND tipo = ? AND centimos = ?
+           AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1 LIMIT 1`,
+        leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
+        new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${aviso.app}:`,
+      );
+      if (repetido) continue;
+      const recordada = leido.contraparte
+        ? (base.getFirstSync<{ categoria_preferida: string }>(
+            'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
+          )?.categoria_preferida ?? null)
+        : null;
+      const { categoria, porRevisar } = categoriaDeAviso(leido, recordada);
+      guardarMovimiento({
+        tipo: leido.tipo, centimos: leido.centimos, categoria, metodo: leido.metodo, origen: 'notificacion',
+        comercio: leido.comercio, nota: null, contraparte: leido.contraparte, por_revisar: porRevisar ? 1 : 0,
+        fecha: new Date(aviso.hora).toISOString(), huella: `${aviso.app}:${huella}`,
+      });
+      nuevos++;
+    }
+  });
+  return nuevos;
+}
+
+/** Cambia la categoría y, si es de una persona, la recuerda en el celular para sus próximos avisos. */
 export function cambiarCategoria(id: string, categoria: string): void {
-  db().runSync(
-    `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,
-    categoria, new Date().toISOString(), id,
-  );
+  const base = db();
+  base.withTransactionSync(() => {
+    base.runSync(
+      `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,
+      categoria, new Date().toISOString(), id,
+    );
+    base.runSync(
+      `INSERT INTO contrapartes_locales (nombre, categoria_preferida)
+       SELECT contraparte, categoria FROM movimientos WHERE id = ? AND contraparte IS NOT NULL
+       ON CONFLICT (nombre) DO UPDATE SET categoria_preferida = excluded.categoria_preferida`,
+      id,
+    );
+  });
 }
 
 /** Un movimiento como viaja a /sync: sin `contraparte` ni `por_revisar`, que solo viven en el celular. */
@@ -234,7 +282,9 @@ export function aplicarSync(subidas: FilaSync[], llegadas: FilaSync[]): number {
          ON CONFLICT (id) DO UPDATE SET
            tipo = excluded.tipo, centimos = excluded.centimos, categoria = excluded.categoria, metodo = excluded.metodo,
            origen = excluded.origen, comercio = excluded.comercio, nota = excluded.nota, fecha = excluded.fecha,
-           huella = excluded.huella, actualizado_en = excluded.actualizado_en, borrado = excluded.borrado, pendiente_sync = 0
+           huella = excluded.huella, actualizado_en = excluded.actualizado_en, borrado = excluded.borrado, pendiente_sync = 0,
+           -- si otro celular le cambió la categoría, ya está revisado
+           por_revisar = CASE WHEN excluded.categoria <> movimientos.categoria THEN 0 ELSE movimientos.por_revisar END
          WHERE excluded.actualizado_en > movimientos.actualizado_en`,
         // el servidor manda las fechas en otro formato; se guardan como toISOString para poder compararlas como texto
         l.id, l.tipo, l.centimos, l.categoria, l.metodo, l.origen, l.comercio, l.nota,
@@ -250,6 +300,7 @@ export function limpiarDatosLocales(): void {
   // Lo de la 1.0 primero (para que no se reimporte) y la marca de dueño al final:
   // si se corta a la mitad, la próxima cuenta que entre igual limpia lo que quedó
   Storage.removeItemSync(GASTOS_V1);
+  LukiaNotificaciones?.vaciarCola(); // los avisos que esperan son de la cuenta que sale
   const base = db();
   base.withTransactionSync(() =>
     base.execSync('DELETE FROM movimientos; DELETE FROM contrapartes_locales; DELETE FROM avisos_procesados;'),

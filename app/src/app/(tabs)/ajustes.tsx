@@ -6,19 +6,16 @@ import { Aviso, Boton, Chip, Etiqueta, Interruptor, Opcion, Pantalla, Separador,
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
-import Storage from 'expo-sqlite/kv-store';
+import { APPS } from '../../avisos';
+import { appLeida, ponerAppLeida } from '../../datos/avisos';
 import { contarPendientes } from '../../datos/db';
 import { sincronizar } from '../../datos/sync';
 import { guardarRecordatorio, HORAS, leerRecordatorio, type Recordatorio } from '../../recordatorio';
 import { borrarCuenta, cerrarSesion } from '../../sesion';
 import { useTema } from '../../tema';
 
-// shortcut: lista corta y solo se recuerda; en la sesión 6 decide qué avisos lee el módulo de Kotlin
-const APPS = ['Yape', 'Plin', 'BCP', 'Interbank', 'BBVA', 'Scotiabank'];
-
 function AppLeida({ nombre }: { nombre: string }) {
-  const clave = `leer:${nombre}`;
-  const [activa, setActiva] = useState(() => Storage.getItemSync(clave) !== 'no');
+  const [activa, setActiva] = useState(() => appLeida(nombre));
   return (
     <Opcion texto={nombre}>
       <Interruptor
@@ -26,7 +23,7 @@ function AppLeida({ nombre }: { nombre: string }) {
         valor={activa}
         onCambio={(v) => {
           setActiva(v);
-          Storage.setItemSync(clave, v ? 'si' : 'no');
+          ponerAppLeida(nombre, v);
         }}
       />
     </Opcion>
@@ -105,7 +102,7 @@ export default function Ajustes() {
       <SelectorTema />
       <Etiqueta>LECTURA AUTOMÁTICA</Etiqueta>
       <Tarjeta>
-        {APPS.map((nombre, i) => (
+        {APPS.map(({ nombre }, i) => (
           <Fragment key={nombre}>
             {i > 0 && <Separador />}
             <AppLeida nombre={nombre} />
