@@ -2,12 +2,25 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { leerAviso, textoDeHuella, type Aviso } from '../avisos';
+import { nombrePropio } from './avisos';
 import { CLAVE_CORREOS, guardarAvisos } from './db';
 
 const GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
-// Solo se piden los correos de los bancos; los demás ni se listan
+// Solo se piden los correos de los bancos; los demás ni se listan. La búsqueda es solo un primer filtro:
+// cualquiera puede llamarse "BCP", así que lo que decide es el dominio real del remitente (DOMINIOS)
 const BUSQUEDA = 'from:(bcp OR yape OR scotiabank OR interbank OR bbva OR banbif OR bn.com.pe) newer_than:3d';
+// shortcut: dominios supuestos salvo scotiabank; los rechazados salen en el log para corregir la lista
+const DOMINIOS = [
+  'bcp.com.pe', 'notificacionesbcp.com.pe', 'viabcp.com', 'yape.pe', 'yape.com.pe', 'scotiabank.com.pe',
+  'interbank.pe', 'interbank.com.pe', 'bbva.pe', 'bbva.com', 'banbif.com.pe', 'bn.com.pe',
+];
+
+/** true si el correo viene de un dominio de banco (o un subdominio suyo). */
+export function remitenteDeBanco(from: string): boolean {
+  const dominio = /@([^>\s]+)>?\s*$/.exec(from)?.[1].toLowerCase();
+  return !!dominio && DOMINIOS.some((d) => dominio === d || dominio.endsWith(`.${d}`));
+}
 
 export const leeCorreos = () => Storage.getItemSync(CLAVE_CORREOS) === 'si';
 
@@ -46,8 +59,15 @@ export async function leerCorreos(): Promise<number> {
   );
   const listos = [];
   for (const { id } of messages) {
-    // "minimal" trae el resumen y la hora, sin el cuerpo completo: el resumen ya tiene monto y comercio
-    const m = await pedir<{ snippet: string; internalDate: string }>(`${API}/${id}?format=minimal`, accessToken);
+    // "metadata" trae el resumen, la hora y el remitente, sin el cuerpo: el resumen ya tiene monto y comercio
+    const m = await pedir<{ snippet: string; internalDate: string; payload?: { headers?: { name: string; value: string }[] } }>(
+      `${API}/${id}?format=metadata&metadataHeaders=From`, accessToken,
+    );
+    const from = m.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '';
+    if (!remitenteDeBanco(from)) {
+      console.warn('correo ignorado de', from.replace(/^.*@/, '@'));
+      continue;
+    }
     const aviso: Aviso = { app: 'gmail', titulo: '', texto: sinEntidades(m.snippet), hora: Number(m.internalDate) };
     const leido = leerAviso(aviso);
     if (!leido) continue;
@@ -56,5 +76,5 @@ export async function leerCorreos(): Promise<number> {
   }
   // de lo más viejo a lo más nuevo, para que un pase entre cuentas encuentre primero la salida
   listos.sort((a, b) => a.aviso.hora - b.aviso.hora);
-  return listos.length ? guardarAvisos(listos) : 0;
+  return listos.length ? guardarAvisos(listos, nombrePropio()) : 0;
 }

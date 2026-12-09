@@ -1,3 +1,4 @@
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
@@ -16,6 +17,12 @@ export function ponerAppLeida(nombre: string, leer: boolean) {
 /** Le dice al módulo de Kotlin de qué apps puede guardar avisos. */
 export function avisarAppsAlLector() {
   LukiaNotificaciones?.ponerApps(APPS.filter((a) => appLeida(a.nombre)).map((a) => a.paquete));
+}
+
+/** El primer nombre del usuario en mayúsculas y sin tildes ("SEBASTIAN"), para reconocer pases a sí mismo. */
+export function nombrePropio(): string | null {
+  const nombre = GoogleSignin.getCurrentUser()?.user.givenName?.trim().split(/\s+/)[0];
+  return nombre ? nombre.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase() : null;
 }
 
 /** Pasa los avisos que esperan en la cola a movimientos. Devuelve cuántos movimientos nuevos hay. */
@@ -37,7 +44,7 @@ export async function procesarAvisos(): Promise<number> {
     const huella = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, textoDeHuella(aviso, leido.centimos));
     listos.push({ huella, aviso, leido });
   }
-  return listos.length ? guardarAvisos(listos) : 0;
+  return listos.length ? guardarAvisos(listos, nombrePropio()) : 0;
 }
 
 /**

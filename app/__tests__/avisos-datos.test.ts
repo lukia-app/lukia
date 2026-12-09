@@ -7,6 +7,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
   __esModule: true,
   default: { getItemSync: (k: string) => mockKv.get(k) ?? null, setItemSync: (k: string, v: string) => mockKv.set(k, v) },
 }));
+jest.mock('@react-native-google-signin/google-signin', () => ({ GoogleSignin: { getCurrentUser: () => null } }));
 jest.mock('../src/sesion', () => ({ api: jest.fn() }));
 jest.mock('../src/datos/db', () => ({
   CLAVE_COMERCIOS: 'ia:comercios',

@@ -125,16 +125,21 @@ describe('con la base abierta', () => {
       return { changes: sql.trim().startsWith('UPDATE') ? pase : 1 };
     }) as never;
     abierta.getFirstSync = (() => null) as never;
-    expect(guardarAvisos([{ huella: 'h1', aviso, leido }])).toBe(1);
-    expect(abierta.llamadas[2]).toEqual([
+    expect(guardarAvisos([{ huella: 'h1', aviso, leido }], 'ANA')).toBe(1);
+    expect(abierta.llamadas[1]).toEqual([
       'INSERT', 'id-1', 'gasto', 2550, 'Comida y menú', 'tarjeta', 'notificacion', 'TAMBO', null, null,
       '2026-12-09T15:00:00.000Z', 'com.bcp.bank.bcp:h1', expect.any(String), 0,
     ]);
     abierta.getFirstSync = (() => ({ 1: 1 })) as never; // ya hay uno igual de otra app
-    expect(guardarAvisos([{ huella: 'h2', aviso, leido }])).toBe(0);
+    expect(guardarAvisos([{ huella: 'h2', aviso, leido }], 'ANA')).toBe(0);
     abierta.getFirstSync = (() => null) as never;
-    pase = 1; // ya hay uno del mismo monto al revés: se borra ese y este no se guarda
-    expect(guardarAvisos([{ huella: 'h3', aviso, leido: { ...leido, tipo: 'ingreso' } }])).toBe(0);
+    pase = 1; // ya hay una salida a tu nombre del mismo monto: se borra esa y esta entrada no se guarda
+    expect(guardarAvisos([{ huella: 'h3', aviso, leido: { ...leido, tipo: 'ingreso' } }], 'ANA')).toBe(0);
+    expect(abierta.llamadas.at(-1)).toContain('ANA%');
+    // sin saber tu nombre no se toma como pase: se guarda
+    expect(guardarAvisos([{ huella: 'h4', aviso, leido: { ...leido, tipo: 'ingreso' } }], null)).toBe(1);
+    // una salida a otra persona tampoco
+    expect(guardarAvisos([{ huella: 'h5', aviso, leido: { ...leido, contraparte: 'JUAN PEREZ' } }], 'ANA')).toBe(1);
     abierta.getFirstSync = antes;
     abierta.runSync = runAntes;
   });

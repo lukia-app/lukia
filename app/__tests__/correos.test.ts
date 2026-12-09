@@ -1,4 +1,4 @@
-import { leerCorreos } from '../src/datos/correos';
+import { leerCorreos, remitenteDeBanco } from '../src/datos/correos';
 import { guardarAvisos } from '../src/datos/db';
 
 const mockKv = new Map<string, string>([['leer:correos', 'si']]);
@@ -8,16 +8,18 @@ jest.mock('expo-sqlite/kv-store', () => ({
 }));
 jest.mock('expo-crypto', () => ({ CryptoDigestAlgorithm: { SHA256: 'SHA-256' }, digestStringAsync: async (_: string, t: string) => `h:${t.length}` }));
 jest.mock('@react-native-google-signin/google-signin', () => ({
-  GoogleSignin: { getCurrentUser: () => ({}), getTokens: async () => ({ accessToken: 'tk', idToken: '' }) },
+  GoogleSignin: { getCurrentUser: () => ({ user: { givenName: 'Ana' } }), getTokens: async () => ({ accessToken: 'tk', idToken: '' }) },
 }));
+jest.mock('../src/sesion', () => ({ api: jest.fn() }));
 jest.mock('../src/datos/db', () => ({ CLAVE_CORREOS: 'leer:correos', guardarAvisos: jest.fn((l: unknown[]) => l.length) }));
 
 test('lee solo los correos de los bancos y guarda los que tienen monto, del más viejo al más nuevo', async () => {
   const respuestas: Record<string, object> = {
-    lista: { messages: [{ id: 'b' }, { id: 'a' }, { id: 'c' }] },
-    b: { snippet: 'Hola ANA, Esta es la constancia de la transferencia que has recibido: Monto recibido: S/ 1.00', internalDate: '2000' },
-    a: { snippet: 'Realizaste un consumo de S/ 1.00 con tu Tarjeta de D&eacute;bito BCP en PLIN-ANA', internalDate: '1000' },
-    c: { snippet: 'Tu estado de cuenta ya está listo', internalDate: '3000' },
+    lista: { messages: [{ id: 'b' }, { id: 'a' }, { id: 'falso' }, { id: 'c' }] },
+    b: { payload: { headers: [{ name: 'From', value: 'Banca Digital <bancadigital@scotiabank.com.pe>' }] }, snippet: 'Hola ANA, Esta es la constancia de la transferencia que has recibido: Monto recibido: S/ 1.00', internalDate: '2000' },
+    a: { payload: { headers: [{ name: 'From', value: 'BCP <notificaciones@notificacionesbcp.com.pe>' }] }, snippet: 'Realizaste un consumo de S/ 1.00 con tu Tarjeta de D&eacute;bito BCP en PLIN-ANA', internalDate: '1000' },
+    falso: { payload: { headers: [{ name: 'From', value: 'BCP Notificaciones <bcp.pagos@gmail.com>' }] }, snippet: 'Realizaste un consumo de S/ 500.00', internalDate: '1500' },
+    c: { payload: { headers: [{ name: 'From', value: 'BCP <info@bcp.com.pe>' }] }, snippet: 'Tu estado de cuenta ya está listo', internalDate: '3000' },
   };
   const urls: string[] = [];
   globalThis.fetch = jest.fn(async (url: string) => {
@@ -37,4 +39,12 @@ test('sin permiso no llama a Gmail', async () => {
   globalThis.fetch = jest.fn() as never;
   expect(await leerCorreos()).toBe(0);
   expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test('solo cuenta el dominio real del remitente, no el nombre', () => {
+  expect(remitenteDeBanco('BCP <notificaciones@notificacionesbcp.com.pe>')).toBe(true);
+  expect(remitenteDeBanco('bancadigital@scotiabank.com.pe')).toBe(true);
+  expect(remitenteDeBanco('BCP Notificaciones <bcp@gmail.com>')).toBe(false);
+  expect(remitenteDeBanco('x <a@scotiabank.com.pe.evil.com>')).toBe(false);
+  expect(remitenteDeBanco('x <a@falsobcp.com.pe>')).toBe(false);
 });

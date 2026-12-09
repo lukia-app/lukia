@@ -195,11 +195,12 @@ const TRES_MINUTOS = 3 * 60_000;
 
 /**
  * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
- * por otra app (mismo monto y dirección a ± 3 minutos). Si a ± 3 minutos hay uno del mismo monto pero al revés,
- * es un pase entre cuentas propias (sale de una y entra a otra): no es gasto ni ingreso y se borran los dos.
+ * por otra app (mismo monto y dirección a ± 3 minutos). Un pase entre cuentas propias (sale de una y entra a
+ * otra) no es gasto ni ingreso: si la salida fue a una persona con `nombrePropio` (el nombre del usuario, en
+ * mayúsculas y sin tildes) y a ± 3 minutos entró el mismo monto, se borran los dos.
  * Devuelve cuántos movimientos creó.
  */
-export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: AvisoLeido }[]): number {
+export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: AvisoLeido }[], nombrePropio: string | null): number {
   const base = db();
   let nuevos = 0;
   base.withTransactionSync(() => {
@@ -212,15 +213,18 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
         new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${aviso.app}:`,
       );
       if (repetido) continue;
-      // shortcut: si justo te pagan lo mismo que pagaste en esos 3 minutos, se toma como pase entre tus cuentas
-      const pase = base.runSync(
-        `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
-         WHERE id = (SELECT id FROM movimientos WHERE origen = 'notificacion' AND borrado = 0 AND tipo <> ?
-           AND centimos = ? AND fecha BETWEEN ? AND ? LIMIT 1)`,
-        new Date().toISOString(), leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
-        new Date(aviso.hora + TRES_MINUTOS).toISOString(),
-      );
-      if (pase.changes > 0) continue;
+      // Si llega la entrada, la salida guardada tiene que ser a tu nombre; si llega la salida, esta tiene que serlo
+      const salidaPropia = leido.tipo === 'gasto' && !!leido.contraparte?.toUpperCase().startsWith(nombrePropio ?? '\0');
+      if (nombrePropio && (leido.tipo === 'ingreso' || salidaPropia)) {
+        const pase = base.runSync(
+          `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
+           WHERE id = (SELECT id FROM movimientos WHERE origen = 'notificacion' AND borrado = 0 AND tipo <> ?
+             AND centimos = ? AND fecha BETWEEN ? AND ? AND (tipo = 'ingreso' OR contraparte LIKE ?) LIMIT 1)`,
+          new Date().toISOString(), leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
+          new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${nombrePropio}%`,
+        );
+        if (pase.changes > 0) continue;
+      }
       const recordada = leido.contraparte
         ? (base.getFirstSync<{ categoria_preferida: string }>(
             'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
