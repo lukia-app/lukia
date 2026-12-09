@@ -2,7 +2,8 @@ import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { APPS, leerAviso, textoDeHuella, type Aviso } from '../avisos';
-import { guardarAvisos } from './db';
+import { api } from '../sesion';
+import { CLAVE_COMERCIOS, comerciosPorRevisar, guardarAvisos, ponerCategoriaDeComercio } from './db';
 
 /** Lo que el usuario dejó encendido en Ajustes (todo, al principio). */
 export const appLeida = (nombre: string) => Storage.getItemSync(`leer:${nombre}`) !== 'no';
@@ -37,4 +38,23 @@ export async function procesarAvisos(): Promise<number> {
     listos.push({ huella, aviso, leido });
   }
   return listos.length ? guardarAvisos(listos) : 0;
+}
+
+/**
+ * Le pide al servidor la categoría de los comercios que el celular no conoce (caché compartida y, si falta, IA).
+ * Lo que no sepa se queda "por revisar" para el usuario. Devuelve cuántos movimientos cambió.
+ */
+export async function categorizarComercios(): Promise<number> {
+  // a cada comercio se le pregunta una sola vez
+  const preguntados = new Set<string>(JSON.parse(Storage.getItemSync(CLAVE_COMERCIOS) ?? '[]'));
+  const comercios = comerciosPorRevisar(100).filter((c) => !preguntados.has(c)).slice(0, 20); // el servidor acepta 20
+  if (!comercios.length) return 0;
+  const { categorias } = await api<{ categorias: (string | null)[] }>('POST', '/ia/categorizar', { comercios });
+  let cambiados = 0;
+  comercios.forEach((c, i) => {
+    if (categorias[i]) cambiados += ponerCategoriaDeComercio(c, categorias[i]);
+    preguntados.add(c);
+  });
+  Storage.setItemSync(CLAVE_COMERCIOS, JSON.stringify([...preguntados]));
+  return cambiados;
 }

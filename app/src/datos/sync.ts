@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
 import { api, tokenActual } from '../sesion';
-import { procesarAvisos } from './avisos';
+import { categorizarComercios, procesarAvisos } from './avisos';
 import { aplicarSync, CLAVE_CURSOR, CLAVE_USUARIO, contarPendientes, pendientesDeSubir, type FilaSync } from './db';
 
 const LOTE = 500; // lo máximo que acepta el servidor por pedido
@@ -43,6 +43,7 @@ async function vuelta() {
   try {
     // los avisos de Yape y del banco que llegaron con la app cerrada; sin esto no hay nada nuevo que subir
     cambiadas += await procesarAvisos().catch((e) => (console.warn(e), 0));
+    if (tokenActual()) cambiadas += await categorizarComercios().catch((e) => (console.warn(e), 0));
     for (let token = tokenActual(); token; ) {
       const subidas = pendientesDeSubir(LOTE);
       const cursor = Number(Storage.getItemSync(CLAVE_CURSOR) ?? 0);

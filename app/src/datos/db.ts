@@ -73,6 +73,7 @@ const GASTOS_V1 = 'gastos';
 export const CLAVE_CURSOR = 'sync:cursor';
 export const CLAVE_USUARIO = 'usuario'; // de quién son los datos del celular
 export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuario y no se sincroniza
+export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -225,6 +226,26 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
   return nuevos;
 }
 
+/** Comercios de avisos que esperan categoría, para preguntarle al servidor. */
+export function comerciosPorRevisar(limite: number): string[] {
+  return db()
+    .getAllSync<{ comercio: string }>(
+      `SELECT DISTINCT comercio FROM movimientos
+       WHERE por_revisar = 1 AND borrado = 0 AND origen = 'notificacion' AND comercio IS NOT NULL LIMIT ?`,
+      limite,
+    )
+    .map((f) => f.comercio);
+}
+
+/** Pone la categoría que llegó a los movimientos de ese comercio que seguían por revisar. */
+export function ponerCategoriaDeComercio(comercio: string, categoria: string): number {
+  return db().runSync(
+    `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ?
+     WHERE comercio = ? AND por_revisar = 1 AND borrado = 0 AND origen = 'notificacion'`,
+    categoria, new Date().toISOString(), comercio,
+  ).changes;
+}
+
 /** Cambia la categoría y, si es de una persona, la recuerda en el celular para sus próximos avisos. */
 export function cambiarCategoria(id: string, categoria: string): void {
   const base = db();
@@ -307,5 +328,6 @@ export function limpiarDatosLocales(): void {
   );
   Storage.removeItemSync(CLAVE_CURSOR);
   Storage.removeItemSync(CLAVE_SALDO);
+  Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_USUARIO);
 }
