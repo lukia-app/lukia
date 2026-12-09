@@ -91,3 +91,14 @@ export function textoDeHuella(a: Aviso, centimos: number): string {
   const texto = sinTildes(`${a.titulo} ${a.texto}`.toLowerCase()).replace(/\s+/g, ' ').trim();
   return `${a.app}|${centimos}|${minuto}|${texto}`;
 }
+
+const DIA = 86_400_000;
+
+/** Qué decir en Inicio si la lectura automática no anda. `ultimo` es la hora del último aviso guardado (0 si nunca). */
+export function avisoDeLectura(permiso: boolean, ultimo: number, ahora = Date.now()): string | null {
+  if (!permiso) return 'La lectura automática está apagada: tus pagos de Yape y del banco no se anotan solos.';
+  const dias = Math.floor((ahora - ultimo) / DIA);
+  return ultimo > 0 && dias >= 3
+    ? `No leo avisos desde hace ${dias} días. Revisa que tu celular no haya apagado LukIA.`
+    : null;
+}

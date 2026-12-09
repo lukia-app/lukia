@@ -1,4 +1,4 @@
-import { APPS, categoriaDeAviso, leerAviso, textoDeHuella, type Aviso } from '../src/avisos';
+import { APPS, avisoDeLectura, categoriaDeAviso, leerAviso, textoDeHuella, type Aviso } from '../src/avisos';
 
 const [yape, bcp] = APPS.map((a) => a.paquete);
 const aviso = (app: string, titulo: string, texto: string): Aviso => ({ app, titulo, texto, hora: Date.UTC(2026, 11, 9, 15, 30, 20) });
@@ -45,4 +45,12 @@ test('la huella junta el mismo aviso aunque cambien espacios o tildes, pero no o
   const b = { ...a, texto: 'Te envio un pago por S/ 10', hora: a.hora + 30_000 };
   expect(textoDeHuella(a, 1000)).toBe(textoDeHuella({ ...b, hora: a.hora + 5_000 }, 1000));
   expect(textoDeHuella(a, 1000)).not.toBe(textoDeHuella({ ...b, hora: a.hora + 60_000 }, 1000));
+});
+
+test('el aviso de Inicio sale si la lectura está apagada o lleva días sin leer', () => {
+  const ahora = Date.UTC(2026, 11, 9);
+  expect(avisoDeLectura(false, 0, ahora)).toMatch(/apagada/);
+  expect(avisoDeLectura(true, 0, ahora)).toBeNull(); // todavía no llegó ninguno
+  expect(avisoDeLectura(true, ahora - 2 * 86_400_000, ahora)).toBeNull();
+  expect(avisoDeLectura(true, ahora - 3 * 86_400_000, ahora)).toMatch(/hace 3 días/);
 });
