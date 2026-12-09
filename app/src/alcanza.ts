@@ -53,7 +53,7 @@ export function calcularAlcance({ hoy, gastoReciente, primerMovimiento, mes, sal
     }
     const dias = Math.floor(saldoHoy / ritmo);
     const sinPlata = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + dias);
-    if (dias > diasQueFaltan) {
+    if (dias >= diasQueFaltan) {
       return {
         ...base, saldoHoy, sinPlata, estado: 'bien',
         mensaje: `Vas bien: a este ritmo tu plata te dura hasta el ${DIA_Y_MES.format(sinPlata)}.`,

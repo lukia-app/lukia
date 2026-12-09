@@ -80,3 +80,9 @@ test('con saldo y sin gastos no se divide entre 0', () => {
   expect(r.estado).toBe('bien');
   expect(r.mensaje).toBe('Vas bien: tienes S/ 100.00 y estos días no gastaste.');
 });
+
+test('con saldo justo hasta fin de mes también va bien, igual que sin saldo', () => {
+  // ritmo 20 por día y faltan 22 días: 440 alcanzan justo
+  const r = calcularAlcance(datos({ gastoReciente: 28_000, saldo: { centimos: 44_000, entradas: 0, salidas: 0 } }));
+  expect(r.estado).toBe('bien');
+});

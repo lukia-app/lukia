@@ -139,9 +139,9 @@ export function primerMovimiento(): Date | null {
 export function gastosPorCategoria(hoy = new Date()): { categoria: string; centimos: number }[] {
   return db().getAllSync<{ categoria: string; centimos: number }>(
     `SELECT categoria, SUM(centimos) AS centimos FROM movimientos
-     WHERE borrado = 0 AND tipo = 'gasto' AND fecha >= ?
+     WHERE borrado = 0 AND tipo = 'gasto' AND fecha >= ? AND fecha < ?
      GROUP BY categoria ORDER BY centimos DESC`,
-    inicioDelMes(hoy).toISOString(),
+    inicioDelMes(hoy).toISOString(), new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString(),
   );
 }
 
