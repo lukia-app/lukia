@@ -1,0 +1,40 @@
+import { leerCorreos } from '../src/datos/correos';
+import { guardarAvisos } from '../src/datos/db';
+
+const mockKv = new Map<string, string>([['leer:correos', 'si']]);
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: { getItemSync: (k: string) => mockKv.get(k) ?? null, setItemSync: (k: string, v: string) => mockKv.set(k, v) },
+}));
+jest.mock('expo-crypto', () => ({ CryptoDigestAlgorithm: { SHA256: 'SHA-256' }, digestStringAsync: async (_: string, t: string) => `h:${t.length}` }));
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: { getCurrentUser: () => ({}), getTokens: async () => ({ accessToken: 'tk', idToken: '' }) },
+}));
+jest.mock('../src/datos/db', () => ({ CLAVE_CORREOS: 'leer:correos', guardarAvisos: jest.fn((l: unknown[]) => l.length) }));
+
+test('lee solo los correos de los bancos y guarda los que tienen monto, del más viejo al más nuevo', async () => {
+  const respuestas: Record<string, object> = {
+    lista: { messages: [{ id: 'b' }, { id: 'a' }, { id: 'c' }] },
+    b: { snippet: 'Hola ANA, Esta es la constancia de la transferencia que has recibido: Monto recibido: S/ 1.00', internalDate: '2000' },
+    a: { snippet: 'Realizaste un consumo de S/ 1.00 con tu Tarjeta de D&eacute;bito BCP en PLIN-ANA', internalDate: '1000' },
+    c: { snippet: 'Tu estado de cuenta ya está listo', internalDate: '3000' },
+  };
+  const urls: string[] = [];
+  globalThis.fetch = jest.fn(async (url: string) => {
+    urls.push(url);
+    const id = url.includes('?maxResults') ? 'lista' : url.split('/').pop()!.split('?')[0];
+    return { ok: true, json: async () => respuestas[id] };
+  }) as never;
+
+  expect(await leerCorreos()).toBe(2);
+  expect(decodeURIComponent(urls[0])).toContain('from:(bcp OR yape OR scotiabank');
+  const guardados = jest.mocked(guardarAvisos).mock.calls[0][0];
+  expect(guardados.map((g) => [g.leido.tipo, g.aviso.hora])).toEqual([['gasto', 1000], ['ingreso', 2000]]);
+});
+
+test('sin permiso no llama a Gmail', async () => {
+  mockKv.set('leer:correos', 'no');
+  globalThis.fetch = jest.fn() as never;
+  expect(await leerCorreos()).toBe(0);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});

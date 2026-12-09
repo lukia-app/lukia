@@ -74,6 +74,7 @@ export const CLAVE_CURSOR = 'sync:cursor';
 export const CLAVE_USUARIO = 'usuario'; // de quién son los datos del celular
 export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuario y no se sincroniza
 export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
+export const CLAVE_CORREOS = 'leer:correos'; // 'si' si dio permiso para leer los correos del banco
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -194,7 +195,9 @@ const TRES_MINUTOS = 3 * 60_000;
 
 /**
  * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
- * por otra app (mismo monto y dirección a ± 3 minutos). Devuelve cuántos movimientos creó.
+ * por otra app (mismo monto y dirección a ± 3 minutos). Si a ± 3 minutos hay uno del mismo monto pero al revés,
+ * es un pase entre cuentas propias (sale de una y entra a otra): no es gasto ni ingreso y se borran los dos.
+ * Devuelve cuántos movimientos creó.
  */
 export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: AvisoLeido }[]): number {
   const base = db();
@@ -209,6 +212,15 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
         new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${aviso.app}:`,
       );
       if (repetido) continue;
+      // shortcut: si justo te pagan lo mismo que pagaste en esos 3 minutos, se toma como pase entre tus cuentas
+      const pase = base.runSync(
+        `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
+         WHERE id = (SELECT id FROM movimientos WHERE origen = 'notificacion' AND borrado = 0 AND tipo <> ?
+           AND centimos = ? AND fecha BETWEEN ? AND ? LIMIT 1)`,
+        new Date().toISOString(), leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
+        new Date(aviso.hora + TRES_MINUTOS).toISOString(),
+      );
+      if (pase.changes > 0) continue;
       const recordada = leido.contraparte
         ? (base.getFirstSync<{ categoria_preferida: string }>(
             'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
@@ -329,5 +341,6 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_CURSOR);
   Storage.removeItemSync(CLAVE_SALDO);
   Storage.removeItemSync(CLAVE_COMERCIOS);
+  Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_USUARIO);
 }

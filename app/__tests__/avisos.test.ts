@@ -54,3 +54,28 @@ test('el aviso de Inicio sale si la lectura está apagada o lleva días sin leer
   expect(avisoDeLectura(true, ahora - 2 * 86_400_000, ahora)).toBeNull();
   expect(avisoDeLectura(true, ahora - 3 * 86_400_000, ahora)).toMatch(/hace 3 días/);
 });
+
+// Textos reales de correos (09/12/2026), con el nombre cambiado; así llegan en el resumen de Gmail
+test('correo de BCP: consumo con débito pagando un Plin a una persona', () => {
+  const texto =
+    'Hola Ana Maria, Realizaste un consumo de S/ 1.00 con tu Tarjeta de Débito BCP en PLIN-JUAN PEREZ GO. Por tu seguridad, te enviamos los datos de tu operación. Monto Total del consumo S/ 1.00';
+  expect(leerAviso(aviso('gmail', '', texto))).toEqual({
+    tipo: 'gasto', centimos: 100, metodo: 'plin', comercio: null, contraparte: 'JUAN PEREZ GO', dudoso: false,
+  });
+});
+
+test('correo de BCP: consumo en un comercio', () => {
+  const texto = 'Hola Ana, Realizaste un consumo de S/ 20.00 con tu Tarjeta de Débito BCP en TAMBO LA MARINA. Por tu seguridad';
+  expect(leerAviso(aviso('gmail', '', texto))).toMatchObject({ tipo: 'gasto', centimos: 2000, metodo: 'tarjeta', comercio: 'TAMBO LA MARINA' });
+});
+
+test('correo de Scotiabank: transferencia recibida', () => {
+  const texto =
+    'Hola ANA, Esta es la constancia de la transferencia que has recibido: ---------------------------------------------- Monto recibido: S/ 20.00 Destino: Cuenta Digital Scotiabank *** ***0549 Fecha y hora: 09/12/2026 a las 09:44:44';
+  expect(leerAviso(aviso('gmail', '', texto))).toMatchObject({ tipo: 'ingreso', centimos: 2000, dudoso: false });
+});
+
+test('correo de Yape: yapeo hecho', () => {
+  const texto = 'Por tu seguridad, te notificamos que realizaste un yapeo ¡Acabas de yapear exitosamente! Monto de yapeo S/ 240.00';
+  expect(leerAviso(aviso('gmail', '', texto))).toMatchObject({ tipo: 'gasto', centimos: 24000, metodo: 'yape', dudoso: false });
+});

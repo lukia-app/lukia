@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { router } from 'expo-router';
-import { BatteryMedium, Check, Lock, X } from 'lucide-react-native';
+import { BatteryMedium, Check, Lock, Mail, X } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Etiqueta, Pantalla, Tarjeta, Titulo } from '../componentes/base';
 import { Texto } from '../componentes/Texto';
 import { avisarAppsAlLector } from '../datos/avisos';
+import { permitirCorreos } from '../datos/correos';
+import { sincronizar } from '../datos/sync';
 import { useTema } from '../tema';
 
 const alInicio = () => router.replace('/(tabs)');
@@ -27,7 +29,7 @@ function PasoBateria() {
   const { c } = useTema();
   return (
     <Pantalla>
-      <Etiqueta tono="brillo">PASO 2 DE 2</Etiqueta>
+      <Etiqueta tono="brillo">PASO 3 DE 3</Etiqueta>
       <Titulo>Que tu celular no la apague</Titulo>
       <Texto tono="suave" className="text-base">
         Xiaomi, Samsung, vivo y otros celulares apagan las apps para ahorrar batería. Si apagan LukIA, deja de anotar tus
@@ -51,32 +53,78 @@ function PasoBateria() {
   );
 }
 
+function PasoCorreos({ seguir }: { seguir: () => void }) {
+  const { c } = useTema();
+  const [error, setError] = useState(false);
+  async function permitir() {
+    setError(false);
+    try {
+      if (await permitirCorreos()) {
+        sincronizar(); // trae los correos de los últimos días
+        seguir();
+      }
+    } catch (e) {
+      console.warn(e);
+      setError(true);
+    }
+  }
+  return (
+    <Pantalla>
+      <Etiqueta tono="brillo">PASO 2 DE 3</Etiqueta>
+      <Titulo>Lo que pagas tú</Titulo>
+      <Texto tono="suave" className="text-base">
+        Cuando pagas con tu tarjeta, con Yape o con Plin, muchos bancos solo te avisan por correo. Si me dejas leer esos
+        correos, también los anoto solo.
+      </Texto>
+      <Tarjeta className="gap-2.5 p-4">
+        <View className="flex-row gap-2.5">
+          <Mail size={20} color={c.entra} />
+          <Texto className="flex-1 text-[15px]">Solo busco correos de BCP, Yape, Scotiabank, Interbank, BBVA, BanBif y Banco de la Nación.</Texto>
+        </View>
+        <View className="flex-row gap-2.5">
+          <Lock size={20} color={c.brillo} />
+          <Texto className="flex-1 text-[15px]">Los leo en tu celular. El correo no se sube a ningún lado: solo el monto y el comercio.</Texto>
+        </View>
+      </Tarjeta>
+      <Texto tono="suave" className="text-sm">
+        Google te dirá que LukIA no está verificada: es porque todavía está en prueba. Toca “Continuar”.
+      </Texto>
+      {error && <Aviso texto="No pudimos pedir el permiso. Revisa tu internet y prueba otra vez." />}
+      <View className="mt-auto gap-3 pt-4">
+        <Boton texto="Leer mis correos del banco" onPress={permitir} />
+        <Boton variante="secundario" texto="Ahora no" onPress={seguir} />
+      </View>
+    </Pantalla>
+  );
+}
+
 export default function Activar() {
   const { c } = useTema();
-  const [paso, setPaso] = useState<1 | 2>(1);
+  const [paso, setPaso] = useState<1 | 2 | 3>(1);
   const [intento, setIntento] = useState(false); // ya fue a los ajustes y volvió sin el permiso
 
   // Al volver de los ajustes de Android, se mira si dio el permiso
   useEffect(() => {
     const sub = AppState.addEventListener('change', (estado) => {
       if (estado !== 'active' || !LukiaNotificaciones) return;
-      if (LukiaNotificaciones.tienePermiso()) setPaso(2);
+      if (LukiaNotificaciones.tienePermiso()) setPaso((p) => (p === 1 ? 2 : p));
       else setIntento(true);
     });
     return () => sub.remove();
   }, []);
 
   function pedirPermiso() {
-    if (!LukiaNotificaciones) return alInicio();
+    if (!LukiaNotificaciones) return setPaso(2);
     avisarAppsAlLector();
     if (LukiaNotificaciones.tienePermiso()) return setPaso(2);
     LukiaNotificaciones.abrirAjustesDeAvisos();
   }
 
-  if (paso === 2) return <PasoBateria />;
+  if (paso === 2) return <PasoCorreos seguir={() => setPaso(3)} />;
+  if (paso === 3) return <PasoBateria />;
   return (
     <Pantalla>
-      <Etiqueta tono="brillo">PASO 1 DE 2</Etiqueta>
+      <Etiqueta tono="brillo">PASO 1 DE 3</Etiqueta>
       <Titulo>Deja que LukIA anote por ti</Titulo>
       <Texto tono="suave" className="text-base">
         Cuando Yape o tu banco te avisan de un pago, LukIA lo anota solo. Para eso necesita leer esos avisos.

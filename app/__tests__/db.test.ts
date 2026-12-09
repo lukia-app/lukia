@@ -118,15 +118,25 @@ describe('con la base abierta', () => {
     const aviso = { app: 'com.bcp.bank.bcp', titulo: 'Consumo', texto: '…', hora: Date.UTC(2026, 11, 9, 15) };
     const leido = { tipo: 'gasto' as const, centimos: 2550, metodo: 'tarjeta' as const, comercio: 'TAMBO', contraparte: null, dudoso: false };
     const antes = abierta.getFirstSync;
+    const runAntes = abierta.runSync;
+    let pase = 0; // cuántas filas encuentra la búsqueda de un pase entre cuentas propias
+    abierta.runSync = ((sql: string, ...args: unknown[]) => {
+      abierta.llamadas.push([sql.trim().split(/\s+/)[0], ...args]);
+      return { changes: sql.trim().startsWith('UPDATE') ? pase : 1 };
+    }) as never;
     abierta.getFirstSync = (() => null) as never;
     expect(guardarAvisos([{ huella: 'h1', aviso, leido }])).toBe(1);
-    expect(abierta.llamadas[1]).toEqual([
+    expect(abierta.llamadas[2]).toEqual([
       'INSERT', 'id-1', 'gasto', 2550, 'Comida y menú', 'tarjeta', 'notificacion', 'TAMBO', null, null,
       '2026-12-09T15:00:00.000Z', 'com.bcp.bank.bcp:h1', expect.any(String), 0,
     ]);
     abierta.getFirstSync = (() => ({ 1: 1 })) as never; // ya hay uno igual de otra app
     expect(guardarAvisos([{ huella: 'h2', aviso, leido }])).toBe(0);
+    abierta.getFirstSync = (() => null) as never;
+    pase = 1; // ya hay uno del mismo monto al revés: se borra ese y este no se guarda
+    expect(guardarAvisos([{ huella: 'h3', aviso, leido: { ...leido, tipo: 'ingreso' } }])).toBe(0);
     abierta.getFirstSync = antes;
+    abierta.runSync = runAntes;
   });
 
   test('gastosPorDia suma por día local y deja en 0 los días sin gastos', () => {

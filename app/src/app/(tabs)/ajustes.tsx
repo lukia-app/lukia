@@ -8,6 +8,7 @@ import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
 import { APPS } from '../../avisos';
 import { appLeida, ponerAppLeida } from '../../datos/avisos';
+import { dejarDeLeerCorreos, leeCorreos, permitirCorreos } from '../../datos/correos';
 import { contarPendientes } from '../../datos/db';
 import { sincronizar } from '../../datos/sync';
 import { guardarRecordatorio, HORAS, leerRecordatorio, type Recordatorio } from '../../recordatorio';
@@ -24,6 +25,25 @@ function AppLeida({ nombre }: { nombre: string }) {
         onCambio={(v) => {
           setActiva(v);
           ponerAppLeida(nombre, v);
+        }}
+      />
+    </Opcion>
+  );
+}
+
+function CorreosDelBanco() {
+  const [activa, setActiva] = useState(leeCorreos);
+  return (
+    <Opcion texto="Correos del banco">
+      <Interruptor
+        etiqueta="Leer los correos del banco"
+        valor={activa}
+        onCambio={async (v) => {
+          if (!v) {
+            dejarDeLeerCorreos();
+            return setActiva(false);
+          }
+          setActiva(await permitirCorreos().catch(() => false));
         }}
       />
     </Opcion>
@@ -108,6 +128,8 @@ export default function Ajustes() {
             <AppLeida nombre={nombre} />
           </Fragment>
         ))}
+        <Separador />
+        <CorreosDelBanco />
       </Tarjeta>
       <Etiqueta>RECORDATORIO DE EFECTIVO</Etiqueta>
       <RecordatorioEfectivo />

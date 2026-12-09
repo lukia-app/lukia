@@ -32,8 +32,10 @@ const sinTildes = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
 
 // "S/ 1,250.50", "S/.12", "S/ 8" (solo soles: un aviso en dólares no se entiende y se ignora)
 const MONTO = /S\/\.?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/i;
-const ENTRA = /\b(recibiste|te yape|te plin|te envi|te transfiri|te deposit|te pag|abono|deposito a tu|devolucion)/;
-const SALE = /\b(pagaste|yapeaste|plineaste|enviaste|transferiste|consumo|compra|retiro|retiraste|cargo|debito)/;
+const ENTRA = /\b(recibiste|has recibido|monto recibido|te yape|te plin|te envio|te enviaron|te transfiri|te deposit|te pag|abono|deposito a tu|devolucion)/;
+const SALE = /\b(pagaste|yapeaste|acabas de yapear|monto de yapeo|plineaste|enviaste|transferiste|consumo|compra|retiro|retiraste|cargo|debito)/;
+// Un "consumo" con tarjeta en "PLIN-NOMBRE" o "YAPE-NOMBRE" es un pago a una persona
+const A_PERSONA = /^(PLIN|YAPE)-\s*(.+)$/i;
 // Lo que sigue a "en" en un consumo: "consumo de S/ 25.00 en TAMBO SAN ISIDRO." → comercio
 const COMERCIO = /\ben\s+([\p{Lu}\d*][\p{Lu}\p{N}*&'.\- ]{1,40}?)(?=\s*(?:[.,;]|\s+(?:el|con|por|a las)\b|$))/u;
 // "Juan Perez te envió…" o "…te yapeó Juan Perez" / "Yapeaste S/ 10 a Juan Perez"
@@ -61,12 +63,17 @@ export function leerAviso(aviso: Aviso): AvisoLeido | null {
           ? 'tarjeta'
           : 'otro';
 
-  const comercio = metodo === 'tarjeta' ? (COMERCIO.exec(aviso.texto)?.[1].trim() ?? null) : null;
-  const persona = comercio
+  const lugar = /consumo|compra/.test(plano) ? (COMERCIO.exec(aviso.texto)?.[1].trim() ?? null) : null;
+  const aPersona = lugar && A_PERSONA.exec(lugar);
+  if (aPersona) {
+    const metodoPersona = aPersona[1].toLowerCase() as 'plin' | 'yape';
+    return { tipo, centimos, metodo: metodoPersona, comercio: null, contraparte: aPersona[2].trim(), dudoso: entra === sale };
+  }
+  const persona = lugar
     ? null
     : (PERSONA_ANTES.exec(aviso.texto)?.[1] ?? PERSONA_DESPUES.exec(aviso.texto.slice(m.index ?? 0))?.[1] ?? null);
 
-  return { tipo, centimos, metodo, comercio, contraparte: persona?.trim() ?? null, dudoso: entra === sale };
+  return { tipo, centimos, metodo, comercio: lugar, contraparte: persona?.trim() ?? null, dudoso: entra === sale };
 }
 
 /**
