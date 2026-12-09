@@ -15,6 +15,13 @@ export const categoriasDe = (tipo: 'gasto' | 'ingreso'): readonly string[] =>
 /** "Otros" u "Otros ingresos": la última de cada lista. */
 export const otros = (tipo: 'gasto' | 'ingreso') => categoriasDe(tipo).at(-1)!;
 
+/** Para la torta: las 6 categorías con más gasto (vienen ordenadas) y el resto junto en "Otros", al final. */
+export function agruparCategorias(filas: { categoria: string; centimos: number }[]) {
+  const mayores = filas.filter((f) => f.categoria !== otros('gasto')).slice(0, 6);
+  const resto = filas.reduce((s, f) => s + f.centimos, 0) - mayores.reduce((s, f) => s + f.centimos, 0);
+  return resto > 0 ? [...mayores, { categoria: otros('gasto'), centimos: resto }] : mayores;
+}
+
 const ICONOS: Record<string, LucideIcon> = {
   'Comida y menú': Utensils,
   Pasajes: Bus,

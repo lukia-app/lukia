@@ -1,15 +1,25 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowDownLeft, ArrowUpRight, Sparkles } from 'lucide-react-native';
-import { Pantalla, Tarjeta, Titulo } from '../../componentes/base';
+import { ArrowDownLeft, ArrowUpRight, Check, Sparkles, TriangleAlert, Wallet } from 'lucide-react-native';
+import { calcularAlcance, type Alcance } from '../../alcanza';
+import { Aviso, Boton, Campo, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
+import { HojaInferior } from '../../componentes/HojaInferior';
 import { Texto } from '../../componentes/Texto';
-import { listarMovimientos, totalesDelMes } from '../../datos/db';
+import {
+  guardarSaldo, leerSaldo, listarMovimientos, primerMovimiento, totalesDelMes, totalesDesde,
+} from '../../datos/db';
 import { useRecargar } from '../../datos/sync';
-import { montoConSigno } from '../../montos';
+import { formatearMonto, leerMonto, montoConSigno } from '../../montos';
 import { FECHA_LARGA, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
+
+const ESTADOS = {
+  empezando: { texto: 'Empezando', tono: 'brillo', Icono: Sparkles },
+  bien: { texto: 'Te alcanza', tono: 'entra', Icono: Check },
+  ojo: { texto: 'Ojo', tono: 'aviso', Icono: TriangleAlert },
+} as const;
 
 function Resumen({ tipo, centimos }: { tipo: 'ingreso' | 'gasto'; centimos: number }) {
   const { c } = useTema();
@@ -30,18 +40,53 @@ function Resumen({ tipo, centimos }: { tipo: 'ingreso' | 'gasto'; centimos: numb
   );
 }
 
+function cuantoFalta(dias: number): string {
+  return dias === 0 ? 'hoy acaba el mes' : dias === 1 ? 'falta 1 día' : `faltan ${dias} días`;
+}
+
 export default function Inicio() {
   const { c } = useTema();
   const [ultimos, setUltimos] = useState<Movimiento[]>([]);
   const [totales, setTotales] = useState({ entradas: 0, salidas: 0 });
+  const [alcance, setAlcance] = useState<Alcance | null>(null);
+  const [hoja, setHoja] = useState(false);
+  const [saldoEscrito, setSaldoEscrito] = useState('');
+  const [errorSaldo, setErrorSaldo] = useState(false);
 
   const cargar = useCallback(() => {
+    const hoy = new Date();
+    const mes = totalesDelMes(hoy);
+    const saldo = leerSaldo();
     setUltimos(listarMovimientos(3));
-    setTotales(totalesDelMes());
+    setTotales(mes);
+    setAlcance(
+      calcularAlcance({
+        hoy,
+        mes,
+        gastoReciente: totalesDesde(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13)).salidas,
+        primerMovimiento: primerMovimiento(),
+        saldo: saldo && { centimos: saldo.centimos, ...totalesDesde(new Date(saldo.fecha)) },
+      }),
+    );
   }, []);
   useRecargar(cargar);
 
+  function abrirHoja() {
+    setSaldoEscrito('');
+    setErrorSaldo(false);
+    setHoja(true);
+  }
+
+  function guardar() {
+    const centimos = leerMonto(saldoEscrito);
+    if (centimos === null) return setErrorSaldo(true);
+    guardarSaldo(centimos);
+    setHoja(false);
+    cargar();
+  }
+
   const hoy = FECHA_LARGA.format(new Date());
+  const estado = ESTADOS[alcance?.estado ?? 'empezando'];
   return (
     <Pantalla>
       <View>
@@ -50,7 +95,7 @@ export default function Inicio() {
         </Texto>
         <Titulo>¿Me alcanza?</Titulo>
       </View>
-      {/* shortcut: mensaje fijo; en la sesión 7 aquí va la proyección real */}
+      {/* Sesión 6: aquí va el aviso si la lectura automática dejó de funcionar */}
       <View
         className="gap-2.5 rounded-[20px] border border-borde p-5"
         style={{
@@ -59,14 +104,25 @@ export default function Inicio() {
         }}
       >
         <View className="flex-row items-center gap-1.5 self-start rounded-full bg-tarjeta px-2.5 py-1">
-          <Sparkles size={16} color={c.brillo} />
-          <Texto tono="brillo" peso="negrita" className="text-[13px]">
-            Empezando
+          <estado.Icono size={16} color={c[estado.tono]} />
+          <Texto tono={estado.tono} peso="negrita" className="text-[13px]">
+            {estado.texto}
           </Texto>
         </View>
-        <Texto peso="negrita" className="text-[22px] leading-7">
-          Cuando entren tus primeros pagos, aquí te digo si te alcanza hasta fin de mes.
+        <Texto peso="negrita" className="text-[22px] leading-7" accessibilityRole="summary">
+          {alcance?.mensaje}
         </Texto>
+        {alcance && alcance.estado !== 'empezando' && (
+          <Texto tono="suave" className="text-sm">
+            Gastas unos{' '}
+            <Texto peso="negrita" numeros>
+              {formatearMonto(alcance.ritmo)}
+            </Texto>{' '}
+            al día ·{' '}
+            {alcance.saldoHoy === null ? cuantoFalta(alcance.diasQueFaltan) : `tienes ${formatearMonto(alcance.saldoHoy)}`}
+          </Texto>
+        )}
+        <Boton variante="secundario" texto="Ajustar con mi saldo" icono={<Wallet size={20} color={c.texto} />} onPress={abrirHoja} />
       </View>
       <View className="flex-row gap-3">
         <Resumen tipo="ingreso" centimos={totales.entradas} />
@@ -91,6 +147,29 @@ export default function Inicio() {
           ultimos.map((m) => <FilaMovimiento key={m.id} movimiento={m} onPress={() => router.navigate('/movimientos')} />)
         )}
       </View>
+      <HojaInferior visible={hoja} onCerrar={() => setHoja(false)}>
+        <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+          ¿Cuánta plata tienes ahora?
+        </Texto>
+        <Texto tono="suave" className="text-sm leading-5">
+          Suma lo que tienes en Yape, en tus tarjetas y en efectivo. Desde ahora cuento lo que entra y sale.
+        </Texto>
+        <Campo
+          etiqueta="Tu plata hoy (S/)"
+          value={saldoEscrito}
+          onChangeText={(t) => {
+            setSaldoEscrito(t);
+            setErrorSaldo(false);
+          }}
+          onSubmitEditing={guardar}
+          keyboardType="decimal-pad"
+          placeholder="120.50"
+          maxLength={9}
+          returnKeyType="done"
+        />
+        {errorSaldo && <Aviso texto="Escríbelo con números, por ejemplo 120.50." />}
+        <Boton texto="Guardar" onPress={guardar} />
+      </HojaInferior>
     </Pantalla>
   );
 }

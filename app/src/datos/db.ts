@@ -70,6 +70,7 @@ const GASTOS_V1 = 'gastos';
 // Claves de kv-store que se borran con los datos
 export const CLAVE_CURSOR = 'sync:cursor';
 export const CLAVE_USUARIO = 'usuario'; // de quién son los datos del celular
+export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuario y no se sincroniza
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -111,16 +112,65 @@ export function listarMovimientos(limite = 500): Movimiento[] {
   );
 }
 
-/** Entradas y salidas desde el primer día del mes local de `hoy`. */
-export function totalesDelMes(hoy = new Date()): { entradas: number; salidas: number } {
-  const desde = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString();
+/** Entradas y salidas desde `desde`. */
+export function totalesDesde(desde: Date): { entradas: number; salidas: number } {
   const fila = db().getFirstSync<{ entradas: number | null; salidas: number | null }>(
     `SELECT SUM(CASE WHEN tipo = 'ingreso' THEN centimos END) AS entradas,
             SUM(CASE WHEN tipo = 'gasto' THEN centimos END) AS salidas
      FROM movimientos WHERE borrado = 0 AND fecha >= ?`,
-    desde,
+    desde.toISOString(),
   );
   return { entradas: fila?.entradas ?? 0, salidas: fila?.salidas ?? 0 };
+}
+
+const inicioDelMes = (hoy: Date) => new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+
+/** Entradas y salidas desde el primer día del mes local de `hoy`. */
+export function totalesDelMes(hoy = new Date()): { entradas: number; salidas: number } {
+  return totalesDesde(inicioDelMes(hoy));
+}
+
+export function primerMovimiento(): Date | null {
+  const fecha = db().getFirstSync<{ fecha: string | null }>('SELECT MIN(fecha) AS fecha FROM movimientos WHERE borrado = 0')?.fecha;
+  return fecha ? new Date(fecha) : null;
+}
+
+/** Gasto del mes de `hoy` por categoría, de la que más tiene a la que menos. */
+export function gastosPorCategoria(hoy = new Date()): { categoria: string; centimos: number }[] {
+  return db().getAllSync<{ categoria: string; centimos: number }>(
+    `SELECT categoria, SUM(centimos) AS centimos FROM movimientos
+     WHERE borrado = 0 AND tipo = 'gasto' AND fecha >= ?
+     GROUP BY categoria ORDER BY centimos DESC`,
+    inicioDelMes(hoy).toISOString(),
+  );
+}
+
+/** Gasto de cada día del mes local de `hoy`; la posición 0 es el día 1. */
+export function gastosPorDia(hoy = new Date()): number[] {
+  const desde = inicioDelMes(hoy);
+  const hasta = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+  const dias = Array<number>(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate()).fill(0);
+  // se agrupa aquí y no en SQL porque las fechas están en UTC y el día es el local
+  const filas = db().getAllSync<{ fecha: string; centimos: number }>(
+    `SELECT fecha, centimos FROM movimientos WHERE borrado = 0 AND tipo = 'gasto' AND fecha >= ? AND fecha < ?`,
+    desde.toISOString(), hasta.toISOString(),
+  );
+  for (const f of filas) dias[new Date(f.fecha).getDate() - 1] += f.centimos;
+  return dias;
+}
+
+/** El último saldo que escribió el usuario, o null si nunca escribió uno (o está dañado). */
+export function leerSaldo(): { centimos: number; fecha: string } | null {
+  try {
+    const saldo = JSON.parse(Storage.getItemSync(CLAVE_SALDO) ?? 'null');
+    return Number.isSafeInteger(saldo?.centimos) && typeof saldo.fecha === 'string' ? saldo : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardarSaldo(centimos: number): void {
+  Storage.setItemSync(CLAVE_SALDO, JSON.stringify({ centimos, fecha: new Date().toISOString() }));
 }
 
 /** Guarda un movimiento nuevo de hoy, pendiente de subir. Devuelve su id. */
@@ -205,5 +255,6 @@ export function limpiarDatosLocales(): void {
     base.execSync('DELETE FROM movimientos; DELETE FROM contrapartes_locales; DELETE FROM avisos_procesados;'),
   );
   Storage.removeItemSync(CLAVE_CURSOR);
+  Storage.removeItemSync(CLAVE_SALDO);
   Storage.removeItemSync(CLAVE_USUARIO);
 }
