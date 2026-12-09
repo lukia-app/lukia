@@ -19,6 +19,13 @@ k si t=g: comida pasajes universidad celular salidas compras salud personas otro
 k si t=i: mesada cachuelo devolucion otros
 Ejemplo: menu 8 lucas -> {"t":"g","s":"8","k":"comida","m":"efectivo","n":"menú"}"#;
 
+/// Para `/ia/categorizar`. También fijo, por la misma razón.
+const SISTEMA_COMERCIOS: &str = r#"Recibes una lista json de comercios peruanos tal como salen en los avisos del banco. Responde json {"c":[...]} con una categoría por comercio, en el mismo orden.
+Categorías: comida pasajes universidad celular salidas compras salud otros (otros si no sabes).
+Ejemplo: ["TAMBO SAN ISIDRO","UBER TRIP"] -> {"c":["comida","pasajes"]}"#;
+const MAX_COMERCIOS: usize = 20;
+const MAX_COMERCIO: usize = 60;
+
 /// Un servicio de IA compatible con OpenAI (chat/completions).
 pub struct Proveedor {
     pub nombre: &'static str,
@@ -154,15 +161,7 @@ fn validar(frase: &str, contenido: &str) -> Option<Interpretacion> {
     }
     use Categoria::*;
     let (tipo, categoria) = match (s.t, s.k) {
-        (Tipo::G, Comida) => ("gasto", "Comida y menú"),
-        (Tipo::G, Pasajes) => ("gasto", "Pasajes"),
-        (Tipo::G, Universidad) => ("gasto", "Universidad"),
-        (Tipo::G, Celular) => ("gasto", "Celular e internet"),
-        (Tipo::G, Salidas) => ("gasto", "Salidas"),
-        (Tipo::G, Compras) => ("gasto", "Compras"),
-        (Tipo::G, Salud) => ("gasto", "Salud"),
-        (Tipo::G, Personas) => ("gasto", "Yape a personas"),
-        (Tipo::G, Otros) => ("gasto", "Otros"),
+        (Tipo::G, k) => ("gasto", nombre_de_gasto(k)?),
         (Tipo::I, Mesada) => ("ingreso", "Mesada o propina"),
         (Tipo::I, Cachuelo) => ("ingreso", "Cachuelo o trabajo"),
         (Tipo::I, Devolucion) => ("ingreso", "Me devolvieron"),
@@ -176,6 +175,43 @@ fn validar(frase: &str, contenido: &str) -> Option<Interpretacion> {
         metodo: s.m,
         nota: s.n.filter(|n| !n.trim().is_empty()),
     })
+}
+
+/// El nombre que guarda la app para una categoría de gasto; `None` si es de ingreso.
+fn nombre_de_gasto(k: Categoria) -> Option<&'static str> {
+    use Categoria::*;
+    Some(match k {
+        Comida => "Comida y menú",
+        Pasajes => "Pasajes",
+        Universidad => "Universidad",
+        Celular => "Celular e internet",
+        Salidas => "Salidas",
+        Compras => "Compras",
+        Salud => "Salud",
+        Personas => "Yape a personas",
+        Otros => "Otros",
+        Mesada | Cachuelo | Devolucion => return None,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SalidaComercios {
+    c: Vec<Categoria>,
+}
+
+/// Una categoría por comercio, en el mismo orden. "Personas" no vale: es un comercio.
+fn validar_comercios(cuantos: usize, contenido: &str) -> Option<Vec<&'static str>> {
+    let s: SalidaComercios = serde_json::from_str(contenido).ok()?;
+    if s.c.len() != cuantos {
+        return None;
+    }
+    s.c.into_iter()
+        .map(|k| match k {
+            Categoria::Personas => None,
+            k => nombre_de_gasto(k),
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -196,15 +232,21 @@ struct Mensaje {
 
 impl Proveedor {
     /// El error es el motivo para el log: nunca lleva la clave ni el texto del usuario.
-    async fn pedir(&self, http: &reqwest::Client, texto: &str) -> Result<Interpretacion, String> {
+    async fn pedir(
+        &self,
+        http: &reqwest::Client,
+        sistema: &str,
+        texto: &str,
+        max_tokens: u32,
+    ) -> Result<String, String> {
         let mut cuerpo = json!({
             "model": self.modelo,
             "messages": [
-                { "role": "system", "content": SISTEMA },
+                { "role": "system", "content": sistema },
                 { "role": "user", "content": texto },
             ],
             "temperature": 0,
-            "max_tokens": 60,
+            "max_tokens": max_tokens,
             "stream": false,
             "response_format": { "type": "json_object" },
         });
@@ -239,7 +281,7 @@ impl Proveedor {
         if contenido.trim().is_empty() {
             return Err("contenido vacío".into());
         }
-        validar(texto, &contenido).ok_or_else(|| "json que no pasa la validación".into())
+        Ok(contenido)
     }
 }
 
@@ -292,36 +334,73 @@ impl Ia {
         }
     }
 
-    /// `None` si ningún proveedor dio una respuesta válida a tiempo.
-    pub async fn interpretar(&self, texto: &str) -> Option<Interpretacion> {
-        match self {
-            Ia::Real { proveedores, http } => {
-                let cadena = async {
-                    for p in proveedores {
-                        match p.pedir(http, texto).await {
-                            Ok(r) => return Some(r),
-                            Err(motivo) => eprintln!("ia: {} falló: {motivo}", p.nombre),
-                        }
-                    }
-                    None
-                };
-                tokio::time::timeout(TOPE_CADENA, cadena)
-                    .await
-                    .unwrap_or_else(|_| {
-                        eprintln!("ia: la cadena pasó los {} s", TOPE_CADENA.as_secs());
-                        None
-                    })
-            }
-            // En pruebas, una frase con "falla" simula que ningún proveedor respondió
+    /// Prueba los proveedores en orden hasta que uno dé una respuesta que pase `validar`.
+    /// `None` si ninguno lo logra a tiempo.
+    async fn cadena<T>(
+        &self,
+        sistema: &str,
+        texto: &str,
+        max_tokens: u32,
+        validar: impl Fn(&str) -> Option<T>,
+    ) -> Option<T> {
+        let (proveedores, http) = match self {
+            Ia::Real { proveedores, http } => (proveedores, http),
             #[cfg(test)]
-            Ia::Falsa => (!texto.contains("falla")).then_some(Interpretacion {
+            Ia::Falsa => return None,
+        };
+        let cadena = async {
+            for p in proveedores {
+                let r = p
+                    .pedir(http, sistema, texto, max_tokens)
+                    .await
+                    .and_then(|c| {
+                        validar(&c).ok_or_else(|| "json que no pasa la validación".to_string())
+                    });
+                match r {
+                    Ok(r) => return Some(r),
+                    Err(motivo) => eprintln!("ia: {} falló: {motivo}", p.nombre),
+                }
+            }
+            None
+        };
+        tokio::time::timeout(TOPE_CADENA, cadena)
+            .await
+            .unwrap_or_else(|_| {
+                eprintln!("ia: la cadena pasó los {} s", TOPE_CADENA.as_secs());
+                None
+            })
+    }
+
+    pub async fn interpretar(&self, texto: &str) -> Option<Interpretacion> {
+        // En pruebas, una frase con "falla" simula que ningún proveedor respondió
+        #[cfg(test)]
+        if let Ia::Falsa = self {
+            return (!texto.contains("falla")).then_some(Interpretacion {
                 tipo: "gasto",
                 centimos: Some(800),
                 categoria: "Comida y menú",
                 metodo: Metodo::Efectivo,
                 nota: None,
-            }),
+            });
         }
+        self.cadena(SISTEMA, texto, 60, |c| validar(texto, c)).await
+    }
+
+    /// Una categoría por comercio, en el mismo orden.
+    pub async fn categorizar(&self, comercios: &[String]) -> Option<Vec<&'static str>> {
+        // En pruebas: "falla" simula que nadie respondió y todo lo demás es comida
+        #[cfg(test)]
+        if let Ia::Falsa = self {
+            return (!comercios.iter().any(|c| c.contains("FALLA")))
+                .then(|| comercios.iter().map(|_| "Comida y menú").collect());
+        }
+        let lista = serde_json::to_string(comercios).ok()?;
+        // unas 5 fichas por categoría, más el json
+        let max_tokens = 20 + 6 * comercios.len() as u32;
+        self.cadena(SISTEMA_COMERCIOS, &lista, max_tokens, |c| {
+            validar_comercios(comercios.len(), c)
+        })
+        .await
     }
 }
 
@@ -340,8 +419,17 @@ pub async fn interpretar(
     if texto.is_empty() || !corto(texto, MAX_TEXTO) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    // Se cuenta antes de ir a la IA (así dos pedidos a la vez no pasan el tope) y no se devuelve
-    // si falla: el usuario puede forzar fallas con frases hechas a propósito y llamar sin límite
+    contar_uso(&e, &s).await?;
+    e.ia.interpretar(texto)
+        .await
+        .map(Json)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+/// Cuenta una llamada a la IA del usuario; 429 si ya llegó al tope del día.
+/// Se cuenta antes de ir a la IA (así dos pedidos a la vez no pasan el tope) y no se devuelve
+/// si falla: el usuario puede forzar fallas con pedidos hechos a propósito y llamar sin límite.
+async fn contar_uso(e: &Estado, s: &Sesion) -> Result<(), StatusCode> {
     sqlx::query_scalar::<_, i32>(
         "INSERT INTO uso_ia (usuario_id, dia, llamadas)
          VALUES ($1, (now() AT TIME ZONE 'America/Lima')::date, 1)
@@ -355,11 +443,82 @@ pub async fn interpretar(
     .await
     .map_err(error_db)?
     .ok_or(StatusCode::TOO_MANY_REQUESTS)?;
+    Ok(())
+}
 
-    e.ia.interpretar(texto)
-        .await
-        .map(Json)
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+#[derive(Deserialize)]
+pub struct PedidoComercios {
+    comercios: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct Categorias {
+    /// Una por comercio, en el mismo orden; `null` si no se sabe (la app lo deja "por revisar")
+    categorias: Vec<Option<String>>,
+}
+
+/// POST /ia/categorizar: nombres de comercio → categoría. Primero la caché compartida; a la IA
+/// solo van los que faltan, en un solo pedido (cuenta como una llamada del tope diario).
+pub async fn categorizar(
+    State(e): State<Estado>,
+    s: Sesion,
+    Json(p): Json<PedidoComercios>,
+) -> Result<Json<Categorias>, StatusCode> {
+    let comercios: Vec<String> = p
+        .comercios
+        .iter()
+        .map(|c| c.trim().to_uppercase())
+        .collect();
+    if comercios.is_empty()
+        || comercios.len() > MAX_COMERCIOS
+        || comercios
+            .iter()
+            .any(|c| c.is_empty() || !corto(c, MAX_COMERCIO))
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let mut sabidas: std::collections::HashMap<String, String> = sqlx::query_as(
+        "SELECT comercio, categoria FROM comercio_categoria WHERE comercio = ANY($1)",
+    )
+    .bind(&comercios)
+    .fetch_all(&e.db)
+    .await
+    .map_err(error_db)?
+    .into_iter()
+    .collect();
+
+    let mut faltan: Vec<String> = comercios
+        .iter()
+        .filter(|c| !sabidas.contains_key(*c))
+        .cloned()
+        .collect();
+    faltan.sort();
+    faltan.dedup();
+    // Sin cupo o sin IA no es un error: lo que falta vuelve como null
+    if !faltan.is_empty()
+        && contar_uso(&e, &s).await.is_ok()
+        && let Some(nuevas) = e.ia.categorizar(&faltan).await
+    {
+        for (comercio, categoria) in faltan.into_iter().zip(nuevas) {
+            // "Otros" no se guarda: no ayuda y quedaría fijo para todos
+            if categoria == "Otros" {
+                continue;
+            }
+            sqlx::query(
+                "INSERT INTO comercio_categoria (comercio, categoria) VALUES ($1, $2)
+                 ON CONFLICT DO NOTHING",
+            )
+            .bind(&comercio)
+            .bind(categoria)
+            .execute(&e.db)
+            .await
+            .map_err(error_db)?;
+            sabidas.insert(comercio, categoria.into());
+        }
+    }
+    Ok(Json(Categorias {
+        categorias: comercios.iter().map(|c| sabidas.get(c).cloned()).collect(),
+    }))
 }
 
 #[cfg(test)]
@@ -450,6 +609,23 @@ mod tests {
         );
         assert!(validar("menu 8", &nota_larga).is_none());
         assert!(validar("menu 8", "no es json").is_none());
+    }
+
+    #[test]
+    fn valida_categorias_de_comercios() {
+        assert_eq!(
+            validar_comercios(2, r#"{"c":["comida","otros"]}"#),
+            Some(vec!["Comida y menú", "Otros"])
+        );
+        // otro largo, personas, ingreso o claves de más no valen
+        for malo in [
+            r#"{"c":["comida"]}"#,
+            r#"{"c":["comida","personas"]}"#,
+            r#"{"c":["comida","mesada"]}"#,
+            r#"{"c":["comida","salud"],"x":1}"#,
+        ] {
+            assert_eq!(validar_comercios(2, malo), None, "{malo}");
+        }
     }
 
     fn completion(contenido: &str) -> Value {
