@@ -14,4 +14,11 @@ const colores = {
   },
 };
 
-module.exports = { colores };
+// Torta por categoría, de la más grande a la más chica; el gris (último) es para "Otros".
+// Va aparte porque no son clases de NativeWind: se usan directo en el SVG.
+const torta = {
+  oscuro: ['#A78BFA', '#38BDF8', '#F472B6', '#FBBF24', '#FB923C', '#818CF8', '#64748B'],
+  claro: ['#7C3AED', '#0284C7', '#DB2777', '#D97706', '#EA580C', '#4F46E5', '#64748B'],
+};
+
+module.exports = { colores, torta };

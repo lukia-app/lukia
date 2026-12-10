@@ -1,9 +1,12 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
-import { aplicarSync, gastosViejosAFilas, guardarMovimiento, importarGastosViejos, limpiarDatosLocales, migrar, type FilaSync } from '../src/datos/db';
+import {
+  aplicarSync, gastosPorDia, gastosViejosAFilas, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
+  limpiarDatosLocales, migrar, type FilaSync,
+} from '../src/datos/db';
 
 jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
-jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: jest.fn(), removeItemSync: jest.fn() } }));
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: jest.fn(), setItemSync: jest.fn(), removeItemSync: jest.fn() } }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'id-1' }));
 
 const id = () => 'id';
@@ -68,7 +71,7 @@ test('importa lo viejo una sola vez y no marca nada si está dañado', () => {
 });
 
 // db() abre la base una sola vez: todas las pruebas de abajo comparten esta
-const abierta = { ...dbFalsa(1, true), llamadas: [] as unknown[][] };
+const abierta = { ...dbFalsa(1, true), getAllSync: (): unknown[] => [], llamadas: [] as unknown[][] };
 abierta.runSync = ((s: string, ...args: unknown[]) => {
   abierta.llamadas.push([s.trim().split(/\s+/)[0], ...args]);
   return { changes: 1 };
@@ -110,9 +113,36 @@ describe('con la base abierta', () => {
     expect(valores[11]).toBe(1);
   });
 
-  test('limpiar borra las tablas, el cursor, el dueño y lo de la 1.0', () => {
+  test('gastosPorDia suma por día local y deja en 0 los días sin gastos', () => {
+    const local = (dia: number, hora: number) => new Date(2026, 1, dia, hora).toISOString();
+    abierta.getAllSync = (() => [
+      { fecha: local(1, 0), centimos: 500 },
+      { fecha: local(1, 23), centimos: 300 },
+      { fecha: local(28, 12), centimos: 100 },
+    ]) as never;
+    const dias = gastosPorDia(new Date(2026, 1, 10));
+    expect(dias).toHaveLength(28);
+    expect(dias[0]).toBe(800);
+    expect(dias[27]).toBe(100);
+    expect(dias[5]).toBe(0);
+  });
+
+  test('limpiar borra las tablas, el cursor, el saldo, el dueño y lo de la 1.0', () => {
     limpiarDatosLocales();
     expect(abierta.sql.join(' ')).toMatch(/DELETE FROM movimientos;.*contrapartes_locales;.*avisos_procesados;/);
-    for (const clave of ['gastos', 'sync:cursor', 'usuario']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
+    for (const clave of ['gastos', 'sync:cursor', 'saldo', 'usuario']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
   });
+});
+
+test('el saldo se guarda con su fecha y se ignora si está dañado', () => {
+  guardarSaldo(12_050);
+  const [clave, texto] = jest.mocked(Storage.setItemSync).mock.calls[0];
+  expect(clave).toBe('saldo');
+  jest.mocked(Storage.getItemSync).mockReturnValue(texto as string);
+  expect(leerSaldo()).toEqual({ centimos: 12_050, fecha: expect.any(String) });
+
+  for (const malo of [null, '{roto', '{"centimos":1.5,"fecha":"x"}', '{"centimos":100}']) {
+    jest.mocked(Storage.getItemSync).mockReturnValue(malo);
+    expect(leerSaldo()).toBeNull();
+  }
 });

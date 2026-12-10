@@ -1,6 +1,6 @@
 import { Appearance, useColorScheme } from 'react-native';
 import { vars } from 'nativewind';
-import { colores } from './colores';
+import { colores, torta } from './colores';
 import Storage from 'expo-sqlite/kv-store';
 
 export type Preferencia = 'sistema' | 'oscuro' | 'claro';
@@ -26,8 +26,8 @@ export function aplicarTemaGuardado(): void {
   Appearance.setColorScheme(ESQUEMA[temaGuardado()]);
 }
 
-/** El tema que se ve ahora: los valores para íconos y estilos, y las variables para NativeWind. */
+/** El tema que se ve ahora: los valores para íconos y estilos, las variables para NativeWind y los colores de la torta. */
 export function useTema() {
   const nombre = useColorScheme() === 'light' ? 'claro' : 'oscuro';
-  return { oscuro: nombre === 'oscuro', c: colores[nombre] as Colores, variables: VARIABLES[nombre] };
+  return { oscuro: nombre === 'oscuro', c: colores[nombre] as Colores, variables: VARIABLES[nombre], torta: torta[nombre] };
 }
