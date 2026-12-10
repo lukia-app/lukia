@@ -18,17 +18,28 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: (r: { type?: string } | null) => r?.type === 'success',
 }));
 jest.mock('../src/sesion', () => ({ api: jest.fn(), configurarGoogle: jest.fn() }));
-jest.mock('../src/datos/db', () => ({ CLAVE_CORREOS: 'leer:correos', guardarAvisos: jest.fn((l: unknown[]) => l.length) }));
+jest.mock('../src/datos/db', () => ({ CLAVE_CORREOS: 'leer:correos', CLAVE_CORREOS_VISTOS: 'correos:vistos', guardarAvisos: jest.fn((l: unknown[]) => l.length) }));
+
+const base64url = (texto: string) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(texto))).replace(/\+/g, '-').replace(/\//g, '_');
 
 test('lee solo los correos de los bancos y guarda los que tienen monto, del más viejo al más nuevo', async () => {
   const respuestas: Record<string, object> = {
-    lista: { messages: [{ id: 'b' }, { id: 'a' }, { id: 'falso' }, { id: 'c' }, { id: 'promo' }, { id: 'tsana' }, { id: 'otra' }] },
+    lista: { messages: [{ id: 'b' }, { id: 'a' }, { id: 'falso' }, { id: 'c' }, { id: 'promo' }, { id: 'tsana' }, { id: 'envio' }, { id: 'otra' }] },
     b: { payload: { headers: [{ name: 'From', value: 'Banca Digital <bancadigital@scotiabank.com.pe>' }] }, snippet: 'Hola ANA, Esta es la constancia de la transferencia que has recibido: Monto recibido: S/ 1.00', internalDate: '2000' },
     a: { payload: { headers: [{ name: 'From', value: 'BCP <notificaciones@notificacionesbcp.com.pe>' }] }, snippet: 'Realizaste un consumo de S/ 1.00 con tu Tarjeta de D&eacute;bito BCP en PLIN-ANA', internalDate: '1000' },
     falso: { payload: { headers: [{ name: 'From', value: 'BCP Notificaciones <bcp.pagos@gmail.com>' }] }, snippet: 'Realizaste un consumo de S/ 500.00', internalDate: '1500' },
     c: { payload: { headers: [{ name: 'From', value: 'BCP <info@bcp.com.pe>' }] }, snippet: 'Tu estado de cuenta ya está listo', internalDate: '3000' },
     promo: { payload: { headers: [{ name: 'From', value: 'BCP <info@bcp.com.pe>' }] }, snippet: 'Hola Ana, Tu Préstamo Personal BCP ahora tiene un monto mayor disponible. Tienes un monto pre aprobado de: S/ 3000', internalDate: '3500' },
     tsana: { payload: { headers: [{ name: 'From', value: 'BCP <info@bcp.com.pe>' }] }, snippet: 'Hola Ana, ¿sabías que desde S/ 9.90 al mes tienes acceso a consultas virtuales con expertos sin cita previa?', internalDate: '3700' },
+    // el resumen se corta antes del monto: se lee el cuerpo (HTML en base64url, con tildes)
+    envio: {
+      payload: {
+        headers: [{ name: 'From', value: 'Scotiabank <bancadigital@scotiabank.com.pe>' }], mimeType: 'multipart/alternative',
+        parts: [{ mimeType: 'text/html', body: { data: base64url('<p>Hola Ana,</p><style>p{}</style><b>N&uacute;mero de operación</b> 1<br>Monto enviado: S/ 1.00<br>Destino: Yape<br>Enviado a: Ana Pér***') } }],
+      },
+      snippet: 'Hola Ana, Esta es la constancia de tu transferencia Plin: Monto enviado:', internalDate: '5000',
+    },
     otra: { payload: { headers: [{ name: 'From', value: 'BCP <notificaciones@notificacionesbcp.com.pe>' }] }, snippet: 'Hola Doris, Realizaste un consumo de S/ 9.90 con tu Tarjeta en TIENDA', internalDate: '4000' },
   };
   const urls: string[] = [];
@@ -38,10 +49,17 @@ test('lee solo los correos de los bancos y guarda los que tienen monto, del más
     return { ok: true, json: async () => respuestas[id] };
   }) as never;
 
-  expect(await leerCorreos()).toBe(2);
+  expect(await leerCorreos()).toBe(3);
   expect(decodeURIComponent(urls[0])).toContain('from:(bcp OR yape OR scotiabank');
   const guardados = jest.mocked(guardarAvisos).mock.calls[0][0];
-  expect(guardados.map((g) => [g.leido.tipo, g.aviso.hora])).toEqual([['gasto', 1000], ['ingreso', 2000]]);
+  expect(guardados.map((g) => [g.leido.tipo, g.aviso.hora])).toEqual([['gasto', 1000], ['ingreso', 2000], ['gasto', 5000]]);
+  expect(guardados[2].leido).toMatchObject({ centimos: 100, metodo: 'yape', contraparte: 'Ana Pér' });
+  expect(guardados[2].aviso.texto).toContain('Número de operación');
+
+  // la segunda vez solo se pide la lista: cada correo se baja una sola vez
+  urls.length = 0;
+  expect(await leerCorreos()).toBe(0);
+  expect(urls).toHaveLength(1);
 });
 
 test('sin permiso no llama a Gmail', async () => {

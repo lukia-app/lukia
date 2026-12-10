@@ -77,6 +77,7 @@ export const CLAVE_USUARIO = 'usuario'; // de quién son los datos del celular
 export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuario y no se sincroniza
 export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
 export const CLAVE_CORREOS = 'leer:correos'; // 'si' si dio permiso para leer los correos del banco
+export const CLAVE_CORREOS_VISTOS = 'correos:vistos'; // ids de Gmail ya revisados, para no bajarlos otra vez
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -197,9 +198,9 @@ const TRES_MINUTOS = 3 * 60_000;
 
 /**
  * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
- * por otra app (mismo monto y dirección a ± 3 minutos). Un pase entre cuentas propias (sale de una y entra a
- * otra) no es gasto ni ingreso: si la salida fue a una persona con `nombrePropio` (el nombre del usuario, en
- * mayúsculas y sin tildes) y a ± 3 minutos entró el mismo monto, se borran los dos.
+ * por otra app (mismo monto y dirección a ± 3 minutos). Una salida a una persona con `nombrePropio` (el nombre
+ * del usuario, en mayúsculas y sin tildes) es un pase entre cuentas propias: no es gasto ni ingreso, se anota en
+ * `pases_propios` y su entrada (mismo monto a ± 3 minutos, llegue antes o después) tampoco se guarda.
  * Devuelve cuántos movimientos creó.
  */
 export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: AvisoLeido }[], nombrePropio: string | null): number {
@@ -208,28 +209,31 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
   base.withTransactionSync(() => {
     for (const { huella, aviso, leido } of avisos) {
       if (base.runSync('INSERT OR IGNORE INTO avisos_procesados (huella) VALUES (?)', huella).changes === 0) continue;
+      const desde = new Date(aviso.hora - TRES_MINUTOS).toISOString();
+      const hasta = new Date(aviso.hora + TRES_MINUTOS).toISOString();
       const repetido = base.getFirstSync(
         `SELECT 1 FROM movimientos WHERE origen = 'notificacion' AND tipo = ? AND centimos = ?
            AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1 LIMIT 1`,
-        leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
-        new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${aviso.app}:`,
+        leido.tipo, leido.centimos, desde, hasta, `${aviso.app}:`,
       );
       if (repetido) continue;
-      // Si llega la entrada, la salida guardada tiene que ser a tu nombre; si llega la salida, esta tiene que serlo
-      const salidaPropia = leido.tipo === 'gasto' && !!leido.contraparte?.toUpperCase().startsWith(nombrePropio ?? '\0');
-      if (nombrePropio && (leido.tipo === 'ingreso' || salidaPropia)) {
-        const pase = base.runSync(
+      const hayPase = () =>
+        base.getFirstSync('SELECT 1 FROM pases_propios WHERE centimos = ? AND fecha BETWEEN ? AND ?', leido.centimos, desde, hasta);
+      // Plata a tu nombre: es un pase aunque la entrada nunca avise (Yape no avisa montos chicos).
+      // shortcut: compara solo el primer nombre; si se confunde con otra persona, comparar también el apellido
+      if (leido.tipo === 'gasto' && nombrePropio && leido.contraparte?.toUpperCase().startsWith(nombrePropio)) {
+        if (hayPase()) continue; // el mismo pase avisado por otra app
+        base.runSync(
           `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
-           WHERE id = (SELECT id FROM movimientos WHERE origen = 'notificacion' AND borrado = 0 AND tipo <> ?
-             AND centimos = ? AND fecha BETWEEN ? AND ? AND (tipo = 'ingreso' OR contraparte LIKE ?) LIMIT 1)`,
-          new Date().toISOString(), leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
-          new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${nombrePropio}%`,
+           WHERE id = (SELECT id FROM movimientos WHERE origen = 'notificacion' AND borrado = 0 AND tipo = 'ingreso'
+             AND centimos = ? AND fecha BETWEEN ? AND ? LIMIT 1)`,
+          new Date().toISOString(), leido.centimos, desde, hasta,
         );
-        if (pase.changes > 0) {
-          base.runSync('INSERT INTO pases_propios (fecha, centimos) VALUES (?, ?)', new Date(aviso.hora).toISOString(), leido.centimos);
-          continue;
-        }
+        base.runSync('INSERT INTO pases_propios (fecha, centimos) VALUES (?, ?)', new Date(aviso.hora).toISOString(), leido.centimos);
+        continue;
       }
+      // la entrada de un pase que ya se anotó
+      if (leido.tipo === 'ingreso' && hayPase()) continue;
       const recordada = leido.contraparte
         ? (base.getFirstSync<{ categoria_preferida: string }>(
             'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
@@ -364,5 +368,6 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_SALDO);
   Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
+  Storage.removeItemSync(CLAVE_CORREOS_VISTOS);
   Storage.removeItemSync(CLAVE_USUARIO);
 }

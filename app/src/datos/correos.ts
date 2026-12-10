@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { leerAviso, textoDeHuella, type Aviso } from '../avisos';
 import { nombrePropio } from './avisos';
-import { CLAVE_CORREOS, guardarAvisos } from './db';
+import { CLAVE_CORREOS, CLAVE_CORREOS_VISTOS, guardarAvisos } from './db';
 import { configurarGoogle } from '../sesion';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
@@ -60,9 +60,38 @@ async function tokenDeGmail() {
   return (await GoogleSignin.getTokens()).accessToken;
 }
 
-// El resumen de Gmail viene con algunos caracteres escapados como en HTML
-const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" };
-export const sinEntidades = (s: string) => s.replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_, e: string) => ENTIDADES[e]);
+// El resumen y el cuerpo de Gmail vienen con caracteres escapados como en HTML
+const ENTIDADES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'",
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', Ntilde: 'Ñ',
+};
+export const sinEntidades = (s: string) =>
+  s
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&([a-zA-Z]+|#39);/g, (e, nombre: string) => ENTIDADES[nombre] ?? e);
+
+type Parte = { mimeType?: string; body?: { data?: string }; parts?: Parte[] };
+
+/** Texto del cuerpo del correo (base64url, UTF-8, a veces HTML), en una sola línea. */
+export function textoDelCuerpo(p: Parte | undefined): string {
+  if (!p) return '';
+  if (p.body?.data && /^text\/(plain|html)/.test(p.mimeType ?? '')) {
+    const binario = atob(p.body.data.replace(/-/g, '+').replace(/_/g, '/'));
+    let texto = binario;
+    try {
+      texto = decodeURIComponent(binario.replace(/[%\x80-\xff]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`));
+    } catch {} // no era UTF-8: se deja tal cual
+    return sinEntidades(texto.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1500);
+  }
+  for (const hija of p.parts ?? []) {
+    const texto = textoDelCuerpo(hija);
+    if (texto) return texto;
+  }
+  return '';
+}
 
 async function pedir<T>(url: string, token: string): Promise<T> {
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
@@ -70,9 +99,12 @@ async function pedir<T>(url: string, token: string): Promise<T> {
   return r.json();
 }
 
+type Correo = { snippet: string; internalDate: string; payload?: Parte & { headers?: { name: string; value: string }[] } };
+
 /**
- * Lee los correos de los bancos de los últimos 3 días y los guarda como movimientos (los ya vistos se saltan
- * por su huella). Todo pasa en el celular: el texto del correo no sale de aquí. Devuelve cuántos movimientos creó.
+ * Lee los correos de los bancos de los últimos 3 días y los guarda como movimientos. Cada correo se baja una
+ * sola vez (los ids vistos quedan en CLAVE_CORREOS_VISTOS). Todo pasa en el celular: el texto del correo
+ * no sale de aquí. Devuelve cuántos movimientos creó.
  */
 export async function leerCorreos(): Promise<number> {
   if (!leeCorreos()) return 0;
@@ -80,20 +112,24 @@ export async function leerCorreos(): Promise<number> {
   const { messages = [] } = await pedir<{ messages?: { id: string }[] }>(
     `${API}?maxResults=25&q=${encodeURIComponent(BUSQUEDA)}`, accessToken,
   );
+  const vistos: string[] = JSON.parse(Storage.getItemSync(CLAVE_CORREOS_VISTOS) ?? '[]');
+  const nuevos = messages.filter(({ id }) => !vistos.includes(id));
   const nombre = nombrePropio();
   const listos = [];
-  for (const { id } of messages) {
-    // "metadata" trae el resumen, la hora y el remitente, sin el cuerpo: el resumen ya tiene monto y comercio
-    const m = await pedir<{ snippet: string; internalDate: string; payload?: { headers?: { name: string; value: string }[] } }>(
-      `${API}/${id}?format=metadata&metadataHeaders=From`, accessToken,
-    );
+  for (const { id } of nuevos) {
+    const m = await pedir<Correo>(`${API}/${id}?format=full`, accessToken);
     const from = m.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value ?? '';
     if (!remitenteDeBanco(from)) {
       console.warn('correo ignorado de', from.replace(/^.*@/, '@'));
       continue;
     }
     const aviso: Aviso = { app: 'gmail', titulo: '', texto: sinEntidades(m.snippet), hora: Number(m.internalDate) };
-    const leido = leerAviso(aviso);
+    let leido = leerAviso(aviso);
+    // el resumen se corta a unas 200 letras: en las constancias de Scotiabank, justo antes del monto
+    if (!leido) {
+      aviso.texto = textoDelCuerpo(m.payload);
+      leido = leerAviso(aviso);
+    }
     // en un correo, sin "pagaste"/"recibiste" claro suele ser publicidad ("monto preaprobado de S/ 3000")
     if (!leido || leido.dudoso || paraOtraPersona(aviso.texto, nombre)) continue;
     const huella = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, textoDeHuella(aviso, leido.centimos));
@@ -101,5 +137,8 @@ export async function leerCorreos(): Promise<number> {
   }
   // de lo más viejo a lo más nuevo, para que un pase entre cuentas encuentre primero la salida
   listos.sort((a, b) => a.aviso.hora - b.aviso.hora);
-  return listos.length ? guardarAvisos(listos, nombre) : 0;
+  const creados = listos.length ? guardarAvisos(listos, nombre) : 0;
+  // después de guardar: si algo falla antes, se vuelven a bajar
+  Storage.setItemSync(CLAVE_CORREOS_VISTOS, JSON.stringify(messages.map(({ id }) => id)));
+  return creados;
 }

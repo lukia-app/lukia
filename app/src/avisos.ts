@@ -33,14 +33,14 @@ const sinTildes = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
 // "S/ 1,250.50", "S/.12", "S/ 8" (solo soles: un aviso en dólares no se entiende y se ignora)
 const MONTO = /S\/\.?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/i;
 const ENTRA = /\b(recibiste|has recibido|monto recibido|te yape|te plin|te envio|te enviaron|te transfiri|te deposit|te pag|abono|deposito a tu|devolucion)/;
-const SALE = /\b(pagaste|yapeaste|acabas de yapear|monto de yapeo|plineaste|enviaste|transferiste|consumo|compra|retiro|retiraste|cargo|debito)/;
+const SALE = /\b(monto enviado|pagaste|yapeaste|acabas de yapear|monto de yapeo|plineaste|enviaste|transferiste|consumo|compra|retiro|retiraste|cargo|debito)/;
 // Un "consumo" con tarjeta en "PLIN-NOMBRE" o "YAPE-NOMBRE" es un pago a una persona
 const A_PERSONA = /^(PLIN|YAPE)-\s*(.+)$/i;
 // Lo que sigue a "en" en un consumo: "consumo de S/ 25.00 en TAMBO SAN ISIDRO." → comercio
 const COMERCIO = /\ben\s+([\p{Lu}\d*][\p{Lu}\p{N}*&'.\- ]{1,40}?)(?=\s*(?:[.,;]|\s+(?:el|con|por|a las)\b|$))/u;
-// "Juan Perez te envió…" o "…te yapeó Juan Perez" / "Yapeaste S/ 10 a Juan Perez"
+// "Juan Perez te envió…" o "…te yapeó Juan Perez" / "Yapeaste S/ 10 a Juan Perez" / "Enviado a: Juan Per***"
 const PERSONA_ANTES = /^([\p{L}.]+(?:\s+[\p{L}.]+){0,3})\s+te\s+(?:yape|envi|plin|transfiri)/iu;
-const PERSONA_DESPUES = /\b(?:de|a)\s+(\p{Lu}[\p{L}.]*(?:\s+\p{Lu}[\p{L}.]*){0,3})/u;
+const PERSONA_DESPUES = /\b(?:de|a):?\s+(\p{Lu}[\p{L}.]*(?:\s+\p{Lu}[\p{L}.]*){0,3})/u;
 
 /** Lee un aviso de Yape o del banco. Devuelve null si no hay un monto en soles (no hay nada que anotar). */
 export function leerAviso(aviso: Aviso): AvisoLeido | null {
