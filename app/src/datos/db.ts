@@ -279,6 +279,14 @@ export function cambiarCategoria(id: string, categoria: string): void {
   });
 }
 
+/** Lo marca borrado (no lo quita) para que el borrado también llegue al servidor. */
+export function borrarMovimiento(id: string): void {
+  db().runSync(
+    'UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ? WHERE id = ?',
+    new Date().toISOString(), id,
+  );
+}
+
 /** Un movimiento como viaja a /sync: sin `contraparte` ni `por_revisar`, que solo viven en el celular. */
 export type FilaSync = Omit<Movimiento, 'contraparte' | 'por_revisar'> & {
   huella: string | null;

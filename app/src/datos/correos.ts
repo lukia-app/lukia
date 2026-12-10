@@ -1,11 +1,11 @@
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { leerAviso, textoDeHuella, type Aviso } from '../avisos';
 import { nombrePropio } from './avisos';
 import { CLAVE_CORREOS, guardarAvisos } from './db';
+import { configurarGoogle } from '../sesion';
 
-const GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 // Solo se piden los correos de los bancos; los demás ni se listan. La búsqueda es solo un primer filtro:
 // cualquiera puede llamarse "BCP", así que lo que decide es el dominio real del remitente (DOMINIOS)
@@ -22,18 +22,42 @@ export function remitenteDeBanco(from: string): boolean {
   return !!dominio && DOMINIOS.some((d) => dominio === d || dominio.endsWith(`.${d}`));
 }
 
+/** true si el correo saluda a otra persona ("Hola Doris,"): llega a este Gmail pero es de otra cuenta. */
+export function paraOtraPersona(texto: string, nombre: string | null): boolean {
+  const saludo = /\b(?:hola|estimad[oa])\s+(\p{L}+)/iu.exec(texto)?.[1];
+  return !!nombre && !!saludo && saludo.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase() !== nombre;
+}
+
 export const leeCorreos = () => Storage.getItemSync(CLAVE_CORREOS) === 'si';
 
-/** Pide a Google permiso para leer Gmail. Devuelve false si la persona no lo dio. */
+/**
+ * Pide a Google permiso para leer Gmail. Devuelve false si la persona no lo dio.
+ * Se entra otra vez con Google en vez de usar addScopes: en Android addScopes deja guardada una cuenta
+ * incompleta y después Google no entrega el token. Se confirma preguntándole a Gmail.
+ * shortcut: no revisa que elija la misma cuenta con la que entró a LukIA; si hace falta, comparar el correo.
+ */
 export async function permitirCorreos(): Promise<boolean> {
-  const r = await GoogleSignin.addScopes({ scopes: [GMAIL] });
-  const dado = !!r?.data?.scopes?.includes(GMAIL);
+  configurarGoogle(true);
+  const r = await GoogleSignin.signIn();
+  const dado =
+    isSuccessResponse(r) &&
+    (await pedir(`${API}?maxResults=1`, await tokenDeGmail()).then(
+      () => true,
+      (e) => (console.warn('Gmail no respondió al pedir permiso', String(e)), false),
+    ));
+  if (!dado) configurarGoogle(false);
   Storage.setItemSync(CLAVE_CORREOS, dado ? 'si' : 'no');
   return dado;
 }
 
 export function dejarDeLeerCorreos() {
   Storage.setItemSync(CLAVE_CORREOS, 'no');
+  configurarGoogle(false);
+}
+
+async function tokenDeGmail() {
+  if (!GoogleSignin.getCurrentUser()) await GoogleSignin.signInSilently();
+  return (await GoogleSignin.getTokens()).accessToken;
 }
 
 // El resumen de Gmail viene con algunos caracteres escapados como en HTML
@@ -52,11 +76,11 @@ async function pedir<T>(url: string, token: string): Promise<T> {
  */
 export async function leerCorreos(): Promise<number> {
   if (!leeCorreos()) return 0;
-  if (!GoogleSignin.getCurrentUser()) await GoogleSignin.signInSilently();
-  const { accessToken } = await GoogleSignin.getTokens();
+  const accessToken = await tokenDeGmail();
   const { messages = [] } = await pedir<{ messages?: { id: string }[] }>(
     `${API}?maxResults=25&q=${encodeURIComponent(BUSQUEDA)}`, accessToken,
   );
+  const nombre = nombrePropio();
   const listos = [];
   for (const { id } of messages) {
     // "metadata" trae el resumen, la hora y el remitente, sin el cuerpo: el resumen ya tiene monto y comercio
@@ -70,11 +94,12 @@ export async function leerCorreos(): Promise<number> {
     }
     const aviso: Aviso = { app: 'gmail', titulo: '', texto: sinEntidades(m.snippet), hora: Number(m.internalDate) };
     const leido = leerAviso(aviso);
-    if (!leido) continue;
+    // en un correo, sin "pagaste"/"recibiste" claro suele ser publicidad ("monto preaprobado de S/ 3000")
+    if (!leido || leido.dudoso || paraOtraPersona(aviso.texto, nombre)) continue;
     const huella = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, textoDeHuella(aviso, leido.centimos));
     listos.push({ huella, aviso, leido });
   }
   // de lo más viejo a lo más nuevo, para que un pase entre cuentas encuentre primero la salida
   listos.sort((a, b) => a.aviso.hora - b.aviso.hora);
-  return listos.length ? guardarAvisos(listos, nombrePropio()) : 0;
+  return listos.length ? guardarAvisos(listos, nombre) : 0;
 }

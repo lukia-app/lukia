@@ -43,7 +43,9 @@ function CorreosDelBanco() {
             dejarDeLeerCorreos();
             return setActiva(false);
           }
-          setActiva(await permitirCorreos().catch(() => false));
+          const dado = await permitirCorreos().catch((e) => (console.warn('No se pudo dar permiso de Gmail', e?.code), false));
+          setActiva(dado);
+          if (dado) sincronizar(); // trae los correos de los últimos días
         }}
       />
     </Opcion>

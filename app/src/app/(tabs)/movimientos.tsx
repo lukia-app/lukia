@@ -5,7 +5,7 @@ import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { Texto } from '../../componentes/Texto';
 import { categoriasDe, IconoCategoria } from '../../categorias';
-import { cambiarCategoria, listarMovimientos } from '../../datos/db';
+import { borrarMovimiento, cambiarCategoria, listarMovimientos } from '../../datos/db';
 import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
 import { agruparPorDia, filtrar, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
@@ -41,6 +41,16 @@ export default function Movimientos() {
     if (abierto && categoria) {
       cambiarCategoria(abierto.id, categoria);
       setTodos((lista) => lista.map((m) => (m.id === abierto.id ? { ...m, categoria, por_revisar: 0 } : m)));
+      sincronizar();
+    }
+    setAbierto(null);
+  }
+
+  // para lo que la lectura automática leyó mal (publicidad, pagos de otra cuenta)
+  function borrar() {
+    if (abierto) {
+      borrarMovimiento(abierto.id);
+      setTodos((lista) => lista.filter((m) => m.id !== abierto.id));
       sincronizar();
     }
     setAbierto(null);
@@ -105,6 +115,7 @@ export default function Movimientos() {
               ))}
             </View>
             <Boton texto="Guardar" onPress={guardar} desactivado={!categoria} />
+            <Boton variante="secundario" texto="Borrar este movimiento" onPress={borrar} />
           </>
         )}
       </HojaInferior>

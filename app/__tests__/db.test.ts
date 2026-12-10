@@ -1,7 +1,7 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import {
-  aplicarSync, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
+  aplicarSync, borrarMovimiento, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
   limpiarDatosLocales, migrar, type FilaSync,
 } from '../src/datos/db';
 
@@ -97,6 +97,13 @@ describe('con la base abierta', () => {
       'INSERT', 'a', 'gasto', 850, 'Salidas', 'yape', 'notificacion', null, null,
       '2026-12-01T17:00:00.000Z', null, '2026-12-01T18:00:00.500Z', 1,
     ]);
+  });
+
+  test('borrarMovimiento lo marca borrado y pendiente de subir, sin quitarlo', () => {
+    borrarMovimiento('a');
+    const [orden, actualizado, id] = abierta.llamadas[0];
+    expect([orden, id]).toEqual(['UPDATE', 'a']);
+    expect(Date.now() - Date.parse(actualizado as string)).toBeLessThan(5000);
   });
 
   test('guardarMovimiento inserta con id nuevo, fecha de ahora y pendiente de subir', () => {
