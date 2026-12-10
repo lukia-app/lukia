@@ -27,6 +27,8 @@ const MIGRACIONES = [
   CREATE INDEX movimientos_fecha ON movimientos (fecha);
   CREATE TABLE contrapartes_locales (nombre TEXT PRIMARY KEY NOT NULL, categoria_preferida TEXT NOT NULL);
   CREATE TABLE avisos_procesados (huella TEXT PRIMARY KEY NOT NULL);`,
+  // shortcut: los pases entre cuentas propias solo viven en el celular; si hacen falta en otro, sincronizarlos
+  'CREATE TABLE pases_propios (fecha TEXT NOT NULL, centimos INTEGER NOT NULL);',
 ];
 
 type GastoViejo = { centimos: number; descripcion: string; fecha: number };
@@ -223,7 +225,10 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
           new Date().toISOString(), leido.tipo, leido.centimos, new Date(aviso.hora - TRES_MINUTOS).toISOString(),
           new Date(aviso.hora + TRES_MINUTOS).toISOString(), `${nombrePropio}%`,
         );
-        if (pase.changes > 0) continue;
+        if (pase.changes > 0) {
+          base.runSync('INSERT INTO pases_propios (fecha, centimos) VALUES (?, ?)', new Date(aviso.hora).toISOString(), leido.centimos);
+          continue;
+        }
       }
       const recordada = leido.contraparte
         ? (base.getFirstSync<{ categoria_preferida: string }>(
@@ -240,6 +245,11 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
     }
   });
   return nuevos;
+}
+
+/** Plata que pasó entre cuentas propias: se muestra aparte y no cuenta como gasto ni ingreso. */
+export function listarPases(limite = 100): { fecha: string; centimos: number }[] {
+  return db().getAllSync('SELECT fecha, centimos FROM pases_propios ORDER BY fecha DESC LIMIT ?', limite);
 }
 
 /** Comercios de avisos que esperan categoría, para preguntarle al servidor. */
@@ -348,7 +358,7 @@ export function limpiarDatosLocales(): void {
   LukiaNotificaciones?.vaciarCola(); // los avisos que esperan son de la cuenta que sale
   const base = db();
   base.withTransactionSync(() =>
-    base.execSync('DELETE FROM movimientos; DELETE FROM contrapartes_locales; DELETE FROM avisos_procesados;'),
+    base.execSync('DELETE FROM movimientos; DELETE FROM contrapartes_locales; DELETE FROM avisos_procesados; DELETE FROM pases_propios;'),
   );
   Storage.removeItemSync(CLAVE_CURSOR);
   Storage.removeItemSync(CLAVE_SALDO);

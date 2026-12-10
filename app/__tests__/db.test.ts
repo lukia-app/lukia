@@ -46,9 +46,10 @@ test('migrar crea las tablas una sola vez', () => {
   const nueva = dbFalsa(0);
   migrar(nueva as never);
   expect(nueva.sql[0]).toContain('CREATE TABLE movimientos');
-  expect(nueva.sql.at(-1)).toBe('PRAGMA user_version = 1');
+  expect(nueva.sql).toContain('CREATE TABLE pases_propios (fecha TEXT NOT NULL, centimos INTEGER NOT NULL);');
+  expect(nueva.sql.at(-1)).toBe('PRAGMA user_version = 2');
 
-  const alDia = dbFalsa(1);
+  const alDia = dbFalsa(2);
   migrar(alDia as never);
   expect(alDia.sql).toEqual([]);
 });
@@ -142,7 +143,8 @@ describe('con la base abierta', () => {
     abierta.getFirstSync = (() => null) as never;
     pase = 1; // ya hay una salida a tu nombre del mismo monto: se borra esa y esta entrada no se guarda
     expect(guardarAvisos([{ huella: 'h3', aviso, leido: { ...leido, tipo: 'ingreso' } }], 'ANA')).toBe(0);
-    expect(abierta.llamadas.at(-1)).toContain('ANA%');
+    expect(abierta.llamadas.at(-2)).toContain('ANA%');
+    expect(abierta.llamadas.at(-1)).toEqual(['INSERT', '2026-12-09T15:00:00.000Z', 2550]); // queda en "Entre tus cuentas"
     // sin saber tu nombre no se toma como pase: se guarda
     expect(guardarAvisos([{ huella: 'h4', aviso, leido: { ...leido, tipo: 'ingreso' } }], null)).toBe(1);
     // una salida a otra persona tampoco
@@ -167,7 +169,7 @@ describe('con la base abierta', () => {
 
   test('limpiar borra las tablas, el cursor, el saldo, el dueño y lo de la 1.0', () => {
     limpiarDatosLocales();
-    expect(abierta.sql.join(' ')).toMatch(/DELETE FROM movimientos;.*contrapartes_locales;.*avisos_procesados;/);
+    expect(abierta.sql.join(' ')).toMatch(/DELETE FROM movimientos;.*contrapartes_locales;.*avisos_procesados;.*pases_propios;/);
     for (const clave of ['gastos', 'sync:cursor', 'saldo', 'usuario']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
   });
 });

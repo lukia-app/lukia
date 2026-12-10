@@ -5,10 +5,10 @@ import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { Texto } from '../../componentes/Texto';
 import { categoriasDe, IconoCategoria } from '../../categorias';
-import { borrarMovimiento, cambiarCategoria, listarMovimientos } from '../../datos/db';
+import { borrarMovimiento, cambiarCategoria, listarMovimientos, listarPases } from '../../datos/db';
 import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
-import { agruparPorDia, filtrar, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
+import { agruparPorDia, FECHA_LARGA, filtrar, HORA, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
 
 const FILTROS: [Filtro, string][] = [
@@ -20,17 +20,24 @@ const FILTROS: [Filtro, string][] = [
 export default function Movimientos() {
   const { c } = useTema();
   const [todos, setTodos] = useState<Movimiento[]>([]);
-  const [filtro, setFiltro] = useState<Filtro>('todo');
+  const [pases, setPases] = useState<{ fecha: string; centimos: number }[]>([]);
+  const [filtro, setFiltro] = useState<Filtro | 'pases'>('todo');
   const [abierto, setAbierto] = useState<Movimiento | null>(null);
   const [categoria, setCategoria] = useState('');
 
-  const cargar = useCallback(() => setTodos(listarMovimientos()), []);
+  const cargar = useCallback(() => {
+    setTodos(listarMovimientos());
+    setPases(listarPases());
+  }, []);
   useRecargar(cargar);
 
   const porRevisar = useMemo(() => filtrar(todos, 'revisar').length, [todos]);
   // Si se revisó lo último pendiente, el chip "Revisar" desaparece: se vuelve a mostrar todo.
   const filtroVisible = filtro === 'revisar' && porRevisar === 0 ? 'todo' : filtro;
-  const dias = useMemo(() => agruparPorDia(filtrar(todos, filtroVisible)), [todos, filtroVisible]);
+  const dias = useMemo(
+    () => (filtroVisible === 'pases' ? [] : agruparPorDia(filtrar(todos, filtroVisible))),
+    [todos, filtroVisible],
+  );
 
   function abrir(m: Movimiento) {
     setAbierto(m);
@@ -66,8 +73,28 @@ export default function Movimientos() {
         {porRevisar > 0 && (
           <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtroVisible === 'revisar'} onPress={() => setFiltro('revisar')} />
         )}
+        {pases.length > 0 && (
+          <Chip texto="Entre tus cuentas" activo={filtroVisible === 'pases'} onPress={() => setFiltro('pases')} />
+        )}
       </View>
-      {dias.length === 0 && (
+      {filtroVisible === 'pases' && (
+        <View className="gap-2">
+          <Texto tono="suave" className="text-sm">
+            Plata que pasó de una cuenta tuya a otra. No cuenta como gasto ni como ingreso.
+          </Texto>
+          {pases.map((p, i) => (
+            <View key={i} className="flex-row items-center justify-between rounded-2xl border border-borde bg-tarjeta px-3 py-3">
+              <Texto className="text-[15px]">
+                {FECHA_LARGA.format(new Date(p.fecha))} · {HORA.format(new Date(p.fecha))}
+              </Texto>
+              <Texto tono="suave" peso="negrita" className="text-[15px]" numeros>
+                {formatearMonto(p.centimos)}
+              </Texto>
+            </View>
+          ))}
+        </View>
+      )}
+      {filtroVisible !== 'pases' && dias.length === 0 && (
         <Texto tono="suave" className="text-base">
           {todos.length === 0
             ? 'Aún no hay movimientos. Cuando pagues o te paguen, aparecerán aquí.'
