@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import {
   useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import { Actualizacion } from '../componentes/Actualizacion';
 import { Boton } from '../componentes/base';
 import { Texto } from '../componentes/Texto';
 import { aplicarTemaGuardado, useTema } from '../tema';
@@ -48,6 +49,7 @@ export default function Raiz() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.fondo } }}>
         <Stack.Screen name="anotar-efectivo" options={{ presentation: 'modal' }} />
       </Stack>
+      <Actualizacion />
     </View>
   );
 }

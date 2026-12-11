@@ -24,6 +24,9 @@ export default function Movimientos() {
   const [filtro, setFiltro] = useState<Filtro | 'pases'>('todo');
   const [abierto, setAbierto] = useState<Movimiento | null>(null);
   const [categoria, setCategoria] = useState('');
+  // null: modo normal; un Set: marcando movimientos para borrar varios a la vez
+  const [marcados, setMarcados] = useState<Set<string> | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
 
   const cargar = useCallback(() => {
     setTodos(listarMovimientos());
@@ -63,20 +66,61 @@ export default function Movimientos() {
     setAbierto(null);
   }
 
+  // al cambiar de filtro se deja de seleccionar: no se borra lo que ya no se ve
+  function cambiarFiltro(f: Filtro | 'pases') {
+    setFiltro(f);
+    setMarcados(null);
+  }
+
+  function marcar(id: string) {
+    setMarcados((antes) => {
+      const nuevos = new Set(antes);
+      if (!nuevos.delete(id)) nuevos.add(id);
+      return nuevos;
+    });
+  }
+
+  function borrarMarcados() {
+    if (marcados) {
+      marcados.forEach(borrarMovimiento);
+      setTodos((lista) => lista.filter((m) => !marcados.has(m.id)));
+      sincronizar();
+    }
+    setConfirmar(false);
+    setMarcados(null);
+  }
+
+  const cuantos = marcados?.size ?? 0;
+  const nMovimientos = cuantos === 1 ? '1 movimiento' : `${cuantos} movimientos`;
+
   return (
     <Pantalla>
       <Titulo>Movimientos</Titulo>
       <View accessibilityLabel="Filtrar" className="flex-row flex-wrap gap-2">
         {FILTROS.map(([valor, texto]) => (
-          <Chip key={valor} texto={texto} activo={filtroVisible === valor} onPress={() => setFiltro(valor)} />
+          <Chip key={valor} texto={texto} activo={filtroVisible === valor} onPress={() => cambiarFiltro(valor)} />
         ))}
         {porRevisar > 0 && (
-          <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtroVisible === 'revisar'} onPress={() => setFiltro('revisar')} />
+          <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtroVisible === 'revisar'} onPress={() => cambiarFiltro('revisar')} />
         )}
         {pases.length > 0 && (
-          <Chip texto="Entre tus cuentas" activo={filtroVisible === 'pases'} onPress={() => setFiltro('pases')} />
+          <Chip texto="Entre tus cuentas" activo={filtroVisible === 'pases'} onPress={() => cambiarFiltro('pases')} />
+        )}
+        {filtroVisible !== 'pases' && dias.length > 0 && (
+          <Chip
+            texto={marcados ? 'Cancelar' : 'Seleccionar'}
+            activo={!!marcados}
+            onPress={() => setMarcados(marcados ? null : new Set())}
+          />
         )}
       </View>
+      {marcados && (
+        <Boton
+          texto={cuantos ? `Borrar ${nMovimientos}` : 'Toca los que quieras borrar'}
+          onPress={() => setConfirmar(true)}
+          desactivado={!cuantos}
+        />
+      )}
       {filtroVisible === 'pases' && (
         <View className="gap-2">
           <Texto tono="suave" className="text-sm">
@@ -114,7 +158,14 @@ export default function Movimientos() {
             </Texto>
           </View>
           {dia.movimientos.map((m) => (
-            <FilaMovimiento key={m.id} movimiento={m} pista="Cambiar la categoría" onPress={() => abrir(m)} />
+            <FilaMovimiento
+              key={m.id}
+              movimiento={m}
+              pista={marcados ? undefined : 'Cambiar la categoría. Mantén presionado para elegir varios'}
+              seleccionada={marcados ? marcados.has(m.id) : undefined}
+              onPress={() => (marcados ? marcar(m.id) : abrir(m))}
+              onLongPress={() => (marcados ? marcar(m.id) : setMarcados(new Set([m.id])))}
+            />
           ))}
         </View>
       ))}
@@ -145,6 +196,17 @@ export default function Movimientos() {
             <Boton variante="secundario" texto="Borrar este movimiento" onPress={borrar} />
           </>
         )}
+      </HojaInferior>
+
+      <HojaInferior visible={confirmar} onCerrar={() => setConfirmar(false)}>
+        <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+          ¿Borrar {nMovimientos}?
+        </Texto>
+        <Texto tono="suave" className="text-sm leading-5">
+          Se borran de tu lista y de tus reportes. No se puede deshacer.
+        </Texto>
+        <Boton texto="Sí, borrar" onPress={borrarMarcados} />
+        <Boton variante="secundario" texto="Cancelar" onPress={() => setConfirmar(false)} />
       </HojaInferior>
     </Pantalla>
   );

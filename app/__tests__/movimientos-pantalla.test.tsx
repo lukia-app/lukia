@@ -63,3 +63,41 @@ test('los pases entre tus cuentas van aparte, en su propio filtro', async () => 
   expect(screen.getByText(/No cuenta como gasto ni como ingreso/)).toBeTruthy();
   expect(screen.queryByLabelText('¿En qué fue esto?, − S/ 25.00')).toBeNull();
 });
+
+test('Seleccionar permite borrar varios a la vez, después de confirmar', async () => {
+  const otro: Movimiento = { ...pendiente, id: 'b', centimos: 1000, por_revisar: 0, comercio: 'TAMBO' };
+  const tercero: Movimiento = { ...pendiente, id: 'c', centimos: 300, por_revisar: 0, comercio: 'OXXO' };
+  jest.mocked(listarMovimientos).mockReturnValue([pendiente, otro, tercero]);
+  jest.mocked(borrarMovimiento).mockClear();
+  await render(<Movimientos />);
+
+  await fireEvent.press(screen.getByText('Seleccionar'));
+  await fireEvent.press(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'));
+  await fireEvent.press(screen.getByLabelText('TAMBO, − S/ 10.00'));
+  await fireEvent.press(screen.getByText('Borrar 2 movimientos'));
+  expect(borrarMovimiento).not.toHaveBeenCalled(); // todavía falta confirmar
+  await fireEvent.press(screen.getByText('Sí, borrar'));
+
+  expect(jest.mocked(borrarMovimiento).mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
+  expect(screen.queryByLabelText('TAMBO, − S/ 10.00')).toBeNull();
+  expect(screen.getByLabelText('OXXO, − S/ 3.00')).toBeTruthy();
+  expect(screen.getByText('Seleccionar')).toBeTruthy(); // vuelve al modo normal
+});
+
+test('mantener presionado un movimiento empieza a seleccionar con ese marcado', async () => {
+  jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
+  await render(<Movimientos />);
+  await fireEvent(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'), 'longPress');
+  expect(screen.getByText('Borrar 1 movimiento')).toBeTruthy();
+  expect(screen.getByRole('checkbox', { checked: true })).toBeTruthy();
+});
+
+test('cambiar de filtro deja de seleccionar, para no borrar lo que ya no se ve', async () => {
+  jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
+  await render(<Movimientos />);
+  await fireEvent(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'), 'longPress');
+  await fireEvent.press(screen.getByText('Entradas'));
+  expect(screen.queryByText(/^Borrar/)).toBeNull();
+  await fireEvent.press(screen.getByText('Todo'));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});
