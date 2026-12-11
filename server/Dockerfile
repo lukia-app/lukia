@@ -1,4 +1,4 @@
-# Imagen del servidor para Railway (o cualquier hosting de contenedores)
+# Imagen del servidor para Render (o cualquier hosting de contenedores)
 FROM rust:1-slim AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
