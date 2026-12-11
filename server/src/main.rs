@@ -36,6 +36,7 @@ fn app(estado: Estado) -> Router {
         .route("/cuenta", delete(auth::borrar_cuenta))
         .route("/sync", post(sync::sync))
         .route("/ia/interpretar", post(ia::interpretar))
+        .route("/ia/categorizar", post(ia::categorizar))
         .with_state(estado)
 }
 
@@ -396,5 +397,54 @@ mod tests {
             interpretar(&app, Some(&beto), "menu 8").await.0,
             StatusCode::OK
         );
+    }
+
+    async fn categorizar(app: &Router, token: &str, comercios: Value) -> (StatusCode, Value) {
+        let cuerpo = json!({ "comercios": comercios });
+        pedir(app, "POST", "/ia/categorizar", Some(token), Some(cuerpo)).await
+    }
+
+    #[sqlx::test]
+    async fn categorizar_usa_la_cache_y_pregunta_solo_lo_que_falta(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        sqlx::query("INSERT INTO comercio_categoria VALUES ('UBER TRIP', 'Pasajes')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let (s, r) = categorizar(&app, &t, json!(["uber trip", " Tambo ", "TAMBO"])).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(
+            r,
+            json!({ "categorias": ["Pasajes", "Comida y menú", "Comida y menú"] })
+        );
+        // lo nuevo quedó en la caché y lo de la caché no gasta cupo
+        assert_eq!(contar(&db, "comercio_categoria").await, 2);
+        let llamadas =
+            || sqlx::query_scalar::<_, i32>("SELECT llamadas FROM uso_ia").fetch_one(&db);
+        assert_eq!(llamadas().await.unwrap(), 1);
+        categorizar(&app, &t, json!(["TAMBO"])).await;
+        assert_eq!(llamadas().await.unwrap(), 1);
+    }
+
+    #[sqlx::test]
+    async fn categorizar_sin_ia_devuelve_null_y_valida(db: PgPool) {
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        let (s, r) = categorizar(&app, &t, json!(["FALLA SAC"])).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(r, json!({ "categorias": [null] }));
+        let veintiuno: Vec<String> = (0..21).map(|i| format!("C{i}")).collect();
+        for malo in [
+            json!([]),
+            json!(["  "]),
+            json!(["x".repeat(61)]),
+            json!(veintiuno),
+        ] {
+            assert_eq!(
+                categorizar(&app, &t, malo).await.0,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
     }
 }

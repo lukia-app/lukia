@@ -2,14 +2,21 @@ import * as SecureStore from 'expo-secure-store';
 import Storage from 'expo-sqlite/kv-store';
 import { router } from 'expo-router';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
-import { CLAVE_USUARIO, limpiarDatosLocales } from './datos/db';
+import { CLAVE_CORREOS, CLAVE_USUARIO, limpiarDatosLocales } from './datos/db';
 import { apagarRecordatorio } from './recordatorio';
 
 const API = process.env.EXPO_PUBLIC_API_URL;
 const CLAVE = 'token';
 
-// El ID del cliente Web hace que el id_token traiga como "aud" lo que el servidor espera
-GoogleSignin.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID });
+export const GMAIL = 'https://www.googleapis.com/auth/gmail.readonly';
+
+/**
+ * El ID del cliente Web hace que el id_token traiga como "aud" lo que el servidor espera.
+ * Con permiso de Gmail, se pide también aquí: la entrada en silencio solo trae los permisos configurados.
+ */
+export const configurarGoogle = (gmail: boolean) =>
+  GoogleSignin.configure({ webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, scopes: gmail ? [GMAIL] : [] });
+configurarGoogle(Storage.getItemSync(CLAVE_CORREOS) === 'si');
 
 /** El token de LukIA va en el almacén cifrado del celular, no en los ajustes. */
 export const tokenActual = () => SecureStore.getItem(CLAVE);
@@ -68,6 +75,7 @@ async function olvidarSesion() {
   apagarRecordatorio().catch(console.warn);
   // la próxima vez deja elegir otra cuenta; si Google falla, la sesión de LukIA ya se cerró igual
   await GoogleSignin.signOut().catch(console.warn);
+  configurarGoogle(false);
 }
 
 /**
