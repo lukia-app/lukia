@@ -32,8 +32,15 @@ const sinTildes = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '');
 
 // "S/ 1,250.50", "S/.12", "S/ 8" (solo soles: un aviso en dólares no se entiende y se ignora)
 const MONTO = /S\/\.?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?/i;
-const ENTRA = /\b(recibiste|has recibido|monto recibido|te yape|te plin|te envio|te enviaron|te transfiri|te deposit|te pag|abono|deposito a tu|devolucion)/;
-const SALE = /\b(monto enviado|pagaste|yapeaste|acabas de yapear|monto de yapeo|plineaste|enviaste|transferiste|consumo|compra|retiro|retiraste|cargo|debito)/;
+// Solo cuenta lo que tiene forma de comprobante: verbos en pasado ("te yapeo", no "te yapeamos") y palabras
+// como "compra" solo pegadas al monto ("consumo de S/ 25"); los anuncios ("compra y gana S/ 20") no la tienen
+const PEGADO = String.raw`\s+(?:de|por)\s+s\/`;
+const ENTRA = new RegExp(
+  String.raw`\b(recibiste|has recibido|monto recibido|te yapeo|te plineo|te envio|te enviaron|te transfirio|te deposito|te pago|(?:abono|deposito|devolucion)${PEGADO})`,
+);
+const SALE = new RegExp(
+  String.raw`\b(monto enviado|pagaste|yapeaste|acabas de yapear|monto de yapeo|plineaste|enviaste|transferiste|retiraste|realizaste una? (?:consumo|compra|retiro|pago|cargo)|(?:consumo|compra|retiro|cargo|debito)${PEGADO})`,
+);
 // Un "consumo" con tarjeta en "PLIN-NOMBRE" o "YAPE-NOMBRE" es un pago a una persona
 const A_PERSONA = /^(PLIN|YAPE)-\s*(.+)$/i;
 // Lo que sigue a "en" en un consumo: "consumo de S/ 25.00 en TAMBO SAN ISIDRO." → comercio
@@ -69,7 +76,8 @@ export function leerAviso(aviso: Aviso): AvisoLeido | null {
     const metodoPersona = aPersona[1].toLowerCase() as 'plin' | 'yape';
     return { tipo, centimos, metodo: metodoPersona, comercio: null, contraparte: aPersona[2].trim(), dudoso: entra === sale };
   }
-  const persona = lugar
+  // con tarjeta la persona solo sale de "PLIN-…"/"YAPE-…": si no, "Tarjeta de Débito BCP" parece un nombre
+  const persona = lugar || metodo === 'tarjeta'
     ? null
     : (PERSONA_ANTES.exec(aviso.texto)?.[1] ?? PERSONA_DESPUES.exec(aviso.texto.slice(m.index ?? 0))?.[1] ?? null);
 

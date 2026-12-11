@@ -40,7 +40,8 @@ export async function procesarAvisos(): Promise<number> {
       continue;
     }
     const leido = leerAviso(aviso);
-    if (!leido) continue;
+    // sin "pagaste"/"recibiste" claro suele ser publicidad, igual que en los correos
+    if (!leido || leido.dudoso) continue;
     const huella = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, textoDeHuella(aviso, leido.centimos));
     listos.push({ huella, aviso, leido });
   }

@@ -29,6 +29,37 @@ test('si no dice si entró o salió, queda dudoso', () => {
   expect(leerAviso(aviso(bcp, 'BCP', 'Movimiento de S/ 5.00'))).toMatchObject({ tipo: 'gasto', dudoso: true });
 });
 
+test('los anuncios con monto quedan dudosos (no se anotan)', () => {
+  const anuncios = [
+    ['BCP', 'Compra con tu tarjeta y gana S/ 20 de cashback'],
+    ['Yape', 'Yapea S/ 50 en tiendas y participa en el sorteo'],
+    ['Interbank', 'Te devolvemos hasta S/ 30 en tus compras de diciembre'],
+    ['BBVA', 'Tienes un préstamo preaprobado de S/ 5,000. Solicítalo hoy'],
+    ['Yape', 'Te pagamos S/ 10 por cada amigo que invites'],
+    ['BCP', 'Retiro sin tarjeta desde S/ 20: hazlo en la app'],
+  ];
+  for (const [titulo, texto] of anuncios) expect(leerAviso(aviso(bcp, titulo, texto))).toMatchObject({ dudoso: true });
+});
+
+// Captura real del 11/12/2026
+test('anuncio real de Yape ofreciendo un crédito: queda dudoso', () => {
+  const texto =
+    '¡Pide un Crédito Yape de hasta S/.4,000! Solicítalo en la sección Créditos de tu app y elige en cuántas cuotas pagarlo. *Sujeto a evaluación crediticia.';
+  expect(leerAviso(aviso(yape, '¡Obtén dinero extra!', texto))).toMatchObject({ dudoso: true });
+});
+
+test('correo real de BCP: retiro en un agente', () => {
+  const texto =
+    'Hola Ana, Realizaste un retiro de S/ 20.00 con tu Tarjeta de Débito BCP en un Agente BCP. Por tu seguridad, te enviamos los datos de tu operación.';
+  expect(leerAviso(aviso('gmail', '', texto))).toMatchObject({ tipo: 'gasto', centimos: 2000, dudoso: false, contraparte: null });
+});
+
+test('las palabras sueltas cuentan pegadas al monto o tras "realizaste"', () => {
+  expect(leerAviso(aviso(bcp, 'BCP', 'Abono de S/ 100.00 en tu cuenta'))).toMatchObject({ tipo: 'ingreso', dudoso: false });
+  expect(leerAviso(aviso(bcp, 'BCP', 'Consumo por S/ 12.00 en PLAZA VEA'))).toMatchObject({ tipo: 'gasto', dudoso: false });
+  expect(leerAviso(aviso(bcp, 'BCP', 'Realizaste un retiro de S/ 200.00'))).toMatchObject({ tipo: 'gasto', dudoso: false });
+});
+
 test('categoría: comercio conocido, persona recordada y lo que hay que revisar', () => {
   const base = { tipo: 'gasto' as const, centimos: 100, metodo: 'tarjeta' as const, comercio: null, contraparte: null, dudoso: false };
   expect(categoriaDeAviso({ ...base, comercio: 'TAMBO SAN ISIDRO' }, null)).toEqual({ categoria: 'Comida y menú', porRevisar: false });
