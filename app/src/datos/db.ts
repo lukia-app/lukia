@@ -1,0 +1,373 @@
+import * as Crypto from 'expo-crypto';
+import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
+import Storage from 'expo-sqlite/kv-store';
+import LukiaNotificaciones from '../../modules/lukia-notificaciones';
+import { categoriaDeAviso, type Aviso, type AvisoLeido } from '../avisos';
+import type { Movimiento } from '../movimientos';
+
+// Cada texto es una versión; nunca se edita una ya publicada, se agrega otra al final.
+const MIGRACIONES = [
+  `CREATE TABLE movimientos (
+    id TEXT PRIMARY KEY NOT NULL,
+    tipo TEXT NOT NULL CHECK (tipo IN ('gasto', 'ingreso')),
+    centimos INTEGER NOT NULL CHECK (centimos > 0),
+    categoria TEXT NOT NULL,
+    metodo TEXT NOT NULL CHECK (metodo IN ('yape', 'plin', 'tarjeta', 'efectivo', 'otro')),
+    origen TEXT NOT NULL CHECK (origen IN ('notificacion', 'frase', 'manual', 'captura')),
+    comercio TEXT,
+    nota TEXT,
+    contraparte TEXT,
+    fecha TEXT NOT NULL,
+    huella TEXT,
+    actualizado_en TEXT NOT NULL,
+    borrado INTEGER NOT NULL DEFAULT 0,
+    por_revisar INTEGER NOT NULL DEFAULT 0,
+    pendiente_sync INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX movimientos_fecha ON movimientos (fecha);
+  CREATE TABLE contrapartes_locales (nombre TEXT PRIMARY KEY NOT NULL, categoria_preferida TEXT NOT NULL);
+  CREATE TABLE avisos_procesados (huella TEXT PRIMARY KEY NOT NULL);`,
+  // shortcut: los pases entre cuentas propias solo viven en el celular; si hacen falta en otro, sincronizarlos
+  'CREATE TABLE pases_propios (fecha TEXT NOT NULL, centimos INTEGER NOT NULL);',
+];
+
+type GastoViejo = { centimos: number; descripcion: string; fecha: number };
+const MAX_CENTIMOS = 2 ** 31 - 1; // el servidor guarda los céntimos en un integer de Postgres
+
+/**
+ * Convierte los gastos de la versión 1.0 (guardados en kv-store) en filas de movimientos.
+ * Devuelve null si el texto no se puede leer; las entradas sueltas inválidas se saltan.
+ */
+export function gastosViejosAFilas(texto: string | null, nuevoId: () => string) {
+  let gastos: unknown;
+  try {
+    gastos = JSON.parse(texto ?? '[]');
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(gastos)) return null;
+  return gastos
+    .filter(
+      (g: Partial<GastoViejo>): g is GastoViejo =>
+        Number.isSafeInteger(g?.centimos) && g.centimos! > 0 && g.centimos! <= MAX_CENTIMOS &&
+        typeof g.descripcion === 'string' && Number.isFinite(g.fecha),
+    )
+    .map((g) => {
+      const fecha = new Date(g.fecha).toISOString();
+      // el servidor rechaza notas de más de 500 letras, y una sola fila rechazada traba toda la sincronización
+      return [nuevoId(), g.centimos, [...g.descripcion].slice(0, 500).join(''), fecha, fecha];
+    });
+}
+
+export function migrar(db: SQLiteDatabase): void {
+  const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  for (let v = version; v < MIGRACIONES.length; v++) {
+    db.withTransactionSync(() => {
+      db.execSync(MIGRACIONES[v]);
+      db.execSync(`PRAGMA user_version = ${v + 1}`);
+    });
+  }
+}
+
+const HUELLA_V1 = 'v1:importado';
+const GASTOS_V1 = 'gastos';
+// Claves de kv-store que se borran con los datos
+export const CLAVE_CURSOR = 'sync:cursor';
+export const CLAVE_USUARIO = 'usuario'; // de quién son los datos del celular
+export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuario y no se sincroniza
+export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
+export const CLAVE_CORREOS = 'leer:correos'; // 'si' si dio permiso para leer los correos del banco
+export const CLAVE_CORREOS_VISTOS = 'correos:vistos'; // ids de Gmail ya revisados, para no bajarlos otra vez
+
+/**
+ * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
+ * Si lo viejo está dañado no se marca nada y se reintenta al abrir. Solo se borra con `limpiarDatosLocales`.
+ */
+export function importarGastosViejos(db: SQLiteDatabase): void {
+  if (db.getFirstSync('SELECT 1 FROM movimientos WHERE huella = ? LIMIT 1', HUELLA_V1)) return;
+  const filas = gastosViejosAFilas(Storage.getItemSync(GASTOS_V1), Crypto.randomUUID);
+  if (!filas?.length) return;
+  db.withTransactionSync(() => {
+    for (const fila of filas) {
+      db.runSync(
+        `INSERT INTO movimientos (id, tipo, centimos, categoria, metodo, origen, nota, fecha, actualizado_en, huella)
+         VALUES (?, 'gasto', ?, 'Otros', 'otro', 'manual', ?, ?, ?, ?)`,
+        ...fila, HUELLA_V1,
+      );
+    }
+  });
+}
+
+let abierta: SQLiteDatabase | null = null;
+
+export function db(): SQLiteDatabase {
+  if (!abierta) {
+    const nueva = openDatabaseSync('lukia.db');
+    migrar(nueva);
+    importarGastosViejos(nueva);
+    abierta = nueva; // solo se guarda si migró bien; si falló, se reintenta en la próxima llamada
+  }
+  return abierta;
+}
+
+const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar';
+
+export function listarMovimientos(limite = 500): Movimiento[] {
+  return db().getAllSync<Movimiento>(
+    `SELECT ${COLUMNAS} FROM movimientos WHERE borrado = 0 ORDER BY fecha DESC LIMIT ?`,
+    limite,
+  );
+}
+
+/** Entradas y salidas desde `desde`. */
+export function totalesDesde(desde: Date): { entradas: number; salidas: number } {
+  const fila = db().getFirstSync<{ entradas: number | null; salidas: number | null }>(
+    `SELECT SUM(CASE WHEN tipo = 'ingreso' THEN centimos END) AS entradas,
+            SUM(CASE WHEN tipo = 'gasto' THEN centimos END) AS salidas
+     FROM movimientos WHERE borrado = 0 AND fecha >= ?`,
+    desde.toISOString(),
+  );
+  return { entradas: fila?.entradas ?? 0, salidas: fila?.salidas ?? 0 };
+}
+
+const inicioDelMes = (hoy: Date) => new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+
+/** Entradas y salidas desde el primer día del mes local de `hoy`. */
+export function totalesDelMes(hoy = new Date()): { entradas: number; salidas: number } {
+  return totalesDesde(inicioDelMes(hoy));
+}
+
+export function primerMovimiento(): Date | null {
+  const fecha = db().getFirstSync<{ fecha: string | null }>('SELECT MIN(fecha) AS fecha FROM movimientos WHERE borrado = 0')?.fecha;
+  return fecha ? new Date(fecha) : null;
+}
+
+/** Gasto del mes de `hoy` por categoría, de la que más tiene a la que menos. */
+export function gastosPorCategoria(hoy = new Date()): { categoria: string; centimos: number }[] {
+  return db().getAllSync<{ categoria: string; centimos: number }>(
+    `SELECT categoria, SUM(centimos) AS centimos FROM movimientos
+     WHERE borrado = 0 AND tipo = 'gasto' AND fecha >= ? AND fecha < ?
+     GROUP BY categoria ORDER BY centimos DESC`,
+    inicioDelMes(hoy).toISOString(), new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString(),
+  );
+}
+
+/** Gasto de cada día del mes local de `hoy`; la posición 0 es el día 1. */
+export function gastosPorDia(hoy = new Date()): number[] {
+  const desde = inicioDelMes(hoy);
+  const hasta = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+  const dias = Array<number>(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate()).fill(0);
+  // se agrupa aquí y no en SQL porque las fechas están en UTC y el día es el local
+  const filas = db().getAllSync<{ fecha: string; centimos: number }>(
+    `SELECT fecha, centimos FROM movimientos WHERE borrado = 0 AND tipo = 'gasto' AND fecha >= ? AND fecha < ?`,
+    desde.toISOString(), hasta.toISOString(),
+  );
+  for (const f of filas) dias[new Date(f.fecha).getDate() - 1] += f.centimos;
+  return dias;
+}
+
+/** El último saldo que escribió el usuario, o null si nunca escribió uno (o está dañado). */
+export function leerSaldo(): { centimos: number; fecha: string } | null {
+  try {
+    const saldo = JSON.parse(Storage.getItemSync(CLAVE_SALDO) ?? 'null');
+    return Number.isSafeInteger(saldo?.centimos) && typeof saldo.fecha === 'string' ? saldo : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardarSaldo(centimos: number): void {
+  Storage.setItemSync(CLAVE_SALDO, JSON.stringify({ centimos, fecha: new Date().toISOString() }));
+}
+
+/** Guarda un movimiento nuevo (de hoy si no trae fecha), pendiente de subir. Devuelve su id. */
+export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'> & { fecha?: string; huella?: string }): string {
+  const id = Crypto.randomUUID();
+  const ahora = new Date().toISOString();
+  db().runSync(
+    `INSERT INTO movimientos (id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha,
+       huella, actualizado_en, por_revisar, pendiente_sync)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    id, m.tipo, m.centimos, m.categoria, m.metodo, m.origen, m.comercio, m.nota, m.contraparte, m.fecha ?? ahora,
+    m.huella ?? null, ahora, m.por_revisar,
+  );
+  return id;
+}
+
+const TRES_MINUTOS = 3 * 60_000;
+
+/**
+ * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
+ * por otra app (mismo monto y dirección a ± 3 minutos). Una salida a una persona con `nombrePropio` (el nombre
+ * del usuario, en mayúsculas y sin tildes) es un pase entre cuentas propias: no es gasto ni ingreso, se anota en
+ * `pases_propios` y su entrada (mismo monto a ± 3 minutos, llegue antes o después) tampoco se guarda.
+ * Devuelve cuántos movimientos creó.
+ */
+export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: AvisoLeido }[], nombrePropio: string | null): number {
+  const base = db();
+  let nuevos = 0;
+  base.withTransactionSync(() => {
+    for (const { huella, aviso, leido } of avisos) {
+      if (base.runSync('INSERT OR IGNORE INTO avisos_procesados (huella) VALUES (?)', huella).changes === 0) continue;
+      const desde = new Date(aviso.hora - TRES_MINUTOS).toISOString();
+      const hasta = new Date(aviso.hora + TRES_MINUTOS).toISOString();
+      const repetido = base.getFirstSync(
+        `SELECT 1 FROM movimientos WHERE origen = 'notificacion' AND tipo = ? AND centimos = ?
+           AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1 LIMIT 1`,
+        leido.tipo, leido.centimos, desde, hasta, `${aviso.app}:`,
+      );
+      if (repetido) continue;
+      const hayPase = () =>
+        base.getFirstSync('SELECT 1 FROM pases_propios WHERE centimos = ? AND fecha BETWEEN ? AND ?', leido.centimos, desde, hasta);
+      // Plata a tu nombre: es un pase aunque la entrada nunca avise (Yape no avisa montos chicos).
+      // shortcut: compara solo el primer nombre; si se confunde con otra persona, comparar también el apellido
+      if (leido.tipo === 'gasto' && nombrePropio && leido.contraparte?.toUpperCase().startsWith(nombrePropio)) {
+        if (hayPase()) continue; // el mismo pase avisado por otra app
+        base.runSync(
+          `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
+           WHERE id = (SELECT id FROM movimientos WHERE origen = 'notificacion' AND borrado = 0 AND tipo = 'ingreso'
+             AND centimos = ? AND fecha BETWEEN ? AND ? LIMIT 1)`,
+          new Date().toISOString(), leido.centimos, desde, hasta,
+        );
+        base.runSync('INSERT INTO pases_propios (fecha, centimos) VALUES (?, ?)', new Date(aviso.hora).toISOString(), leido.centimos);
+        continue;
+      }
+      // la entrada de un pase que ya se anotó
+      if (leido.tipo === 'ingreso' && hayPase()) continue;
+      const recordada = leido.contraparte
+        ? (base.getFirstSync<{ categoria_preferida: string }>(
+            'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
+          )?.categoria_preferida ?? null)
+        : null;
+      const { categoria, porRevisar } = categoriaDeAviso(leido, recordada);
+      guardarMovimiento({
+        tipo: leido.tipo, centimos: leido.centimos, categoria, metodo: leido.metodo, origen: 'notificacion',
+        comercio: leido.comercio, nota: null, contraparte: leido.contraparte, por_revisar: porRevisar ? 1 : 0,
+        fecha: new Date(aviso.hora).toISOString(), huella: `${aviso.app}:${huella}`,
+      });
+      nuevos++;
+    }
+  });
+  return nuevos;
+}
+
+/** Plata que pasó entre cuentas propias: se muestra aparte y no cuenta como gasto ni ingreso. */
+export function listarPases(limite = 100): { fecha: string; centimos: number }[] {
+  return db().getAllSync('SELECT fecha, centimos FROM pases_propios ORDER BY fecha DESC LIMIT ?', limite);
+}
+
+/** Comercios de avisos que esperan categoría, para preguntarle al servidor. */
+export function comerciosPorRevisar(limite: number): string[] {
+  return db()
+    .getAllSync<{ comercio: string }>(
+      `SELECT DISTINCT comercio FROM movimientos
+       WHERE por_revisar = 1 AND borrado = 0 AND origen = 'notificacion' AND comercio IS NOT NULL LIMIT ?`,
+      limite,
+    )
+    .map((f) => f.comercio);
+}
+
+/** Pone la categoría que llegó a los movimientos de ese comercio que seguían por revisar. */
+export function ponerCategoriaDeComercio(comercio: string, categoria: string): number {
+  return db().runSync(
+    `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ?
+     WHERE comercio = ? AND por_revisar = 1 AND borrado = 0 AND origen = 'notificacion'`,
+    categoria, new Date().toISOString(), comercio,
+  ).changes;
+}
+
+/** Cambia la categoría y, si es de una persona, la recuerda en el celular para sus próximos avisos. */
+export function cambiarCategoria(id: string, categoria: string): void {
+  const base = db();
+  base.withTransactionSync(() => {
+    base.runSync(
+      `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,
+      categoria, new Date().toISOString(), id,
+    );
+    base.runSync(
+      `INSERT INTO contrapartes_locales (nombre, categoria_preferida)
+       SELECT contraparte, categoria FROM movimientos WHERE id = ? AND contraparte IS NOT NULL
+       ON CONFLICT (nombre) DO UPDATE SET categoria_preferida = excluded.categoria_preferida`,
+      id,
+    );
+  });
+}
+
+/** Lo marca borrado (no lo quita) para que el borrado también llegue al servidor. */
+export function borrarMovimiento(id: string): void {
+  db().runSync(
+    'UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ? WHERE id = ?',
+    new Date().toISOString(), id,
+  );
+}
+
+/** Un movimiento como viaja a /sync: sin `contraparte` ni `por_revisar`, que solo viven en el celular. */
+export type FilaSync = Omit<Movimiento, 'contraparte' | 'por_revisar'> & {
+  huella: string | null;
+  actualizado_en: string;
+  borrado: boolean;
+};
+
+const CAMPOS_SYNC = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, fecha, huella, actualizado_en, borrado';
+
+export function pendientesDeSubir(limite: number): FilaSync[] {
+  return db()
+    .getAllSync<Omit<FilaSync, 'borrado'> & { borrado: number }>(
+      `SELECT ${CAMPOS_SYNC} FROM movimientos WHERE pendiente_sync = 1 LIMIT ?`,
+      limite,
+    )
+    .map((f) => ({ ...f, borrado: !!f.borrado }));
+}
+
+export function contarPendientes(): number {
+  return db().getFirstSync<{ n: number }>('SELECT count(*) AS n FROM movimientos WHERE pendiente_sync = 1')?.n ?? 0;
+}
+
+/**
+ * Marca lo subido y guarda lo que llegó del servidor, todo junto.
+ * Solo se marca lo que no se editó mientras viajaba, y lo que llega solo pisa si es más nuevo.
+ * Devuelve cuántas filas cambiaron por lo que llegó (el servidor también devuelve lo recién subido).
+ */
+export function aplicarSync(subidas: FilaSync[], llegadas: FilaSync[]): number {
+  const base = db();
+  let cambiadas = 0;
+  base.withTransactionSync(() => {
+    for (const s of subidas) {
+      base.runSync('UPDATE movimientos SET pendiente_sync = 0 WHERE id = ? AND actualizado_en = ?', s.id, s.actualizado_en);
+    }
+    for (const l of llegadas) {
+      cambiadas += base.runSync(
+        `INSERT INTO movimientos (${CAMPOS_SYNC}, pendiente_sync) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+         ON CONFLICT (id) DO UPDATE SET
+           tipo = excluded.tipo, centimos = excluded.centimos, categoria = excluded.categoria, metodo = excluded.metodo,
+           origen = excluded.origen, comercio = excluded.comercio, nota = excluded.nota, fecha = excluded.fecha,
+           huella = excluded.huella, actualizado_en = excluded.actualizado_en, borrado = excluded.borrado, pendiente_sync = 0,
+           -- si otro celular le cambió la categoría, ya está revisado
+           por_revisar = CASE WHEN excluded.categoria <> movimientos.categoria THEN 0 ELSE movimientos.por_revisar END
+         WHERE excluded.actualizado_en > movimientos.actualizado_en`,
+        // el servidor manda las fechas en otro formato; se guardan como toISOString para poder compararlas como texto
+        l.id, l.tipo, l.centimos, l.categoria, l.metodo, l.origen, l.comercio, l.nota,
+        new Date(l.fecha).toISOString(), l.huella, new Date(l.actualizado_en).toISOString(), l.borrado ? 1 : 0,
+      ).changes;
+    }
+  });
+  return cambiadas;
+}
+
+/** Deja el celular como recién instalado (salvo tema y apps leídas): al cerrar sesión o borrar la cuenta. */
+export function limpiarDatosLocales(): void {
+  // Lo de la 1.0 primero (para que no se reimporte) y la marca de dueño al final:
+  // si se corta a la mitad, la próxima cuenta que entre igual limpia lo que quedó
+  Storage.removeItemSync(GASTOS_V1);
+  LukiaNotificaciones?.vaciarCola(); // los avisos que esperan son de la cuenta que sale
+  const base = db();
+  base.withTransactionSync(() =>
+    base.execSync('DELETE FROM movimientos; DELETE FROM contrapartes_locales; DELETE FROM avisos_procesados; DELETE FROM pases_propios;'),
+  );
+  Storage.removeItemSync(CLAVE_CURSOR);
+  Storage.removeItemSync(CLAVE_SALDO);
+  Storage.removeItemSync(CLAVE_COMERCIOS);
+  Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
+  Storage.removeItemSync(CLAVE_CORREOS_VISTOS);
+  Storage.removeItemSync(CLAVE_USUARIO);
+}

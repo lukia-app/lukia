@@ -1,0 +1,213 @@
+import { useCallback, useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
+import { FilaMovimiento } from '../../componentes/FilaMovimiento';
+import { HojaInferior } from '../../componentes/HojaInferior';
+import { Texto } from '../../componentes/Texto';
+import { categoriasDe, IconoCategoria } from '../../categorias';
+import { borrarMovimiento, cambiarCategoria, listarMovimientos, listarPases } from '../../datos/db';
+import { sincronizar, useRecargar } from '../../datos/sync';
+import { formatearMonto, montoConSigno } from '../../montos';
+import { agruparPorDia, FECHA_LARGA, filtrar, HORA, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
+import { useTema } from '../../tema';
+
+const FILTROS: [Filtro, string][] = [
+  ['todo', 'Todo'],
+  ['entra', 'Entradas'],
+  ['sale', 'Salidas'],
+];
+
+export default function Movimientos() {
+  const { c } = useTema();
+  const [todos, setTodos] = useState<Movimiento[]>([]);
+  const [pases, setPases] = useState<{ fecha: string; centimos: number }[]>([]);
+  const [filtro, setFiltro] = useState<Filtro | 'pases'>('todo');
+  const [abierto, setAbierto] = useState<Movimiento | null>(null);
+  const [categoria, setCategoria] = useState('');
+  // null: modo normal; un Set: marcando movimientos para borrar varios a la vez
+  const [marcados, setMarcados] = useState<Set<string> | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+
+  const cargar = useCallback(() => {
+    setTodos(listarMovimientos());
+    setPases(listarPases());
+  }, []);
+  useRecargar(cargar);
+
+  const porRevisar = useMemo(() => filtrar(todos, 'revisar').length, [todos]);
+  // Si se revisó lo último pendiente, el chip "Revisar" desaparece: se vuelve a mostrar todo.
+  const filtroVisible = filtro === 'revisar' && porRevisar === 0 ? 'todo' : filtro;
+  const dias = useMemo(
+    () => (filtroVisible === 'pases' ? [] : agruparPorDia(filtrar(todos, filtroVisible))),
+    [todos, filtroVisible],
+  );
+
+  function abrir(m: Movimiento) {
+    setAbierto(m);
+    setCategoria(m.por_revisar ? '' : m.categoria);
+  }
+
+  function guardar() {
+    if (abierto && categoria) {
+      cambiarCategoria(abierto.id, categoria);
+      setTodos((lista) => lista.map((m) => (m.id === abierto.id ? { ...m, categoria, por_revisar: 0 } : m)));
+      sincronizar();
+    }
+    setAbierto(null);
+  }
+
+  // para lo que la lectura automática leyó mal (publicidad, pagos de otra cuenta)
+  function borrar() {
+    if (abierto) {
+      borrarMovimiento(abierto.id);
+      setTodos((lista) => lista.filter((m) => m.id !== abierto.id));
+      sincronizar();
+    }
+    setAbierto(null);
+  }
+
+  // al cambiar de filtro se deja de seleccionar: no se borra lo que ya no se ve
+  function cambiarFiltro(f: Filtro | 'pases') {
+    setFiltro(f);
+    setMarcados(null);
+  }
+
+  function marcar(id: string) {
+    setMarcados((antes) => {
+      const nuevos = new Set(antes);
+      if (!nuevos.delete(id)) nuevos.add(id);
+      return nuevos;
+    });
+  }
+
+  function borrarMarcados() {
+    if (marcados) {
+      marcados.forEach(borrarMovimiento);
+      setTodos((lista) => lista.filter((m) => !marcados.has(m.id)));
+      sincronizar();
+    }
+    setConfirmar(false);
+    setMarcados(null);
+  }
+
+  const cuantos = marcados?.size ?? 0;
+  const nMovimientos = cuantos === 1 ? '1 movimiento' : `${cuantos} movimientos`;
+
+  return (
+    <Pantalla>
+      <Titulo>Movimientos</Titulo>
+      <View accessibilityLabel="Filtrar" className="flex-row flex-wrap gap-2">
+        {FILTROS.map(([valor, texto]) => (
+          <Chip key={valor} texto={texto} activo={filtroVisible === valor} onPress={() => cambiarFiltro(valor)} />
+        ))}
+        {porRevisar > 0 && (
+          <Chip texto={`Revisar ${porRevisar}`} revisar activo={filtroVisible === 'revisar'} onPress={() => cambiarFiltro('revisar')} />
+        )}
+        {pases.length > 0 && (
+          <Chip texto="Entre tus cuentas" activo={filtroVisible === 'pases'} onPress={() => cambiarFiltro('pases')} />
+        )}
+        {filtroVisible !== 'pases' && dias.length > 0 && (
+          <Chip
+            texto={marcados ? 'Cancelar' : 'Seleccionar'}
+            activo={!!marcados}
+            onPress={() => setMarcados(marcados ? null : new Set())}
+          />
+        )}
+      </View>
+      {marcados && (
+        <Boton
+          texto={cuantos ? `Borrar ${nMovimientos}` : 'Toca los que quieras borrar'}
+          onPress={() => setConfirmar(true)}
+          desactivado={!cuantos}
+        />
+      )}
+      {filtroVisible === 'pases' && (
+        <View className="gap-2">
+          <Texto tono="suave" className="text-sm">
+            Plata que pasó de una cuenta tuya a otra. No cuenta como gasto ni como ingreso.
+          </Texto>
+          {pases.map((p, i) => (
+            <View key={i} className="flex-row items-center justify-between rounded-2xl border border-borde bg-tarjeta px-3 py-3">
+              <Texto className="text-[15px]">
+                {FECHA_LARGA.format(new Date(p.fecha))} · {HORA.format(new Date(p.fecha))}
+              </Texto>
+              <Texto tono="suave" peso="negrita" className="text-[15px]" numeros>
+                {formatearMonto(p.centimos)}
+              </Texto>
+            </View>
+          ))}
+        </View>
+      )}
+      {filtroVisible !== 'pases' && dias.length === 0 && (
+        <Texto tono="suave" className="text-base">
+          {todos.length === 0
+            ? 'Aún no hay movimientos. Cuando pagues o te paguen, aparecerán aquí.'
+            : 'No hay movimientos con este filtro.'}
+        </Texto>
+      )}
+      {dias.map((dia) => (
+        <View key={dia.clave} className="gap-2">
+          <View className="mt-1 flex-row justify-between">
+            <Texto tono="suave" peso="negrita" className="text-[13px] tracking-wide">
+              {dia.titulo}
+            </Texto>
+            <Texto tono="suave" peso="negrita" className="text-[13px]" numeros>
+              {[dia.salidas && `− ${formatearMonto(dia.salidas)}`, dia.entradas && `+ ${formatearMonto(dia.entradas)}`]
+                .filter(Boolean)
+                .join(' · ')}
+            </Texto>
+          </View>
+          {dia.movimientos.map((m) => (
+            <FilaMovimiento
+              key={m.id}
+              movimiento={m}
+              pista={marcados ? undefined : 'Cambiar la categoría. Mantén presionado para elegir varios'}
+              seleccionada={marcados ? marcados.has(m.id) : undefined}
+              onPress={() => (marcados ? marcar(m.id) : abrir(m))}
+              onLongPress={() => (marcados ? marcar(m.id) : setMarcados(new Set([m.id])))}
+            />
+          ))}
+        </View>
+      ))}
+
+      <HojaInferior visible={!!abierto} onCerrar={() => setAbierto(null)}>
+        {abierto && (
+          <>
+            <View className="flex-row items-center gap-3">
+              <View className="h-11 w-11 items-center justify-center rounded-xl bg-alta">
+                <IconoCategoria categoria={abierto.por_revisar ? null : abierto.categoria} color={c.brillo} />
+              </View>
+              <Texto peso="negrita" className="flex-1 text-lg" numberOfLines={1} accessibilityRole="header">
+                {nombreDeMovimiento(abierto)}
+              </Texto>
+              <Texto tono={abierto.tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-lg" numeros>
+                {montoConSigno(abierto.tipo, abierto.centimos)}
+              </Texto>
+            </View>
+            <Texto peso="negrita" className="text-sm">
+              ¿En qué fue?
+            </Texto>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Categoría" className="flex-row flex-wrap gap-2">
+              {categoriasDe(abierto.tipo).map((nombre) => (
+                <Chip key={nombre} rol="radio" texto={nombre} activo={categoria === nombre} onPress={() => setCategoria(nombre)} />
+              ))}
+            </View>
+            <Boton texto="Guardar" onPress={guardar} desactivado={!categoria} />
+            <Boton variante="secundario" texto="Borrar este movimiento" onPress={borrar} />
+          </>
+        )}
+      </HojaInferior>
+
+      <HojaInferior visible={confirmar} onCerrar={() => setConfirmar(false)}>
+        <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+          ¿Borrar {nMovimientos}?
+        </Texto>
+        <Texto tono="suave" className="text-sm leading-5">
+          Se borran de tu lista y de tus reportes. No se puede deshacer.
+        </Texto>
+        <Boton texto="Sí, borrar" onPress={borrarMarcados} />
+        <Boton variante="secundario" texto="Cancelar" onPress={() => setConfirmar(false)} />
+      </HojaInferior>
+    </Pantalla>
+  );
+}

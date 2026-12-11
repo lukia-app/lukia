@@ -3,11 +3,27 @@ name: CI server
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 jobs:
   server:
     runs-on: ubuntu-latest
+    # Postgres real para las pruebas con #[sqlx::test]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lukia
+          POSTGRES_PASSWORD: lukia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://lukia:lukia@localhost:5432/lukia
     defaults:
       run:
         working-directory: server
@@ -20,5 +36,5 @@ jobs:
         with:
           workspaces: server
       - run: cargo fmt --check
-      - run: cargo clippy -- -D warnings
+      - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
