@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowDownLeft, ArrowUpRight, Check, Sparkles, TriangleAlert, Wallet } from 'lucide-react-native';
+import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 import { calcularAlcance, type Alcance } from '../../alcanza';
+import { avisoDeLectura } from '../../avisos';
 import { Aviso, Boton, Campo, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
@@ -52,12 +54,14 @@ export default function Inicio() {
   const [hoja, setHoja] = useState(false);
   const [saldoEscrito, setSaldoEscrito] = useState('');
   const [errorSaldo, setErrorSaldo] = useState(false);
+  const [lectura, setLectura] = useState<string | null>(null);
 
   const cargar = useCallback(() => {
     const hoy = new Date();
     const mes = totalesDelMes(hoy);
     const saldo = leerSaldo();
     setUltimos(listarMovimientos(3));
+    if (LukiaNotificaciones) setLectura(avisoDeLectura(LukiaNotificaciones.tienePermiso(), LukiaNotificaciones.ultimoAviso()));
     setTotales(mes);
     setAlcance(
       calcularAlcance({
@@ -95,7 +99,7 @@ export default function Inicio() {
         </Texto>
         <Titulo>¿Me alcanza?</Titulo>
       </View>
-      {/* Sesión 6: aquí va el aviso si la lectura automática dejó de funcionar */}
+      {lectura && <Aviso texto={lectura} accion="Revisar" onAccion={() => router.push('/activar')} />}
       <View
         className="gap-2.5 rounded-[20px] border border-borde p-5"
         style={{

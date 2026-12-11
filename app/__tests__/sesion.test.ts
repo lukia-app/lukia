@@ -13,7 +13,8 @@ jest.mock('expo-secure-store', () => ({
 const mockKv = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
   __esModule: true,
-  default: { getItemSync: (k: string) => mockKv.get(k) ?? null, setItemSync: (k: string, v: string) => void mockKv.set(k, v) },
+  // "?." porque sesion.ts lee el kv al importarse, antes de que exista mockKv
+  default: { getItemSync: (k: string) => mockKv?.get(k) ?? null, setItemSync: (k: string, v: string) => void mockKv.set(k, v) },
 }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 jest.mock('../src/datos/db', () => ({ limpiarDatosLocales: jest.fn() }));

@@ -17,7 +17,7 @@ export type Movimiento = {
 // Crear un Intl.DateTimeFormat es caro en Hermes: se crean una vez.
 export const FECHA_LARGA = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
 const FECHA_CON_ANIO = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const HORA = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit' });
+export const HORA = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit' });
 
 export type Filtro = 'todo' | 'entra' | 'sale' | 'revisar';
 

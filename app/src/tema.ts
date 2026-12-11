@@ -13,7 +13,8 @@ const ESQUEMA = { sistema: 'unspecified', oscuro: 'dark', claro: 'light' } as co
 
 export function temaGuardado(): Preferencia {
   const valor = Storage.getItemSync('tema');
-  return valor === 'oscuro' || valor === 'claro' ? valor : 'sistema';
+  // claro por defecto (decisión del usuario, 11/12); "Sistema" queda solo si se elige en Ajustes
+  return valor === 'oscuro' || valor === 'sistema' ? valor : 'claro';
 }
 
 /** Cambia el tema de toda la app (y de los diálogos de Android) y lo recuerda. */
