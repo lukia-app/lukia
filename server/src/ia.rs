@@ -7,9 +7,18 @@ use serde_json::{Value, json};
 use crate::{Estado, auth::Sesion, error_db, sync::corto};
 
 const LIMITE_DIARIO: i32 = 20;
+const LIMITE_CHAT: i32 = 40;
 const MAX_TEXTO: usize = 200;
-const POR_PROVEEDOR: Duration = Duration::from_secs(6);
-const TOPE_CADENA: Duration = Duration::from_secs(13);
+/// Tiempo por proveedor y tope de toda la cadena para las frases y los comercios.
+const PLAZOS: Plazos = Plazos {
+    proveedor: Duration::from_secs(6),
+    cadena: Duration::from_secs(13),
+};
+
+pub struct Plazos {
+    pub proveedor: Duration,
+    pub cadena: Duration,
+}
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
 const SISTEMA: &str = r#"Convierte la frase de un universitario peruano sobre plata a json con las claves t s k m n.
@@ -67,7 +76,7 @@ enum Tipo {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Categoria {
+pub(crate) enum Categoria {
     Comida,
     Pasajes,
     Universidad,
@@ -104,7 +113,7 @@ pub struct Interpretacion {
 }
 
 /// Céntimos con la misma regla que `leerMonto` de la app: `^\d{1,6}([.,]\d{1,2})?$` y mayor que 0.
-fn leer_monto(texto: &str) -> Option<i32> {
+pub(crate) fn leer_monto(texto: &str) -> Option<i32> {
     let t = texto.trim();
     let (entero, decimal) = match t.split_once(['.', ',']) {
         Some(partes) => partes,
@@ -136,26 +145,34 @@ fn montos_de(frase: &str) -> Vec<i32> {
         }
     }
     // "8 y medio", "8 lucas y media"
-    if frase.to_lowercase().contains("medi") {
+    let minusculas = frase.to_lowercase();
+    if minusculas.contains("medi") {
         montos.extend(numeros.iter().filter(|n| *n % 100 == 0).map(|n| n + 50));
     }
+    // "2 mil", como palabra suelta: "milanesa 12" no es 12 mil
+    if minusculas
+        .split(|c: char| !c.is_alphabetic())
+        .any(|p| p == "mil")
+    {
+        montos.extend(numeros.iter().filter_map(|n| n.checked_mul(1000)));
+    }
     montos
+}
+
+/// El monto que dio la IA, en céntimos, si vale. Antiinvento: si el usuario escribió números,
+/// tiene que ser uno de ellos.
+pub(crate) fn monto_del_usuario(dicho: &str, monto: &str) -> Option<i32> {
+    let c = leer_monto(monto)?;
+    (!dicho.bytes().any(|b| b.is_ascii_digit()) || montos_de(dicho).contains(&c)).then_some(c)
 }
 
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
 fn validar(frase: &str, contenido: &str) -> Option<Interpretacion> {
     let s: Salida = serde_json::from_str(contenido).ok()?;
     let centimos = match &s.s {
-        Some(m) => Some(leer_monto(m)?),
+        Some(m) => Some(monto_del_usuario(frase, m)?),
         None => None,
     };
-    // Antiinvento: si el usuario escribió números, el monto tiene que ser uno de ellos
-    if let Some(c) = centimos
-        && frase.bytes().any(|b| b.is_ascii_digit())
-        && !montos_de(frase).contains(&c)
-    {
-        return None;
-    }
     if s.n.as_deref().is_some_and(|n| !corto(n, 40)) {
         return None;
     }
@@ -178,7 +195,7 @@ fn validar(frase: &str, contenido: &str) -> Option<Interpretacion> {
 }
 
 /// El nombre que guarda la app para una categoría de gasto; `None` si es de ingreso.
-fn nombre_de_gasto(k: Categoria) -> Option<&'static str> {
+pub(crate) fn nombre_de_gasto(k: Categoria) -> Option<&'static str> {
     use Categoria::*;
     Some(match k {
         Comida => "Comida y menú",
@@ -235,16 +252,13 @@ impl Proveedor {
     async fn pedir(
         &self,
         http: &reqwest::Client,
-        sistema: &str,
-        texto: &str,
+        mensajes: &[Value],
         max_tokens: u32,
+        tiempo: Duration,
     ) -> Result<String, String> {
         let mut cuerpo = json!({
             "model": self.modelo,
-            "messages": [
-                { "role": "system", "content": sistema },
-                { "role": "user", "content": texto },
-            ],
+            "messages": mensajes,
             "temperature": 0,
             "max_tokens": max_tokens,
             "stream": false,
@@ -256,6 +270,7 @@ impl Proveedor {
         let r = http
             .post(&self.url)
             .bearer_auth(&self.clave)
+            .timeout(tiempo)
             .json(&cuerpo)
             .send()
             .await
@@ -283,6 +298,14 @@ impl Proveedor {
         }
         Ok(contenido)
     }
+}
+
+/// Un pedido de una sola vuelta: las instrucciones fijas y el texto del usuario.
+fn dos(sistema: &str, texto: &str) -> [Value; 2] {
+    [
+        json!({ "role": "system", "content": sistema }),
+        json!({ "role": "user", "content": texto }),
+    ]
 }
 
 impl Ia {
@@ -327,20 +350,17 @@ impl Ia {
         }
         Ia::Real {
             proveedores,
-            http: reqwest::Client::builder()
-                .timeout(POR_PROVEEDOR)
-                .build()
-                .unwrap(),
+            http: reqwest::Client::new(),
         }
     }
 
     /// Prueba los proveedores en orden hasta que uno dé una respuesta que pase `validar`.
-    /// `None` si ninguno lo logra a tiempo.
-    async fn cadena<T>(
+    /// `None` si ninguno lo logra a tiempo. `mensajes` va tal cual como "messages" de OpenAI.
+    pub async fn cadena<T>(
         &self,
-        sistema: &str,
-        texto: &str,
+        mensajes: &[Value],
         max_tokens: u32,
+        plazos: &Plazos,
         validar: impl Fn(&str) -> Option<T>,
     ) -> Option<T> {
         let (proveedores, http) = match self {
@@ -351,7 +371,7 @@ impl Ia {
         let cadena = async {
             for p in proveedores {
                 let r = p
-                    .pedir(http, sistema, texto, max_tokens)
+                    .pedir(http, mensajes, max_tokens, plazos.proveedor)
                     .await
                     .and_then(|c| {
                         validar(&c).ok_or_else(|| "json que no pasa la validación".to_string())
@@ -363,10 +383,10 @@ impl Ia {
             }
             None
         };
-        tokio::time::timeout(TOPE_CADENA, cadena)
+        tokio::time::timeout(plazos.cadena, cadena)
             .await
             .unwrap_or_else(|_| {
-                eprintln!("ia: la cadena pasó los {} s", TOPE_CADENA.as_secs());
+                eprintln!("ia: la cadena pasó los {} s", plazos.cadena.as_secs());
                 None
             })
     }
@@ -383,7 +403,8 @@ impl Ia {
                 nota: None,
             });
         }
-        self.cadena(SISTEMA, texto, 60, |c| validar(texto, c)).await
+        self.cadena(&dos(SISTEMA, texto), 60, &PLAZOS, |c| validar(texto, c))
+            .await
     }
 
     /// Una categoría por comercio, en el mismo orden.
@@ -397,7 +418,7 @@ impl Ia {
         let lista = serde_json::to_string(comercios).ok()?;
         // unas 5 fichas por categoría, más el json
         let max_tokens = 20 + 6 * comercios.len() as u32;
-        self.cadena(SISTEMA_COMERCIOS, &lista, max_tokens, |c| {
+        self.cadena(&dos(SISTEMA_COMERCIOS, &lista), max_tokens, &PLAZOS, |c| {
             validar_comercios(comercios.len(), c)
         })
         .await
@@ -419,26 +440,37 @@ pub async fn interpretar(
     if texto.is_empty() || !corto(texto, MAX_TEXTO) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    contar_uso(&e, &s).await?;
+    contar_uso(&e, &s, Cupo::Frases).await?;
     e.ia.interpretar(texto)
         .await
         .map(Json)
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)
 }
 
+/// Qué tope diario gasta una llamada: el chat va aparte para no comerse "Anotar efectivo".
+pub enum Cupo {
+    Frases,
+    Chat,
+}
+
 /// Cuenta una llamada a la IA del usuario; 429 si ya llegó al tope del día.
 /// Se cuenta antes de ir a la IA (así dos pedidos a la vez no pasan el tope) y no se devuelve
 /// si falla: el usuario puede forzar fallas con pedidos hechos a propósito y llamar sin límite.
-async fn contar_uso(e: &Estado, s: &Sesion) -> Result<(), StatusCode> {
-    sqlx::query_scalar::<_, i32>(
-        "INSERT INTO uso_ia (usuario_id, dia, llamadas)
+pub async fn contar_uso(e: &Estado, s: &Sesion, cupo: Cupo) -> Result<(), StatusCode> {
+    // la columna sale de este match, nunca del pedido
+    let (columna, tope) = match cupo {
+        Cupo::Frases => ("llamadas", LIMITE_DIARIO),
+        Cupo::Chat => ("chat", LIMITE_CHAT),
+    };
+    sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO uso_ia (usuario_id, dia, {columna})
          VALUES ($1, (now() AT TIME ZONE 'America/Lima')::date, 1)
-         ON CONFLICT (usuario_id, dia) DO UPDATE SET llamadas = uso_ia.llamadas + 1
-         WHERE uso_ia.llamadas < $2
-         RETURNING llamadas",
-    )
+         ON CONFLICT (usuario_id, dia) DO UPDATE SET {columna} = uso_ia.{columna} + 1
+         WHERE uso_ia.{columna} < $2
+         RETURNING 1"
+    )))
     .bind(s.usuario_id)
-    .bind(LIMITE_DIARIO)
+    .bind(tope)
     .fetch_optional(&e.db)
     .await
     .map_err(error_db)?
@@ -496,7 +528,7 @@ pub async fn categorizar(
     faltan.dedup();
     // Sin cupo o sin IA no es un error: lo que falta vuelve como null
     if !faltan.is_empty()
-        && contar_uso(&e, &s).await.is_ok()
+        && contar_uso(&e, &s, Cupo::Frases).await.is_ok()
         && let Some(nuevas) = e.ia.categorizar(&faltan).await
     {
         for (comercio, categoria) in faltan.into_iter().zip(nuevas) {
@@ -594,6 +626,9 @@ mod tests {
         assert!(validar("pague 8 lucas con 50 al cuate", ocho_cincuenta).is_some());
         assert!(validar("8 y medio de pan", ocho_cincuenta).is_some());
         assert!(validar("menu 8", ocho_cincuenta).is_none());
+        let doce_mil = r#"{"t":"g","s":"12000","k":"comida","m":"efectivo","n":null}"#;
+        assert!(validar("milanesa 12", doce_mil).is_none());
+        assert!(validar("pagué 12 mil", doce_mil).is_some());
     }
 
     #[test]

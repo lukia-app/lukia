@@ -34,7 +34,7 @@ export class ErrorServidor extends Error {
  * Si el servidor ya no reconoce el token, se olvida la sesión y se vuelve a Bienvenida;
  * los datos del celular se quedan por si vuelve a entrar la misma cuenta.
  */
-export async function api<T = unknown>(metodo: string, ruta: string, cuerpo?: object): Promise<T> {
+export async function api<T = unknown>(metodo: string, ruta: string, cuerpo?: object, limiteMs = 15_000): Promise<T> {
   const token = SecureStore.getItem(CLAVE);
   const res = await fetch(`${API}${ruta}`, {
     method: metodo,
@@ -43,7 +43,7 @@ export async function api<T = unknown>(metodo: string, ruta: string, cuerpo?: ob
       ...(token && { authorization: `Bearer ${token}` }),
     },
     body: cuerpo && JSON.stringify(cuerpo),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(limiteMs),
   });
   if (res.status === 401 && token) {
     await olvidarSesion();
