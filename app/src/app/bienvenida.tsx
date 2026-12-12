@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { Bell, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react-native';
+import { Bell, Share2, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react-native';
+import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Pantalla, Tarjeta } from '../componentes/base';
 import { Texto } from '../componentes/Texto';
-import { entrarConGoogle } from '../sesion';
+import { entrarConGoogle, SinGooglePlay } from '../sesion';
 import { useTema } from '../tema';
 
 const PUNTOS: [LucideIcon, string][] = [
-  [Bell, 'Anota sola tus pagos de Yape, Plin y tu banco.'],
+  LukiaNotificaciones
+    ? [Bell, 'Anota sola tus pagos de Yape, Plin y tu banco.']
+    : [Share2, 'Comparte la constancia de tu Yape, Plin o banco y la anoto.'],
   [ShieldCheck, 'Los nombres de personas no salen de tu celular.'],
   [Smartphone, 'Si cambias de celular, recuperas todo.'],
 ];
@@ -33,16 +36,20 @@ function Logo() {
 export default function Bienvenida() {
   const { c } = useTema();
   const [entrando, setEntrando] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function entrar() {
     setEntrando(true);
-    setError(false);
+    setError(null);
     try {
       if (await entrarConGoogle()) router.replace('/activar');
     } catch (e) {
       console.warn(e);
-      setError(true);
+      setError(
+        e instanceof SinGooglePlay
+          ? 'Para entrar, tu celular necesita los Servicios de Google Play. Instálalos o actualízalos y prueba otra vez.'
+          : 'No pudimos entrar. Revisa tu internet y prueba otra vez.',
+      );
     } finally {
       setEntrando(false);
     }
@@ -61,7 +68,7 @@ export default function Bienvenida() {
           LukIA
         </Texto>
         <Texto tono="suave" className="text-center text-lg">
-          {'Lleva la cuenta de tu plata\nsin anotar nada.'}
+          {'Lleva la cuenta de tu plata\n' + (LukiaNotificaciones ? 'sin anotar nada.' : 'casi sin anotar nada.')}
         </Texto>
       </View>
       <View className="mt-3 gap-3">
@@ -73,7 +80,7 @@ export default function Bienvenida() {
         ))}
       </View>
       <View className="mt-auto gap-3.5 pt-4">
-        {error && <Aviso texto="No pudimos entrar. Revisa tu internet y prueba otra vez." />}
+        {error && <Aviso texto={error} />}
         <Boton
           variante="google"
           texto={entrando ? 'Entrando…' : 'Continuar con Google'}

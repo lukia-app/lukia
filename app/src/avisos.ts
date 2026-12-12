@@ -118,6 +118,9 @@ export function textoDeHuella(a: Aviso, centimos: number): string {
 
 const DIA = 86_400_000;
 
+/** Para la versión sin lector de avisos: se muestra en Inicio hasta que el usuario lo abra. */
+export const AVISO_CONSTANCIAS = 'Al pagar, comparte la constancia de Yape, Plin o tu banco con LukIA y la anoto.';
+
 /** Qué decir en Inicio si la lectura automática no anda. `ultimo` es la hora del último aviso guardado (0 si nunca). */
 export function avisoDeLectura(permiso: boolean, ultimo: number, ahora = Date.now()): string | null {
   if (!permiso) return 'La lectura automática está apagada: tus pagos de Yape y del banco no se anotan solos.';

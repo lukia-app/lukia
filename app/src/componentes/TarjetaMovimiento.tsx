@@ -24,7 +24,7 @@ export function TarjetaMovimiento({
           />
         ))}
       </View>
-      <Texto tono={vista.tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-[34px] leading-10" numeros>
+      <Texto tono={vista.tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-[34px] leading-[44px]" numeros>
         {montoConSigno(vista.tipo, vista.centimos)}
       </Texto>
       <Texto tono="suave" className="text-sm">

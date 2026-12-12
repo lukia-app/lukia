@@ -20,7 +20,7 @@ jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 jest.mock('../src/datos/db', () => ({ limpiarDatosLocales: jest.fn() }));
 jest.mock('../src/recordatorio', () => ({ apagarRecordatorio: jest.fn(() => Promise.resolve()) }));
 jest.mock('@react-native-google-signin/google-signin', () => ({
-  GoogleSignin: { configure: jest.fn(), signIn: jest.fn(), signOut: jest.fn(async () => null) },
+  GoogleSignin: { hasPlayServices: jest.fn(async () => true), configure: jest.fn(), signIn: jest.fn(), signOut: jest.fn(async () => null) },
   isSuccessResponse: (r: { type: string }) => r.type === 'success',
 }));
 

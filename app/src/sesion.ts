@@ -57,8 +57,15 @@ export async function api<T = unknown>(metodo: string, ruta: string, cuerpo?: ob
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+/** El celular no tiene Servicios de Google Play (Huawei recientes) o están muy viejos. */
+export class SinGooglePlay extends Error {}
+
 /** Abre Google y cambia su token por uno de LukIA. Devuelve false si la persona canceló. */
 export async function entrarConGoogle() {
+  // si solo están viejos, Google mismo ofrece actualizarlos
+  await GoogleSignin.hasPlayServices().catch((e) => {
+    throw new SinGooglePlay(String(e));
+  });
   const r = await GoogleSignin.signIn();
   if (!isSuccessResponse(r)) return false;
   if (!r.data.idToken) throw new Error('Google no devolvió idToken');

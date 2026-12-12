@@ -94,7 +94,7 @@ export default function Movimientos() {
   const nMovimientos = cuantos === 1 ? '1 movimiento' : `${cuantos} movimientos`;
 
   return (
-    <Pantalla>
+    <Pantalla conBarra>
       <Titulo>Movimientos</Titulo>
       <View accessibilityLabel="Filtrar" className="flex-row flex-wrap gap-2">
         {FILTROS.map(([valor, texto]) => (

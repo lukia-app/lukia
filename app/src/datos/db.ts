@@ -87,6 +87,7 @@ export const CLAVE_PERFIL = 'lukia:perfil';
 export const CLAVE_PLANES = 'lukia:planes';
 export const CLAVE_CHAT = 'lukia:chat';
 export const CLAVE_CHATS = 'lukia:chats'; // los chats anteriores; el abierto va en CLAVE_CHAT
+export const CLAVE_CONSTANCIAS = 'constancias:vistas'; // 'si' tras ver cómo se comparten (versión sin lector de avisos)
 export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
 
 /**

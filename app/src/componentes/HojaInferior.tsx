@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../tema';
 
@@ -10,17 +10,20 @@ export function HojaInferior({ visible, onCerrar, children }: { visible: boolean
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCerrar} statusBarTranslucent navigationBarTranslucent>
       {/* El Modal se pinta fuera del árbol, así que necesita sus propias variables de color. */}
-      <View style={variables} className="flex-1 justify-end bg-velo">
+      <KeyboardAvoidingView behavior="padding" style={variables} className="flex-1 justify-end bg-velo">
         <Pressable accessibilityLabel="Cerrar" className="flex-1" onPress={onCerrar} />
         <View
           accessibilityViewIsModal
-          className="gap-4 rounded-t-3xl border-t border-borde bg-tarjeta px-5 pt-3"
+          className="max-h-[90%] rounded-t-3xl border-t border-borde bg-tarjeta px-5 pt-3"
           style={{ paddingBottom: bottom + 24 }}
         >
           <View className="h-1 w-10 self-center rounded-full bg-borde" />
-          {children}
+          {/* con el teclado abierto o la letra grande, lo que no entra se desliza */}
+          <ScrollView className="grow-0" contentContainerClassName="gap-4 pt-4" keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

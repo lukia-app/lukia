@@ -1,16 +1,17 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
+import Storage from 'expo-sqlite/kv-store';
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Sparkles, TriangleAlert, Wallet } from 'lucide-react-native';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 import { calcularAlcance, type Alcance } from '../../alcanza';
-import { avisoDeLectura } from '../../avisos';
+import { AVISO_CONSTANCIAS, avisoDeLectura } from '../../avisos';
 import { Aviso, Boton, Campo, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { AvatarLukia, TarjetaPlan } from '../../componentes/Lukia';
 import { Texto } from '../../componentes/Texto';
-import { datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
+import { CLAVE_CONSTANCIAS, datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
 import { useRecargar } from '../../datos/sync';
 import { leerPlanes, type Plan } from '../../lukia';
 import { formatearMonto, leerMonto, montoConSigno } from '../../montos';
@@ -61,6 +62,7 @@ export default function Inicio() {
     const datos = datosAlcanza();
     setUltimos(listarMovimientos(3));
     if (LukiaNotificaciones) setLectura(avisoDeLectura(LukiaNotificaciones.tienePermiso(), LukiaNotificaciones.ultimoAviso()));
+    else setLectura(Storage.getItemSync(CLAVE_CONSTANCIAS) === 'si' ? null : AVISO_CONSTANCIAS);
     setTotales(datos.mes);
     setPlanes(leerPlanes().reverse());
     setAlcance(calcularAlcance(datos));
@@ -84,14 +86,14 @@ export default function Inicio() {
   const hoy = FECHA_LARGA.format(new Date());
   const estado = ESTADOS[alcance?.estado ?? 'empezando'];
   return (
-    <Pantalla>
+    <Pantalla conBarra>
       <View>
         <Texto tono="suave" className="text-sm">
           {hoy.charAt(0).toUpperCase() + hoy.slice(1)}
         </Texto>
         <Titulo>¿Me alcanza?</Titulo>
       </View>
-      {lectura && <Aviso texto={lectura} accion="Revisar" onAccion={() => router.push('/activar')} />}
+      {lectura && <Aviso texto={lectura} accion={LukiaNotificaciones ? 'Revisar' : 'Ver cómo'} onAccion={() => router.push('/activar')} />}
       <View
         className="gap-2.5 rounded-[20px] border border-borde p-5"
         style={{
@@ -105,7 +107,7 @@ export default function Inicio() {
             {estado.texto}
           </Texto>
         </View>
-        <Texto peso="negrita" className="text-[22px] leading-7" accessibilityRole="summary">
+        <Texto peso="negrita" className="text-[22px] leading-[29px]" accessibilityRole="summary">
           {alcance?.mensaje}
         </Texto>
         {alcance && alcance.estado !== 'empezando' && (

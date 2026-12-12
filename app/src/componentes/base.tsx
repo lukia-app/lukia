@@ -6,10 +6,10 @@ import { colores } from '../colores';
 import { useTema } from '../tema';
 import { Texto } from './Texto';
 
-/** Fondo, márgenes y scroll de cada pantalla. */
-export function Pantalla({ children }: { children: ReactNode }) {
+/** Fondo, márgenes y scroll de cada pantalla. `conBarra`: la barra de pestañas ya deja libre el borde de abajo. */
+export function Pantalla({ children, conBarra }: { children: ReactNode; conBarra?: boolean }) {
   return (
-    <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'left', 'right']}>
+    <SafeAreaView className="flex-1 bg-fondo" edges={conBarra ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <ScrollView contentContainerClassName="grow gap-4 px-5 pb-8 pt-6">{children}</ScrollView>
     </SafeAreaView>
   );
@@ -17,7 +17,7 @@ export function Pantalla({ children }: { children: ReactNode }) {
 
 export function Titulo({ children }: { children: ReactNode }) {
   return (
-    <Texto peso="negrita" className="text-[26px] leading-8" accessibilityRole="header">
+    <Texto peso="negrita" className="text-[26px] leading-[34px]" accessibilityRole="header">
       {children}
     </Texto>
   );

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { router } from 'expo-router';
-import { BatteryMedium, Check, Lock, Mail, X } from 'lucide-react-native';
+import Storage from 'expo-sqlite/kv-store';
+import { BatteryMedium, Check, Lock, Mail, Share2, X } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Etiqueta, Pantalla, Tarjeta, Titulo } from '../componentes/base';
 import { Esperando } from '../componentes/Esperando';
@@ -9,11 +10,13 @@ import { AvatarLukia } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import { avisarAppsAlLector } from '../datos/avisos';
 import { leerCorreos, permitirCorreos } from '../datos/correos';
-import { inicioDelMes, movimientosEntre } from '../datos/db';
+import { CLAVE_CONSTANCIAS, inicioDelMes, movimientosEntre } from '../datos/db';
 import { MES } from '../movimientos';
 import { sincronizar } from '../datos/sync';
 import { useTema } from '../tema';
 
+// La versión de GitHub va sin el lector de avisos (ver package.json): su paso 1 son las constancias y no hay paso 3
+const PASOS = LukiaNotificaciones ? 3 : 2;
 // La entrada (src/app/index.tsx) decide: el inicio, o Lukia si es la primera vez
 const alInicio = () => router.replace('/');
 // Desde Android 13, a una app instalada por APK (no desde Play) Android le bloquea este permiso hasta que el usuario lo permite
@@ -58,6 +61,39 @@ function PasoBateria() {
   );
 }
 
+
+function PasoConstancias({ seguir }: { seguir: () => void }) {
+  const { c } = useTema();
+  return (
+    <Pantalla>
+      <Etiqueta tono="brillo">PASO 1 DE 2</Etiqueta>
+      <Titulo>Paga, comparte y listo</Titulo>
+      <Texto tono="suave" className="text-base">
+        Yape, Plin y tu banco te muestran una constancia al terminar. Compártela conmigo y la anoto.
+      </Texto>
+      <Tarjeta className="gap-2.5 p-4">
+        <View className="flex-row gap-2.5">
+          <Share2 size={20} color={c.brillo} />
+          <Texto peso="negrita" className="flex-1 text-[15px]">
+            En la constancia:
+          </Texto>
+        </View>
+        <Paso n={1} texto="Toca “Compartir”. También sirve una captura de pantalla." />
+        <Paso n={2} texto="Elige LukIA en la lista de apps." />
+        <Paso n={3} texto="Revisa el monto y toca “Guardar”." />
+      </Tarjeta>
+      <View className="flex-row gap-3 rounded-2xl border border-borde bg-hero px-4 py-3.5">
+        <Lock size={24} color={c.brillo} />
+        <Texto className="flex-1 text-sm">
+          La imagen se lee en tu celular, sin internet. Ni ella ni los nombres de personas se suben.
+        </Texto>
+      </View>
+      <View className="mt-auto gap-3 pt-4">
+        <Boton texto="Entendido" onPress={seguir} />
+      </View>
+    </Pantalla>
+  );
+}
 
 /** Mientras se leen los correos desde el mes pasado (el primer análisis), y cuántos movimientos salieron. */
 function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; seguir: () => void }) {
@@ -114,7 +150,7 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
   if (analisis !== null) return <Analisis encontrados={analisis} seguir={seguir} />;
   return (
     <Pantalla>
-      <Etiqueta tono="brillo">PASO 2 DE 3</Etiqueta>
+      <Etiqueta tono="brillo">{`PASO 2 DE ${PASOS}`}</Etiqueta>
       <Titulo>Lo que pagas tú</Titulo>
       <Texto tono="suave" className="text-base">
         Cuando pagas con tu tarjeta, con Yape o con Plin, muchos bancos solo te avisan por correo. Si me dejas leer esos
@@ -144,8 +180,7 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
 
 export default function Activar() {
   const { c } = useTema();
-  // sin el lector (versión de GitHub, ver package.json) se empieza en Gmail
-  const [paso, setPaso] = useState<1 | 2 | 3>(LukiaNotificaciones ? 1 : 2);
+  const [paso, setPaso] = useState<1 | 2 | 3>(1);
   const [intento, setIntento] = useState(false); // ya fue a los ajustes y volvió sin el permiso
 
   // Al volver de los ajustes de Android, se mira si dio el permiso
@@ -159,14 +194,20 @@ export default function Activar() {
   }, []);
 
   function pedirPermiso() {
-    if (!LukiaNotificaciones) return setPaso(2);
     avisarAppsAlLector();
-    if (LukiaNotificaciones.tienePermiso()) return setPaso(2);
-    LukiaNotificaciones.abrirAjustesDeAvisos();
+    if (LukiaNotificaciones?.tienePermiso()) return setPaso(2);
+    LukiaNotificaciones?.abrirAjustesDeAvisos();
   }
 
-  if (paso === 2) return <PasoCorreos seguir={() => setPaso(3)} />;
+  if (paso === 2) return <PasoCorreos seguir={() => (LukiaNotificaciones ? setPaso(3) : alInicio())} />;
   if (paso === 3) return <PasoBateria />;
+  if (!LukiaNotificaciones) {
+    const seguir = () => {
+      Storage.setItemSync(CLAVE_CONSTANCIAS, 'si');
+      setPaso(2);
+    };
+    return <PasoConstancias seguir={seguir} />;
+  }
   return (
     <Pantalla>
       <Etiqueta tono="brillo">PASO 1 DE 3</Etiqueta>

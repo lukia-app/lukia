@@ -1,7 +1,8 @@
 import { Fragment, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { ChevronRight, Info, LogOut, Trash2 } from 'lucide-react-native';
+import { ChevronRight, Info, LogOut, Share2, Trash2 } from 'lucide-react-native';
+import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 import { Aviso, Boton, Chip, Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
@@ -118,18 +119,24 @@ export default function Ajustes() {
   }
 
   return (
-    <Pantalla>
+    <Pantalla conBarra>
       <Titulo>Ajustes</Titulo>
       <Etiqueta>APARIENCIA</Etiqueta>
       <SelectorTema />
       <Etiqueta>LECTURA AUTOMÁTICA</Etiqueta>
       <Tarjeta>
-        {APPS.map(({ nombre }, i) => (
-          <Fragment key={nombre}>
-            {i > 0 && <Separador />}
-            <AppLeida nombre={nombre} />
-          </Fragment>
-        ))}
+        {LukiaNotificaciones ? (
+          APPS.map(({ nombre }, i) => (
+            <Fragment key={nombre}>
+              {i > 0 && <Separador />}
+              <AppLeida nombre={nombre} />
+            </Fragment>
+          ))
+        ) : (
+          <Opcion texto="Cómo anotar con tu constancia" icono={Share2} onPress={() => router.push('/activar')}>
+            <ChevronRight size={20} color={c.suave} />
+          </Opcion>
+        )}
         <Separador />
         <CorreosDelBanco />
       </Tarjeta>
