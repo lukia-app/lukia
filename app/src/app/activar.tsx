@@ -100,7 +100,8 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
 
 export default function Activar() {
   const { c } = useTema();
-  const [paso, setPaso] = useState<1 | 2 | 3>(1);
+  // sin el lector (versión de GitHub, ver package.json) se empieza en Gmail
+  const [paso, setPaso] = useState<1 | 2 | 3>(LukiaNotificaciones ? 1 : 2);
   const [intento, setIntento] = useState(false); // ya fue a los ajustes y volvió sin el permiso
 
   // Al volver de los ajustes de Android, se mira si dio el permiso
