@@ -15,6 +15,10 @@ export const categoriasDe = (tipo: 'gasto' | 'ingreso'): readonly string[] =>
 /** "Otros" u "Otros ingresos": la última de cada lista. */
 export const otros = (tipo: 'gasto' | 'ingreso') => categoriasDe(tipo).at(-1)!;
 
+/** La categoría con más gasto. */
+export const mayorCategoria = <T extends { centimos: number }>(categorias: T[]) =>
+  categorias.reduce((a, b) => (b.centimos > a.centimos ? b : a));
+
 /** Para la torta: las 6 categorías con más gasto (vienen ordenadas) y el resto junto en "Otros", al final. */
 export function agruparCategorias(filas: { categoria: string; centimos: number }[]) {
   const mayores = filas.filter((f) => f.categoria !== otros('gasto')).slice(0, 6);
