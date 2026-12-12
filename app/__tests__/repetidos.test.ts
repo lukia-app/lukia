@@ -1,5 +1,7 @@
 // Movimientos repetidos con SQL real (node:sqlite), no con una base falsa: la regla vive en las consultas.
-import { aplicarSync, guardarAvisos, listarMovimientos, type FilaSync } from '../src/datos/db';
+import {
+  aplicarSync, categoriaRecordada, constanciaRepetida, guardarAvisos, guardarConstancia, listarMovimientos, type FilaSync,
+} from '../src/datos/db';
 
 type Sentencia = { run: (...a: never[]) => { changes: number | bigint }; get: (...a: never[]) => unknown; all: (...a: never[]) => unknown[] };
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- node:sqlite no trae tipos en este proyecto
@@ -72,4 +74,31 @@ test('al sincronizar se quitan los repetidos que ya había, quedándose con el d
   expect(listarMovimientos().map((m) => m.id).sort()).toEqual(['a', 'e', 'f', 'g']);
   // los borrados quedan pendientes de subir, para que el servidor y los otros celulares también los quiten
   expect(mockSql.prepare("SELECT count(*) AS n FROM movimientos WHERE borrado = 1 AND pendiente_sync = 1").get()).toEqual({ n: 3 });
+});
+
+const constancia = {
+  tipo: 'gasto' as const, centimos: 2000, categoria: 'Salidas', metodo: 'yape' as const, comercio: null, nota: null,
+  contraparte: 'JUAN', por_revisar: 0, fecha: new Date(hora), huella: 'c1',
+};
+
+test('una constancia reemplaza al mismo pago avisado por correo, y el correo que llega después no lo repite', () => {
+  guardarAvisos([correo('h1', 1)], null);
+  expect(constanciaRepetida('c1', 'gasto', 2000, new Date(hora))).toBe('aviso');
+  guardarConstancia(constancia);
+  expect(listarMovimientos()).toMatchObject([{ origen: 'captura', categoria: 'Salidas', contraparte: 'JUAN' }]);
+  expect(guardarAvisos([correo('h2', 2, 'gmail.notificacionesbcp.com.pe')], null)).toBe(0);
+  expect(visibles()).toBe(1);
+});
+
+test('la misma constancia compartida dos veces se reconoce, y otro pago no', () => {
+  guardarConstancia(constancia);
+  expect(constanciaRepetida('c1', 'gasto', 2000, new Date(hora))).toBe('constancia');
+  expect(constanciaRepetida('c2', 'gasto', 2000, new Date(hora + 600_000))).toBeNull();
+  expect(categoriaRecordada('JUAN')).toBe('Salidas');
+});
+
+test('dos constancias del mismo monto a la misma hora son dos pagos: las confirmó el usuario', () => {
+  guardarConstancia(constancia);
+  guardarConstancia({ ...constancia, huella: 'c2' });
+  expect(visibles()).toBe(2);
 });

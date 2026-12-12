@@ -2,13 +2,13 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Mic, Sparkles, X } from 'lucide-react-native';
-import { Aviso, Boton, Campo, Chip, Pantalla, Tarjeta } from '../componentes/base';
+import { Aviso, Boton, Campo, Pantalla } from '../componentes/base';
+import { TarjetaMovimiento } from '../componentes/TarjetaMovimiento';
 import { Texto } from '../componentes/Texto';
 import { categoriasDe, otros } from '../categorias';
 import { guardarMovimiento } from '../datos/db';
 import { sincronizar } from '../datos/sync';
 import { leerFrase, type Leido } from '../frase';
-import { montoConSigno } from '../montos';
 import { METODOS, type Movimiento } from '../movimientos';
 import { api } from '../sesion';
 import { useTema } from '../tema';
@@ -108,39 +108,11 @@ export default function AnotarEfectivo() {
           {vista.por_revisar === 1 && (
             <Aviso texto="No pude ordenarlo ahora. Elige en qué fue o guárdalo así y lo revisas después." />
           )}
-          <Tarjeta className="gap-3 p-4">
-            <View accessibilityRole="radiogroup" accessibilityLabel="Tipo" className="flex-row gap-2">
-              {(['gasto', 'ingreso'] as const).map((tipo) => (
-                <Chip
-                  key={tipo}
-                  rol="radio"
-                  texto={tipo === 'gasto' ? 'Gasto' : 'Ingreso'}
-                  activo={vista.tipo === tipo}
-                  onPress={() => vista.tipo !== tipo && setVista({ ...vista, tipo, categoria: otros(tipo) })}
-                />
-              ))}
-            </View>
-            <Texto tono={vista.tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-[34px] leading-10" numeros>
-              {montoConSigno(vista.tipo, vista.centimos)}
-            </Texto>
-            <Texto tono="suave" className="text-sm">
-              {[vista.nota, METODOS[vista.metodo], 'hoy'].filter(Boolean).join(' · ')}
-            </Texto>
-            <Texto peso="negrita" className="text-sm">
-              ¿En qué fue?
-            </Texto>
-            <View accessibilityRole="radiogroup" accessibilityLabel="Categoría" className="flex-row flex-wrap gap-2">
-              {categoriasDe(vista.tipo).map((nombre) => (
-                <Chip
-                  key={nombre}
-                  rol="radio"
-                  texto={nombre}
-                  activo={!vista.por_revisar && vista.categoria === nombre}
-                  onPress={() => setVista({ ...vista, categoria: nombre, por_revisar: 0 })}
-                />
-              ))}
-            </View>
-          </Tarjeta>
+          <TarjetaMovimiento
+            vista={vista}
+            detalle={[vista.nota, METODOS[vista.metodo], 'hoy'].filter(Boolean).join(' · ')}
+            onCambio={(cambio) => setVista({ ...vista, ...cambio })}
+          />
         </>
       )}
 

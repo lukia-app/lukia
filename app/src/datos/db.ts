@@ -237,6 +237,38 @@ export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'> & { fecha?
 
 const TRES_MINUTOS = 3 * 60_000;
 
+/** La categoría que el usuario eligió antes para esa persona. */
+export function categoriaRecordada(nombre: string | null): string | null {
+  return nombre
+    ? (db().getFirstSync<{ categoria_preferida: string }>(
+        'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', nombre,
+      )?.categoria_preferida ?? null)
+    : null;
+}
+
+const APP_CONSTANCIA = 'constancia:';
+
+/** Si el pago de una constancia ya está: por la misma constancia o por un aviso o correo a ± 3 minutos. */
+export function constanciaRepetida(huella: string, tipo: Movimiento['tipo'], centimos: number, fecha: Date): 'constancia' | 'aviso' | null {
+  if (db().getFirstSync('SELECT 1 FROM movimientos WHERE borrado = 0 AND huella = ?', APP_CONSTANCIA + huella)) return 'constancia';
+  return db().getFirstSync(
+    `SELECT 1 FROM movimientos WHERE borrado = 0 AND origen = 'notificacion' AND tipo = ? AND centimos = ? AND fecha BETWEEN ? AND ?`,
+    tipo, centimos, new Date(fecha.getTime() - TRES_MINUTOS).toISOString(), new Date(fecha.getTime() + TRES_MINUTOS).toISOString(),
+  )
+    ? 'aviso'
+    : null;
+}
+
+/** Guarda una constancia confirmada por el usuario. Si el pago ya estaba por un aviso o correo, lo reemplaza. */
+export function guardarConstancia(m: Omit<Movimiento, 'id' | 'fecha' | 'origen'> & { fecha: Date; huella: string }): void {
+  const base = db();
+  base.withTransactionSync(() => {
+    const id = guardarMovimiento({ ...m, origen: 'captura', fecha: m.fecha.toISOString(), huella: APP_CONSTANCIA + m.huella });
+    if (!m.por_revisar) recordarCategoria(id);
+    quitarRepetidos(base);
+  });
+}
+
 /**
  * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
  * por otra app (mismo monto y dirección a ± 3 minutos). Los correos de cada banco cuentan como una app aparte. Una salida a una persona con `nombrePropio` (el nombre
@@ -254,7 +286,7 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
       const hasta = new Date(aviso.hora + TRES_MINUTOS).toISOString();
       // la misma huella: un correo releído tras volver a entrar (avisos_procesados se limpió, el movimiento bajó)
       const repetido = base.getFirstSync(
-        `SELECT 1 FROM movimientos WHERE huella = ? OR (origen = 'notificacion' AND tipo = ? AND centimos = ?
+        `SELECT 1 FROM movimientos WHERE huella = ? OR (origen IN ('notificacion', 'captura') AND tipo = ? AND centimos = ?
            AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1) LIMIT 1`,
         `${aviso.app}:${huella}`, leido.tipo, leido.centimos, desde, hasta, `${aviso.app}:`,
       );
@@ -276,12 +308,7 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
       }
       // la entrada de un pase que ya se anotó
       if (leido.tipo === 'ingreso' && hayPase()) continue;
-      const recordada = leido.contraparte
-        ? (base.getFirstSync<{ categoria_preferida: string }>(
-            'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
-          )?.categoria_preferida ?? null)
-        : null;
-      const { categoria, porRevisar } = categoriaDeAviso(leido, recordada);
+      const { categoria, porRevisar } = categoriaDeAviso(leido, categoriaRecordada(leido.contraparte));
       guardarMovimiento({
         tipo: leido.tipo, centimos: leido.centimos, categoria, metodo: leido.metodo, origen: 'notificacion',
         comercio: leido.comercio, nota: null, contraparte: leido.contraparte, por_revisar: porRevisar ? 1 : 0,
@@ -318,6 +345,16 @@ export function ponerCategoriaDeComercio(comercio: string, categoria: string): n
   ).changes;
 }
 
+/** Si el movimiento es de una persona, recuerda su categoría para los próximos. Solo vive en el celular. */
+function recordarCategoria(id: string): void {
+  db().runSync(
+    `INSERT INTO contrapartes_locales (nombre, categoria_preferida)
+     SELECT contraparte, categoria FROM movimientos WHERE id = ? AND contraparte IS NOT NULL
+     ON CONFLICT (nombre) DO UPDATE SET categoria_preferida = excluded.categoria_preferida`,
+    id,
+  );
+}
+
 /** Cambia la categoría y, si es de una persona, la recuerda en el celular para sus próximos avisos. */
 export function cambiarCategoria(id: string, categoria: string): void {
   const base = db();
@@ -326,12 +363,7 @@ export function cambiarCategoria(id: string, categoria: string): void {
       `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,
       categoria, new Date().toISOString(), id,
     );
-    base.runSync(
-      `INSERT INTO contrapartes_locales (nombre, categoria_preferida)
-       SELECT contraparte, categoria FROM movimientos WHERE id = ? AND contraparte IS NOT NULL
-       ON CONFLICT (nombre) DO UPDATE SET categoria_preferida = excluded.categoria_preferida`,
-      id,
-    );
+    recordarCategoria(id);
   });
 }
 
@@ -405,13 +437,13 @@ const PREFIJO = (t: string) => `substr(${t}.huella, 1, instr(${t}.huella, ':'))`
 /**
  * Borra los movimientos que repiten un pago ya anotado, con la misma regla que `guardarAvisos`: misma huella,
  * o mismo monto y dirección a ± 3 minutos desde otra app (o entre correos). Se queda el de id menor, así todos
- * los celulares de la cuenta borran el mismo. Limpia los repetidos de antes del 12/12 y los que bajan de otro celular.
+ * los celulares de la cuenta borran el mismo. Una constancia la confirmó el usuario: nunca se borra, se queda ella. Limpia los repetidos de antes del 12/12 y los que bajan de otro celular.
  */
 export function quitarRepetidos(base = db()): number {
   return base.runSync(
     `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
      WHERE borrado = 0 AND origen = 'notificacion' AND huella IS NOT NULL AND EXISTS (
-       SELECT 1 FROM movimientos o WHERE o.borrado = 0 AND o.origen = 'notificacion' AND o.id < movimientos.id
+       SELECT 1 FROM movimientos o WHERE o.borrado = 0 AND (o.origen = 'captura' OR (o.origen = 'notificacion' AND o.id < movimientos.id))
          AND (o.huella = movimientos.huella OR (o.tipo = movimientos.tipo AND o.centimos = movimientos.centimos
            AND o.fecha BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', movimientos.fecha, '-3 minutes')
                            AND strftime('%Y-%m-%dT%H:%M:%fZ', movimientos.fecha, '+3 minutes')

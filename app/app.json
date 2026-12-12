@@ -61,7 +61,18 @@
           "speechRecognitionPermission": "LukIA convierte tu voz en texto para Lukia."
         }
       ],
-      "expo-sharing"
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "image/*",
+              "text/plain"
+            ]
+          }
+        }
+      ]
     ],
     "extra": {
       "eas": {

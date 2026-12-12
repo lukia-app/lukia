@@ -1,3 +1,4 @@
+import { categoriasDe } from './categorias';
 import { leerFrase } from './frase';
 import { leerMonto } from './montos';
 import type { Movimiento } from './movimientos';
@@ -95,7 +96,8 @@ export function leerAviso(aviso: Aviso): AvisoLeido | null {
  * (o, para un comercio, a la IA). `recordada` es la que el usuario eligió antes para esa persona.
  */
 export function categoriaDeAviso(l: AvisoLeido, recordada: string | null): { categoria: string; porRevisar: boolean } {
-  if (recordada) return { categoria: recordada, porRevisar: l.dudoso };
+  // quien recibió un gasto tuyo también te puede pagar: esa categoría no sirve para un ingreso
+  if (recordada && categoriasDe(l.tipo).includes(recordada)) return { categoria: recordada, porRevisar: l.dudoso };
   const otros = l.tipo === 'ingreso' ? 'Otros ingresos' : 'Otros';
   if (l.comercio === RETIRO_DE_AGENTE) return { categoria: otros, porRevisar: false };
   if (l.comercio) {
