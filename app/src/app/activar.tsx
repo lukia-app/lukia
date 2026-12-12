@@ -10,7 +10,8 @@ import { permitirCorreos } from '../datos/correos';
 import { sincronizar } from '../datos/sync';
 import { useTema } from '../tema';
 
-const alInicio = () => router.replace('/(tabs)');
+// La entrada (src/app/index.tsx) decide: el inicio, o Lukia si es la primera vez
+const alInicio = () => router.replace('/');
 // Desde Android 13, a una app instalada por APK (no desde Play) Android le bloquea este permiso hasta que el usuario lo permite
 const BLOQUEO_APK = Platform.OS === 'android' && Number(Platform.Version) >= 33;
 

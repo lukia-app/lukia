@@ -1,18 +1,18 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowDownLeft, ArrowUpRight, Check, Sparkles, TriangleAlert, Wallet } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Sparkles, TriangleAlert, Wallet } from 'lucide-react-native';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 import { calcularAlcance, type Alcance } from '../../alcanza';
 import { avisoDeLectura } from '../../avisos';
 import { Aviso, Boton, Campo, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
+import { AvatarLukia, TarjetaPlan } from '../../componentes/Lukia';
 import { Texto } from '../../componentes/Texto';
-import {
-  guardarSaldo, leerSaldo, listarMovimientos, primerMovimiento, totalesDelMes, totalesDesde,
-} from '../../datos/db';
+import { datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
 import { useRecargar } from '../../datos/sync';
+import { leerPlanes, type Plan } from '../../lukia';
 import { formatearMonto, leerMonto, montoConSigno } from '../../montos';
 import { FECHA_LARGA, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
@@ -55,23 +55,15 @@ export default function Inicio() {
   const [saldoEscrito, setSaldoEscrito] = useState('');
   const [errorSaldo, setErrorSaldo] = useState(false);
   const [lectura, setLectura] = useState<string | null>(null);
+  const [planes, setPlanes] = useState<Plan[]>([]);
 
   const cargar = useCallback(() => {
-    const hoy = new Date();
-    const mes = totalesDelMes(hoy);
-    const saldo = leerSaldo();
+    const datos = datosAlcanza();
     setUltimos(listarMovimientos(3));
     if (LukiaNotificaciones) setLectura(avisoDeLectura(LukiaNotificaciones.tienePermiso(), LukiaNotificaciones.ultimoAviso()));
-    setTotales(mes);
-    setAlcance(
-      calcularAlcance({
-        hoy,
-        mes,
-        gastoReciente: totalesDesde(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13)).salidas,
-        primerMovimiento: primerMovimiento(),
-        saldo: saldo && { centimos: saldo.centimos, ...totalesDesde(new Date(saldo.fecha)) },
-      }),
-    );
+    setTotales(datos.mes);
+    setPlanes(leerPlanes().reverse());
+    setAlcance(calcularAlcance(datos));
   }, []);
   useRecargar(cargar);
 
@@ -128,6 +120,34 @@ export default function Inicio() {
         )}
         <Boton variante="secundario" texto="Ajustar con mi saldo" icono={<Wallet size={20} color={c.texto} />} onPress={abrirHoja} />
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Abre el chat con Lukia"
+        onPress={() => router.push('/lukia')}
+        className="flex-row items-center gap-3 rounded-2xl border border-borde bg-tarjeta p-4"
+        style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+      >
+        <AvatarLukia tamano={44} />
+        <View className="flex-1">
+          <Texto peso="negrita" className="text-base">
+            Pregúntale a Lukia
+          </Texto>
+          <Texto tono="suave" className="text-[13px]">
+            Gráficos, cómo llegas a fin de mes y planes de ahorro.
+          </Texto>
+        </View>
+        <ChevronRight size={20} color={c.suave} />
+      </Pressable>
+      {planes.length > 0 && (
+        <View className="gap-2">
+          <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+            Tus planes
+          </Texto>
+          {planes.map((p) => (
+            <TarjetaPlan key={p.id} plan={p} />
+          ))}
+        </View>
+      )}
       <View className="flex-row gap-3">
         <Resumen tipo="ingreso" centimos={totales.entradas} />
         <Resumen tipo="gasto" centimos={totales.salidas} />

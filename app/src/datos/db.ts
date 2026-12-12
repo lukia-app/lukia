@@ -3,6 +3,7 @@ import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { categoriaDeAviso, type Aviso, type AvisoLeido } from '../avisos';
+import type { DatosAlcanza } from '../alcanza';
 import type { Movimiento } from '../movimientos';
 
 // Cada texto es una versión; nunca se edita una ya publicada, se agrega otra al final.
@@ -78,6 +79,11 @@ export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuari
 export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
 export const CLAVE_CORREOS = 'leer:correos'; // 'si' si dio permiso para leer los correos del banco
 export const CLAVE_CORREOS_VISTOS = 'correos:vistos'; // ids de Gmail ya revisados, para no bajarlos otra vez
+// Lo de Lukia: solo del celular, no se sincroniza (como el saldo)
+export const CLAVE_PERFIL = 'lukia:perfil';
+export const CLAVE_PLANES = 'lukia:planes';
+export const CLAVE_CHAT = 'lukia:chat';
+export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -174,6 +180,18 @@ export function leerSaldo(): { centimos: number; fecha: string } | null {
   } catch {
     return null;
   }
+}
+
+/** Lo que necesita "¿Me alcanza?" (src/alcanza.ts), leído de la base. */
+export function datosAlcanza(hoy = new Date()): DatosAlcanza {
+  const saldo = leerSaldo();
+  return {
+    hoy,
+    mes: totalesDelMes(hoy),
+    gastoReciente: totalesDesde(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13)).salidas,
+    primerMovimiento: primerMovimiento(),
+    saldo: saldo && { centimos: saldo.centimos, ...totalesDesde(new Date(saldo.fecha)) },
+  };
 }
 
 export function guardarSaldo(centimos: number): void {
@@ -369,5 +387,9 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_CORREOS_VISTOS);
+  Storage.removeItemSync(CLAVE_PERFIL);
+  Storage.removeItemSync(CLAVE_PLANES);
+  Storage.removeItemSync(CLAVE_CHAT);
+  Storage.removeItemSync(CLAVE_CONOCIDA);
   Storage.removeItemSync(CLAVE_USUARIO);
 }
