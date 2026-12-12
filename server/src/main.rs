@@ -476,12 +476,17 @@ mod tests {
             json!([{ "rol": "u", "texto": "  " }]),
             json!([{ "rol": "u", "texto": "x".repeat(601) }]),
             json!(trece),
+            json!([{ "rol": "l", "texto": "x".repeat(1201) }, { "rol": "u", "texto": "hola" }]),
         ] {
             assert_eq!(
                 chat(&app, &t, malo).await.0,
                 StatusCode::UNPROCESSABLE_ENTITY
             );
         }
+        // una respuesta larga de Lukia vuelve en la historia sin romper el chat
+        let larga =
+            json!([{ "rol": "l", "texto": "x".repeat(1200) }, { "rol": "u", "texto": "hola" }]);
+        assert_eq!(chat(&app, &t, larga).await.0, StatusCode::OK);
         let cuerpo =
             json!({ "mensajes": [{ "rol": "u", "texto": "hola" }], "contexto": "x".repeat(3001) });
         assert_eq!(

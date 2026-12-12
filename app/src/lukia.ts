@@ -1,27 +1,52 @@
-import * as Crypto from 'expo-crypto';
-import Storage from 'expo-sqlite/kv-store';
-import { calcularAlcance, type Alcance } from './alcanza';
-import { agruparCategorias } from './categorias';
+import * as Crypto from "expo-crypto";
+import Storage from "expo-sqlite/kv-store";
+import { calcularAlcance, type Alcance } from "./alcanza";
+import { agruparCategorias } from "./categorias";
 import {
-  CLAVE_CHAT, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
-} from './datos/db';
-import { formatearMonto } from './montos';
+  CLAVE_CHAT,
+  CLAVE_CONOCIDA,
+  CLAVE_PERFIL,
+  CLAVE_PLANES,
+  datosAlcanza,
+  gastosPorCategoria,
+  gastosPorDia,
+  guardarSaldo,
+} from "./datos/db";
+import { formatearMonto } from "./montos";
 
-export type Grafico = 'categorias' | 'dias' | 'proyeccion';
+export type Grafico = "categorias" | "dias" | "proyeccion";
 export type Perfil = { ahorro?: number; ingreso?: number; meta?: string };
 /** Lo que manda `/ia/chat` (server/src/chat.rs), ya revisado por el servidor. El perfil trae solo lo que dijo. */
 export type Accion =
-  | ({ tipo: 'perfil'; saldo?: number } & Perfil)
-  | { tipo: 'grafico'; grafico: Grafico }
-  | { tipo: 'plan'; nombre: string; meta: number; semanal: number; recorte: string | null };
-export type Plan = { id: string; nombre: string; meta: number; semanal: number; recorte: string | null };
+  | ({ tipo: "perfil"; saldo?: number } & Perfil)
+  | { tipo: "grafico"; grafico: Grafico }
+  | {
+      tipo: "plan";
+      nombre: string;
+      meta: number;
+      semanal: number;
+      recorte: string | null;
+    };
+export type Plan = {
+  id: string;
+  nombre: string;
+  meta: number;
+  semanal: number;
+  recorte: string | null;
+};
 type Filas = { categoria: string; centimos: number }[];
 /** Los datos del gráfico cuando Lukia lo mostró: el chat guarda lo que se vio en ese momento. */
 export type DatosGrafico =
-  | { tipo: 'categorias'; categorias: Filas }
-  | { tipo: 'dias'; dias: number[]; hoy: string }
-  | { tipo: 'proyeccion'; puntos: number[]; conSaldo: boolean };
-export type Mensaje = { id: string; rol: 'u' | 'l'; texto: string; grafico?: DatosGrafico; plan?: Plan };
+  | { tipo: "categorias"; categorias: Filas }
+  | { tipo: "dias"; dias: number[]; hoy: string }
+  | { tipo: "proyeccion"; puntos: number[]; conSaldo: boolean };
+export type Mensaje = {
+  id: string;
+  rol: "u" | "l";
+  texto: string;
+  grafico?: DatosGrafico;
+  plan?: Plan;
+};
 
 const MAX_CHAT = 50; // mensajes que se guardan en el celular
 export const MAX_ENVIADOS = 12; // los que van al servidor: su tope
@@ -30,69 +55,105 @@ const MAX_CONTEXTO = 3000; // tope del servidor
 
 function leer<T>(clave: string, vacio: T): T {
   try {
-    return JSON.parse(Storage.getItemSync(clave) ?? 'null') ?? vacio;
-  } catch {
+    return JSON.parse(Storage.getItemSync(clave) ?? "null") ?? vacio;
+  } catch (e) {
+    console.warn(`lukia: ${clave} dañado`, e);
     return vacio;
   }
 }
 
 export const leerPerfil = () => leer<Perfil>(CLAVE_PERFIL, {});
 /** false hasta que termina (o salta) la primera conversación. */
-export const yaConoceALukia = () => Storage.getItemSync(CLAVE_CONOCIDA) === 'si';
-export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, 'si');
+export const yaConoceALukia = () =>
+  Storage.getItemSync(CLAVE_CONOCIDA) === "si";
+export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, "si");
 export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
-export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
+export const guardarChat = (m: Mensaje[]) =>
+  Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
 
-export const nuevoMensaje = (rol: Mensaje['rol'], texto: string): Mensaje => ({ id: Crypto.randomUUID(), rol, texto });
+export const nuevoMensaje = (rol: Mensaje["rol"], texto: string): Mensaje => ({
+  id: Crypto.randomUUID(),
+  rol,
+  texto,
+});
 
 /** Semanas para llegar a la meta guardando `semanal` cada semana. */
-export const semanasDe = (p: Pick<Plan, 'meta' | 'semanal'>) => Math.ceil(p.meta / p.semanal);
+export const semanasDe = (p: Pick<Plan, "meta" | "semanal">) =>
+  Math.ceil(p.meta / p.semanal);
 
 /**
  * Guarda lo que pidió Lukia (perfil, saldo y plan) y arma su mensaje con el gráfico o el plan.
  * Un gráfico y un plan por mensaje: si la IA manda más, se queda el primero.
  */
 export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
-  const m = nuevoMensaje('l', texto);
+  const m = nuevoMensaje("l", texto);
   for (const a of acciones) {
-    if (a.tipo === 'perfil') {
+    if (a.tipo === "perfil") {
       const { tipo: _, saldo, ...datos } = a;
       if (saldo !== undefined) guardarSaldo(saldo);
-      Storage.setItemSync(CLAVE_PERFIL, JSON.stringify({ ...leerPerfil(), ...datos }));
-    } else if (a.tipo === 'grafico') {
+      Storage.setItemSync(
+        CLAVE_PERFIL,
+        JSON.stringify({ ...leerPerfil(), ...datos }),
+      );
+    } else if (a.tipo === "grafico") {
       m.grafico ??= datosDeGrafico(a.grafico);
     } else if (!m.plan) {
       const { tipo: _, ...datos } = a;
       m.plan = { id: Crypto.randomUUID(), ...datos };
-      Storage.setItemSync(CLAVE_PLANES, JSON.stringify([...leerPlanes(), m.plan].slice(-MAX_PLANES)));
+      Storage.setItemSync(
+        CLAVE_PLANES,
+        JSON.stringify([...leerPlanes(), m.plan].slice(-MAX_PLANES)),
+      );
     }
   }
   return m;
 }
 
 /** Lee de la base lo que dibuja el gráfico. Sin datos: categorías vacías, días en 0 o proyección sin puntos. */
-export function datosDeGrafico(grafico: Grafico, hoy = new Date()): DatosGrafico {
-  if (grafico === 'categorias') return { tipo: grafico, categorias: agruparCategorias(gastosPorCategoria(hoy)) };
-  if (grafico === 'dias') return { tipo: grafico, dias: gastosPorDia(hoy), hoy: hoy.toISOString() };
+export function datosDeGrafico(
+  grafico: Grafico,
+  hoy = new Date(),
+): DatosGrafico {
+  if (grafico === "categorias")
+    return {
+      tipo: grafico,
+      categorias: agruparCategorias(gastosPorCategoria(hoy)),
+    };
+  if (grafico === "dias")
+    return { tipo: grafico, dias: gastosPorDia(hoy), hoy: hoy.toISOString() };
   const datos = datosAlcanza(hoy);
   const alcance = calcularAlcance(datos);
   return {
     tipo: grafico,
-    puntos: alcance.estado === 'empezando' ? [] : proyeccion(alcance, datos.mes),
+    puntos:
+      alcance.estado === "empezando" ? [] : proyeccion(alcance, datos.mes),
     conSaldo: alcance.saldoHoy !== null,
   };
 }
 
 /** Saldo día por día de hoy a fin de mes al ritmo actual. Sin saldo, parte de lo que sobra del mes. */
-export function proyeccion(alcance: Alcance, mes: { entradas: number; salidas: number }): number[] {
+export function proyeccion(
+  alcance: Alcance,
+  mes: { entradas: number; salidas: number },
+): number[] {
   const inicio = alcance.saldoHoy ?? mes.entradas - mes.salidas;
-  return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - alcance.ritmo * k);
+  return Array.from(
+    { length: alcance.diasQueFaltan + 1 },
+    (_, k) => inicio - alcance.ritmo * k,
+  );
 }
 
-const DIA_Y_MES = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'long' });
+const DIA_Y_MES = new Intl.DateTimeFormat("es-PE", {
+  day: "numeric",
+  month: "long",
+});
 const lista = (filas: Filas) =>
-  filas.length ? filas.map((f) => `${f.categoria} ${formatearMonto(f.centimos)}`).join(', ') : 'nada';
+  filas.length
+    ? filas
+        .map((f) => `${f.categoria} ${formatearMonto(f.centimos)}`)
+        .join(", ")
+    : "nada";
 
 /** El resumen que lee la IA (mensaje DATOS): solo cifras que calcula el celular. */
 export function armarContexto(d: {
@@ -106,14 +167,17 @@ export function armarContexto(d: {
 }): string {
   const { perfil, alcance } = d;
   const datosPerfil = [
-    perfil.ahorro !== undefined && `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
-    perfil.ingreso !== undefined && `le entra ${formatearMonto(perfil.ingreso)} al mes`,
+    alcance.saldoHoy !== null && "ya dijo su plata de hoy",
+    perfil.ahorro !== undefined &&
+      `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
+    perfil.ingreso !== undefined &&
+      `le entra ${formatearMonto(perfil.ingreso)} al mes`,
     perfil.meta && `ahorra para ${perfil.meta}`,
   ].filter(Boolean);
   return [
     `hoy: ${DIA_Y_MES.format(d.hoy)}, faltan ${alcance.diasQueFaltan} días para fin de mes`,
-    `perfil: ${datosPerfil.length ? datosPerfil.join(', ') : 'vacío'}`,
-    `plata hoy: ${alcance.saldoHoy === null ? 'no la dijo' : formatearMonto(alcance.saldoHoy)}`,
+    `perfil: ${datosPerfil.length ? datosPerfil.join(", ") : "vacío"}`,
+    `plata hoy: ${alcance.saldoHoy === null ? "no la dijo" : formatearMonto(alcance.saldoHoy)}`,
     `este mes: entró ${formatearMonto(d.mes.entradas)}, salió ${formatearMonto(d.mes.salidas)}`,
     `gasta unos ${formatearMonto(alcance.ritmo)} al día`,
     `¿me alcanza?: ${alcance.mensaje}`,
@@ -121,11 +185,16 @@ export function armarContexto(d: {
     `gasto por categoría el mes pasado: ${lista(d.categoriasAntes)}`,
     `planes de ahorro: ${
       d.planes.length
-        ? d.planes.map((p) => `${p.nombre} (meta ${formatearMonto(p.meta)}, ${formatearMonto(p.semanal)} por semana)`).join(', ')
-        : 'ninguno'
+        ? d.planes
+            .map(
+              (p) =>
+                `${p.nombre} (meta ${formatearMonto(p.meta)}, ${formatearMonto(p.semanal)} por semana)`,
+            )
+            .join(", ")
+        : "ninguno"
     }`,
   ]
-    .join('\n')
+    .join("\n")
     .slice(0, MAX_CONTEXTO);
 }
 
@@ -139,6 +208,8 @@ export function contextoDeHoy(hoy = new Date()): string {
     perfil: leerPerfil(),
     planes: leerPlanes(),
     categorias: gastosPorCategoria(hoy),
-    categoriasAntes: gastosPorCategoria(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
+    categoriasAntes: gastosPorCategoria(
+      new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1),
+    ),
   });
 }

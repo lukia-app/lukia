@@ -110,14 +110,31 @@ struct Salida {
     a: Vec<Value>,
 }
 
+/// Un monto como lo escriba la IA: "300" o 300.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Monto {
+    Texto(String),
+    Numero(serde_json::Number),
+}
+
+impl Monto {
+    fn texto(&self) -> String {
+        match self {
+            Monto::Texto(t) => t.clone(),
+            Monto::Numero(n) => n.to_string(),
+        }
+    }
+}
+
 /// Cada acción de la IA, tal como llega. Las que no se entienden se descartan solas.
 #[derive(Deserialize)]
 #[serde(tag = "x", rename_all = "lowercase")]
 enum AccionIa {
     Perfil {
-        saldo: Option<String>,
-        ahorro: Option<String>,
-        ingreso: Option<String>,
+        saldo: Option<Monto>,
+        ahorro: Option<Monto>,
+        ingreso: Option<Monto>,
         meta: Option<String>,
     },
     Grafico {
@@ -125,68 +142,83 @@ enum AccionIa {
     },
     Plan {
         nombre: String,
-        meta: String,
-        semanal: String,
+        meta: Monto,
+        semanal: Monto,
         recorte: Option<Categoria>,
     },
 }
 
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
-/// `dicho` es todo lo que escribió el usuario: los montos del perfil tienen que salir de ahí.
+/// `dicho` es el último mensaje del usuario: los montos del perfil tienen que salir de ahí, con
+/// números escritos. Así la IA no repite un saldo viejo (que borraría lo gastado desde entonces).
 fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
     let s: Salida = serde_json::from_str(contenido).ok()?;
     let texto = s.r.trim().to_owned();
     if texto.is_empty() || !corto(&texto, MAX_RESPUESTA) {
         return None;
     }
-    let del_usuario = |m: Option<String>| monto_del_usuario(dicho, m.as_deref()?);
-    let acciones =
-        s.a.into_iter()
-            .filter_map(|a| serde_json::from_value::<AccionIa>(a).ok())
-            .filter_map(|a| match a {
-                AccionIa::Perfil {
-                    saldo,
-                    ahorro,
-                    ingreso,
+    let con_numeros = dicho.bytes().any(|b| b.is_ascii_digit());
+    let del_usuario = |m: Option<Monto>| {
+        con_numeros
+            .then(|| monto_del_usuario(dicho, &m?.texto()))
+            .flatten()
+    };
+    let pedidas = s.a.len().min(MAX_ACCIONES);
+    let acciones: Vec<Accion> = s
+        .a
+        .into_iter()
+        .filter_map(|a| serde_json::from_value::<AccionIa>(a).ok())
+        .filter_map(|a| match a {
+            AccionIa::Perfil {
+                saldo,
+                ahorro,
+                ingreso,
+                meta,
+            } => {
+                let meta = meta
+                    .map(|m| m.trim().to_owned())
+                    .filter(|m| !m.is_empty() && corto(m, 60));
+                let p = (
+                    del_usuario(saldo),
+                    del_usuario(ahorro),
+                    del_usuario(ingreso),
+                );
+                (p != (None, None, None) || meta.is_some()).then_some(Accion::Perfil {
+                    saldo: p.0,
+                    ahorro: p.1,
+                    ingreso: p.2,
                     meta,
-                } => {
-                    let meta = meta
-                        .map(|m| m.trim().to_owned())
-                        .filter(|m| !m.is_empty() && corto(m, 60));
-                    let p = (
-                        del_usuario(saldo),
-                        del_usuario(ahorro),
-                        del_usuario(ingreso),
-                    );
-                    (p != (None, None, None) || meta.is_some()).then_some(Accion::Perfil {
-                        saldo: p.0,
-                        ahorro: p.1,
-                        ingreso: p.2,
+                })
+            }
+            AccionIa::Grafico { g } => Some(Accion::Grafico { grafico: g }),
+            AccionIa::Plan {
+                nombre,
+                meta,
+                semanal,
+                recorte,
+            } => {
+                let nombre = nombre.trim().to_owned();
+                let (meta, semanal) = (leer_monto(&meta.texto())?, leer_monto(&semanal.texto())?);
+                (!nombre.is_empty() && corto(&nombre, 40) && semanal <= meta).then_some(
+                    Accion::Plan {
+                        nombre,
                         meta,
-                    })
-                }
-                AccionIa::Grafico { g } => Some(Accion::Grafico { grafico: g }),
-                AccionIa::Plan {
-                    nombre,
-                    meta,
-                    semanal,
-                    recorte,
-                } => {
-                    let nombre = nombre.trim().to_owned();
-                    let (meta, semanal) = (leer_monto(&meta)?, leer_monto(&semanal)?);
-                    (!nombre.is_empty() && corto(&nombre, 40) && semanal <= meta).then_some(
-                        Accion::Plan {
-                            nombre,
-                            meta,
-                            semanal,
-                            // "personas" o una de ingreso no sirven para recortar: queda sin recorte
-                            recorte: recorte.and_then(nombre_de_gasto),
-                        },
-                    )
-                }
-            })
-            .take(MAX_ACCIONES)
-            .collect();
+                        semanal,
+                        // "personas" o una de ingreso no sirven para recortar: queda sin recorte
+                        recorte: recorte.and_then(nombre_de_gasto),
+                    },
+                )
+            }
+        })
+        .take(MAX_ACCIONES)
+        .collect();
+    if acciones.len() < pedidas {
+        // shortcut: el texto de Lukia se queda aunque una acción no valga; si pasa seguido, reintentar con otro proveedor
+        eprintln!(
+            "ia: chat descartó {} acción(es) inválida(s)",
+            pedidas - acciones.len()
+        );
+    }
     Some(Respuesta { texto, acciones })
 }
 
@@ -211,13 +243,9 @@ impl Ia {
             let rol = if m.rol == Rol::U { "user" } else { "assistant" };
             json!({ "role": rol, "content": m.texto })
         }));
-        let dicho: Vec<&str> = mensajes
-            .iter()
-            .filter(|m| m.rol == Rol::U)
-            .map(|m| m.texto.as_str())
-            .collect();
-        let dicho = dicho.join("\n");
-        self.cadena(&pedido, 500, &PLAZOS, |c| validar(&dicho, c))
+        // el handler ya revisó que el último lo escribió el usuario
+        let dicho = mensajes.last().map_or("", |m| m.texto.as_str());
+        self.cadena(&pedido, 500, &PLAZOS, |c| validar(dicho, c))
             .await
     }
 }
@@ -237,7 +265,15 @@ pub async fn chat(
         || !mensajes.last().is_some_and(|m| m.rol == Rol::U)
         || mensajes
             .iter()
-            .any(|m| m.texto.is_empty() || !corto(&m.texto, MAX_MENSAJE))
+            // lo que Lukia respondió vuelve en la historia: su tope es el de su respuesta
+            .any(|m| {
+                let tope = if m.rol == Rol::U {
+                    MAX_MENSAJE
+                } else {
+                    MAX_RESPUESTA
+                };
+                m.texto.is_empty() || !corto(&m.texto, tope)
+            })
         || !corto(&p.contexto, MAX_CONTEXTO)
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
@@ -313,6 +349,22 @@ mod tests {
                 recorte: None
             }]
         );
+    }
+
+    #[test]
+    fn el_perfil_sale_del_ultimo_mensaje_con_numeros() {
+        let perfil = r#"{"r":"Ok","a":[{"x":"perfil","saldo":300}]}"#;
+        // como número también vale
+        assert_eq!(validar("tengo 300", perfil).unwrap().acciones.len(), 1);
+        // sin números en el mensaje no se acepta un saldo (sería uno viejo o inventado)
+        assert!(
+            validar("¿en qué gasto más?", perfil)
+                .unwrap()
+                .acciones
+                .is_empty()
+        );
+        let plan = r#"{"r":"Ok","a":[{"x":"plan","nombre":"X","meta":100,"semanal":5}]}"#;
+        assert_eq!(validar("ármame un plan", plan).unwrap().acciones.len(), 1);
     }
 
     #[test]

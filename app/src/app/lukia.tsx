@@ -1,31 +1,72 @@
-import { memo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
-import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { ArrowLeft, ArrowUp, Mic, Square } from 'lucide-react-native';
-import { Aviso, Boton, Chip } from '../componentes/base';
-import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
-import { Texto } from '../componentes/Texto';
+import { memo, useRef, useState } from "react";
 import {
-  contextoDeHoy, guardarChat, leerChat, leerPerfil, marcarConocida, MAX_ENVIADOS, nuevoMensaje, respuestaDeLukia,
-  type Accion, type Mensaje,
-} from '../lukia';
-import { api, ErrorServidor } from '../sesion';
-import { useTema } from '../tema';
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Pressable,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from "expo-speech-recognition";
+import { ArrowLeft, ArrowUp, Mic, Square } from "lucide-react-native";
+import { Aviso, Boton, Chip } from "../componentes/base";
+import {
+  AvatarLukia,
+  BurbujaLukia,
+  GraficoDeLukia,
+  TarjetaPlan,
+} from "../componentes/Lukia";
+import { Texto } from "../componentes/Texto";
+import {
+  contextoDeHoy,
+  guardarChat,
+  leerChat,
+  leerPerfil,
+  marcarConocida,
+  MAX_ENVIADOS,
+  nuevoMensaje,
+  respuestaDeLukia,
+  type Accion,
+  type Mensaje,
+} from "../lukia";
+import { leerSaldo } from "../datos/db";
+import { api, ErrorServidor } from "../sesion";
+import { useTema } from "../tema";
 
 const SALUDO =
-  '¡Hola! Soy Lukia, tu amiga para la plata. Te hago unas preguntitas para ayudarte mejor. ¿Cuánta plata tienes hoy, más o menos? Súmale lo de Yape, tus tarjetas y el efectivo.';
-const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame un plan de ahorro', 'Mi gasto día por día'];
+  "¡Hola! Soy Lukia, tu amiga para la plata. Te hago unas preguntitas para ayudarte mejor. ¿Cuánta plata tienes hoy, más o menos? Súmale lo de Yape, tus tarjetas y el efectivo.";
+const MAX_MENSAJE = 600; // tope del servidor; el dictado no pasa por el maxLength de la caja
+const SUGERENCIAS = [
+  "¿En qué gasto más?",
+  "¿Llego a fin de mes?",
+  "Ármame un plan de ahorro",
+  "Mi gasto día por día",
+];
 
 function error(e: unknown): string {
-  if (e instanceof ErrorServidor && e.status === 429) return 'Por hoy ya hablamos mucho. Mañana seguimos.';
-  if (e instanceof ErrorServidor) return 'Lukia no pudo responder. Prueba otra vez en un ratito.';
-  return 'No hay conexión. Revisa tu internet y prueba otra vez.';
+  if (e instanceof ErrorServidor && e.status === 429)
+    return "Por hoy ya hablamos mucho. Mañana seguimos.";
+  if (e instanceof ErrorServidor)
+    return "Lukia no pudo responder. Prueba otra vez en un ratito.";
+  // fetch sin red lanza TypeError; el tiempo límite, TimeoutError o AbortError (no siempre es un Error)
+  const nombre = (e as { name?: string } | null)?.name;
+  if (
+    e instanceof TypeError ||
+    nombre === "TimeoutError" ||
+    nombre === "AbortError"
+  )
+    return "No hay conexión. Revisa tu internet y prueba otra vez.";
+  console.error("lukia:", e);
+  return "Algo falló de mi lado. Prueba otra vez.";
 }
 
 const Burbuja = memo(function Burbuja({ m }: { m: Mensaje }) {
-  if (m.rol === 'u') {
+  if (m.rol === "u") {
     return (
       <View className="max-w-[85%] self-end rounded-[20px] rounded-br-md bg-principal px-4 py-2.5">
         <Texto tono="sobre-principal" className="text-base leading-6">
@@ -45,33 +86,35 @@ const Burbuja = memo(function Burbuja({ m }: { m: Mensaje }) {
 
 export default function Lukia() {
   const { c } = useTema();
-  const inicio = useLocalSearchParams<{ inicio?: string }>().inicio === '1';
+  const inicio = useLocalSearchParams<{ inicio?: string }>().inicio === "1";
   const [mensajes, setMensajes] = useState<Mensaje[]>(() => {
     const guardados = leerChat();
-    return guardados.length ? guardados : [nuevoMensaje('l', SALUDO)];
+    return guardados.length ? guardados : [nuevoMensaje("l", SALUDO)];
   });
-  const [texto, setTexto] = useState('');
+  const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [escuchando, setEscuchando] = useState(false);
   const lista = useRef<FlatList<Mensaje>>(null);
-  const dictado = useRef(''); // lo último que entendió el micrófono
+  const dictado = useRef(""); // lo último que entendió el micrófono
 
   async function enviar(escrito: string) {
-    const t = escrito.trim();
+    const t = escrito.trim().slice(0, MAX_MENSAJE);
     if (!t || pensando) return;
-    const conversacion = [...mensajes, nuevoMensaje('u', t)];
+    const conversacion = [...mensajes, nuevoMensaje("u", t)];
     let final = conversacion;
     setMensajes(conversacion);
-    setTexto('');
+    setTexto("");
     setAviso(null);
     setPensando(true);
     try {
       const r = await api<{ texto: string; acciones: Accion[] }>(
-        'POST',
-        '/ia/chat',
+        "POST",
+        "/ia/chat",
         {
-          mensajes: conversacion.slice(-MAX_ENVIADOS).map(({ rol, texto }) => ({ rol, texto })),
+          mensajes: conversacion
+            .slice(-MAX_ENVIADOS)
+            .map(({ rol, texto }) => ({ rol, texto })),
           contexto: contextoDeHoy(),
         },
         30_000,
@@ -87,40 +130,56 @@ export default function Lukia() {
     }
   }
 
-  useSpeechRecognitionEvent('start', () => setEscuchando(true));
-  useSpeechRecognitionEvent('result', (e) => {
-    dictado.current = e.results[0]?.transcript ?? '';
+  useSpeechRecognitionEvent("start", () => setEscuchando(true));
+  useSpeechRecognitionEvent("result", (e) => {
+    dictado.current = e.results[0]?.transcript ?? "";
     setTexto(dictado.current);
   });
-  useSpeechRecognitionEvent('end', () => {
+  useSpeechRecognitionEvent("end", () => {
     setEscuchando(false);
     // al terminar de hablar se manda solo, como en una conversación
     if (dictado.current) enviar(dictado.current);
-    dictado.current = '';
+    dictado.current = "";
   });
-  useSpeechRecognitionEvent('error', (e) => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
-    setAviso('No pude escucharte. Prueba otra vez o escríbeme.');
+  useSpeechRecognitionEvent("error", (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
+    setAviso("No pude escucharte. Prueba otra vez o escríbeme.");
   });
 
   async function hablar() {
     if (escuchando) return ExpoSpeechRecognitionModule.stop();
     setAviso(null);
-    const permiso = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-    if (!permiso.granted) return setAviso('Para hablarme, dale permiso al micrófono en los ajustes del celular.');
-    dictado.current = '';
-    ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true });
+    try {
+      const permiso =
+        await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permiso.granted)
+        return setAviso(
+          "Para hablarme, dale permiso al micrófono en los ajustes del celular.",
+        );
+      dictado.current = "";
+      ExpoSpeechRecognitionModule.start({
+        lang: "es-PE",
+        interimResults: true,
+      });
+    } catch (e) {
+      console.warn("lukia: micrófono", e);
+      setAviso("No pude usar el micrófono. Escríbeme mejor.");
+    }
   }
 
   function irAlInicio() {
     marcarConocida(); // terminó o saltó la primera conversación: no se abre sola otra vez
-    router.replace('/(tabs)');
+    router.replace("/(tabs)");
   }
 
-  const conPerfil = Object.keys(leerPerfil()).length > 0;
+  const conPerfil =
+    Object.keys(leerPerfil()).length > 0 || leerSaldo() !== null;
   const listo = !texto.trim() || pensando;
   return (
-    <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'bottom', 'left', 'right']}>
+    <SafeAreaView
+      className="flex-1 bg-fondo"
+      edges={["top", "bottom", "left", "right"]}
+    >
       <KeyboardAvoidingView behavior="padding" className="flex-1">
         <View className="flex-row items-center gap-3 border-b border-borde px-3 py-2">
           {!inicio && (
@@ -133,19 +192,34 @@ export default function Lukia() {
               <ArrowLeft size={24} color={c.texto} />
             </Pressable>
           )}
-          <View className={inicio ? 'pl-2' : ''}>
+          <View className={inicio ? "pl-2" : ""}>
             <AvatarLukia />
           </View>
           <View className="flex-1">
-            <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+            <Texto
+              peso="negrita"
+              className="text-lg"
+              accessibilityRole="header"
+            >
               Lukia
             </Texto>
-            <Texto tono={pensando || escuchando ? 'brillo' : 'suave'} className="text-[13px]">
-              {escuchando ? 'Te escucho…' : pensando ? 'Escribiendo…' : 'Tu amiga para la plata'}
+            <Texto
+              tono={pensando || escuchando ? "brillo" : "suave"}
+              className="text-[13px]"
+            >
+              {escuchando
+                ? "Te escucho…"
+                : pensando
+                  ? "Escribiendo…"
+                  : "Tu amiga para la plata"}
             </Texto>
           </View>
           {inicio && (
-            <Pressable accessibilityRole="button" onPress={irAlInicio} className="min-h-12 justify-center px-3">
+            <Pressable
+              accessibilityRole="button"
+              onPress={irAlInicio}
+              className="min-h-12 justify-center px-3"
+            >
               <Texto tono="brillo" peso="semi" className="text-[15px]">
                 Saltar
               </Texto>
@@ -159,7 +233,9 @@ export default function Lukia() {
           keyExtractor={(m) => m.id}
           renderItem={({ item }) => <Burbuja m={item} />}
           contentContainerClassName="gap-3 px-4 py-4"
-          onContentSizeChange={() => lista.current?.scrollToEnd({ animated: true })}
+          onContentSizeChange={() =>
+            lista.current?.scrollToEnd({ animated: true })
+          }
           ListFooterComponent={
             pensando ? (
               <View accessibilityLiveRegion="polite">
@@ -178,7 +254,9 @@ export default function Lukia() {
 
         <View className="gap-3 px-4 pb-3 pt-2">
           {aviso && <Aviso texto={aviso} />}
-          {inicio && conPerfil && <Boton texto="Listo, ir al inicio" onPress={irAlInicio} />}
+          {inicio && conPerfil && (
+            <Boton texto="Listo, ir al inicio" onPress={irAlInicio} />
+          )}
           {!inicio && !pensando && mensajes.length <= 2 && (
             <View className="flex-row flex-wrap gap-2">
               {SUGERENCIAS.map((s) => (
@@ -191,26 +269,32 @@ export default function Lukia() {
               accessibilityLabel="Escríbele a Lukia"
               value={texto}
               onChangeText={setTexto}
-              placeholder={escuchando ? 'Te escucho…' : 'Escríbele a Lukia'}
+              placeholder={escuchando ? "Te escucho…" : "Escríbele a Lukia"}
               placeholderTextColor={c.suave}
               multiline
-              maxLength={600}
+              maxLength={MAX_MENSAJE}
               className="max-h-32 min-h-12 flex-1 rounded-3xl border border-borde bg-tarjeta px-4 py-3 font-texto text-base text-texto"
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={escuchando ? 'Dejar de escuchar' : 'Hablarle a Lukia'}
+              accessibilityLabel={
+                escuchando ? "Dejar de escuchar" : "Hablarle a Lukia"
+              }
               accessibilityState={{ selected: escuchando }}
               onPress={hablar}
               disabled={pensando}
-              className={`h-12 w-12 items-center justify-center rounded-full ${escuchando ? 'bg-sale' : 'bg-alta'}`}
+              className={`h-12 w-12 items-center justify-center rounded-full ${escuchando ? "bg-sale" : "bg-alta"}`}
               style={({ pressed }) => [
                 escuchando && { boxShadow: `0 0 0 6px ${c.glow}` },
                 pressed && { transform: [{ scale: 0.95 }] },
                 pensando && { opacity: 0.5 },
               ]}
             >
-              {escuchando ? <Square size={18} color="#FFFFFF" fill="#FFFFFF" /> : <Mic size={22} color={c.brillo} />}
+              {escuchando ? (
+                <Square size={18} color="#FFFFFF" fill="#FFFFFF" />
+              ) : (
+                <Mic size={22} color={c.brillo} />
+              )}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -219,7 +303,10 @@ export default function Lukia() {
               onPress={() => enviar(texto)}
               disabled={listo}
               className="h-12 w-12 items-center justify-center rounded-full bg-principal"
-              style={({ pressed }) => [listo && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.95 }] }]}
+              style={({ pressed }) => [
+                listo && { opacity: 0.4 },
+                pressed && { transform: [{ scale: 0.95 }] },
+              ]}
             >
               <ArrowUp size={22} color="#FFFFFF" />
             </Pressable>

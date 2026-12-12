@@ -149,8 +149,11 @@ fn montos_de(frase: &str) -> Vec<i32> {
     if minusculas.contains("medi") {
         montos.extend(numeros.iter().filter(|n| *n % 100 == 0).map(|n| n + 50));
     }
-    // "2 mil"
-    if minusculas.contains("mil") {
+    // "2 mil", como palabra suelta: "milanesa 12" no es 12 mil
+    if minusculas
+        .split(|c: char| !c.is_alphabetic())
+        .any(|p| p == "mil")
+    {
         montos.extend(numeros.iter().filter_map(|n| n.checked_mul(1000)));
     }
     montos
@@ -623,6 +626,9 @@ mod tests {
         assert!(validar("pague 8 lucas con 50 al cuate", ocho_cincuenta).is_some());
         assert!(validar("8 y medio de pan", ocho_cincuenta).is_some());
         assert!(validar("menu 8", ocho_cincuenta).is_none());
+        let doce_mil = r#"{"t":"g","s":"12000","k":"comida","m":"efectivo","n":null}"#;
+        assert!(validar("milanesa 12", doce_mil).is_none());
+        assert!(validar("pagué 12 mil", doce_mil).is_some());
     }
 
     #[test]
