@@ -35,8 +35,16 @@ fi
 
 echo "Compilando la versión $VARIANTE (tarda varios minutos)..."
 TAREA=assembleRelease; [[ "$VARIANTE" == play ]] && TAREA=bundleRelease
-(cd "$APP/android" && ./gradlew "$TAREA" -PreactNativeArchitectures=armeabi-v7a,arm64-v8a \
-  -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=1g" --max-workers=2)
+# El APK web lleva el código de 32 y 64 bits: comprimido baja de ~75 MB a la mitad (menos datos móviles al descargar).
+# Play ya entrega a cada celular solo lo suyo, así que el AAB queda igual.
+COMPRIMIR=false; [[ "$VARIANTE" == web ]] && COMPRIMIR=true
+# Sin freno, cada parte en C++ lanza un compilador por núcleo: con dos a la vez se llena la memoria y la laptop se congela.
+# Un trabajo a la vez, la mitad de los núcleos y la prioridad más baja: en 13 GB el resto del equipo sigue usable.
+NUCLEOS=$(( $(nproc) / 2 )); (( NUCLEOS < 2 )) && NUCLEOS=2
+(cd "$APP/android" && nice -n 19 taskset -c "0-$(( NUCLEOS - 1 ))" ./gradlew "$TAREA" \
+  -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -Pexpo.useLegacyPackaging=$COMPRIMIR \
+  -Pkotlin.compiler.execution.strategy=in-process \
+  -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=1g" --max-workers=1 -Dorg.gradle.parallel=false)
 
 # La versión web nunca debe llevar el lector: con él nadie la puede instalar
 FUSIONADO="$(find "$APP/android/app/build/intermediates/merged_manifests" -name AndroidManifest.xml | head -1)"
