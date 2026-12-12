@@ -489,6 +489,9 @@ pub(crate) fn numeros(texto: &str) -> Vec<Numero> {
     v
 }
 
+const MAX_PARES: usize = 400;
+const MAX_CIFRAS: usize = 40; // cifras de una respuesta que se revisan
+
 /// La primera cifra de `texto` que no sale de `conocidos`. Vale si es chica (días, semanas,
 /// meses), si es conocida o si sale de una sola cuenta entre dos conocidas, ±1 sol (o ±1 punto
 /// en porcentajes): monto ± monto, monto × o ÷ una cantidad (meses, semanas, días) o un porcentaje.
@@ -497,8 +500,13 @@ fn cifra_inventada(texto: &str, conocidos: &[f64]) -> Option<f64> {
     let cerca = |x: f64, n: f64| (x - n).abs() <= 1.0;
     let monto = |x: f64| x > 31.0;
     let cantidad = |x: f64| x.fract() == 0.0 && (1.0..=104.0).contains(&x);
+    // las cuentas entre dos conocidos crecen al cuadrado: con un archivo largo, se prueban hasta MAX_PARES
+    // repartidos entre todos (aviso de seguridad del 12/12: miles de cifras ocupaban el servidor)
+    let paso = conocidos.len().div_ceil(MAX_PARES).max(1);
+    let pares: Vec<f64> = conocidos.iter().copied().step_by(paso).collect();
     numeros(texto)
         .into_iter()
+        .take(MAX_CIFRAS)
         .find(|n| {
             let v = n.valor;
             let cuenta = |a: f64, b: f64| {
@@ -512,9 +520,7 @@ fn cifra_inventada(texto: &str, conocidos: &[f64]) -> Option<f64> {
             let vale = v <= 31.0
                 || n.año
                 || conocidos.iter().any(|k| cerca(*k, v))
-                || conocidos
-                    .iter()
-                    .any(|a| conocidos.iter().any(|b| cuenta(*a, *b)));
+                || pares.iter().any(|a| pares.iter().any(|b| cuenta(*a, *b)));
             !vale
         })
         .map(|n| n.valor)
