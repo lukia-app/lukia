@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { otros } from '../categorias';
-import { formatearMonto } from '../montos';
+import { formatearMonto, montoConSigno } from '../montos';
 import { useTema } from '../tema';
 import { Texto } from './Texto';
 
@@ -156,7 +156,7 @@ export function LineaProyeccion({ puntos, etiqueta }: { puntos: number[]; etique
             Fin de mes
           </Texto>
           <Texto tono={final < 0 ? 'sale' : 'entra'} peso="negrita" className="text-[13px]" numeros>
-            {final < 0 ? `− ${formatearMonto(-final)}` : formatearMonto(final)}
+            {final < 0 ? montoConSigno('gasto', -final) : formatearMonto(final)}
           </Texto>
         </View>
       </View>

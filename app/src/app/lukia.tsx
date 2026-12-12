@@ -1,14 +1,14 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { ArrowLeft, ArrowUp, Mic, Square } from 'lucide-react-native';
 import { Aviso, Boton, Chip } from '../componentes/base';
-import { AvatarLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
+import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import {
-  datosDeHoy, guardarChat, guardarPerfil, leerChat, leerPerfil, MAX_ENVIADOS, nuevoMensaje, respuestaDeLukia,
+  contextoDeHoy, guardarChat, leerChat, leerPerfil, marcarConocida, MAX_ENVIADOS, nuevoMensaje, respuestaDeLukia,
   type Accion, type Mensaje,
 } from '../lukia';
 import { api, ErrorServidor } from '../sesion';
@@ -34,16 +34,12 @@ const Burbuja = memo(function Burbuja({ m }: { m: Mensaje }) {
       </View>
     );
   }
-  const ancho = m.grafico || m.plan ? 'flex-1' : 'shrink';
   return (
-    <View className="flex-row items-end gap-2 pr-6">
-      <AvatarLukia tamano={32} />
-      <View className={`${ancho} gap-3 rounded-[20px] rounded-bl-md border border-borde bg-tarjeta px-4 py-3`}>
-        <Texto className="text-base leading-6">{m.texto}</Texto>
-        {m.grafico && <GraficoDeLukia grafico={m.grafico} />}
-        {m.plan && <TarjetaPlan plan={m.plan} />}
-      </View>
-    </View>
+    <BurbujaLukia ancho={!!(m.grafico || m.plan)}>
+      <Texto className="text-base leading-6">{m.texto}</Texto>
+      {m.grafico && <GraficoDeLukia grafico={m.grafico} />}
+      {m.plan && <TarjetaPlan plan={m.plan} />}
+    </BurbujaLukia>
   );
 });
 
@@ -58,16 +54,14 @@ export default function Lukia() {
   const [pensando, setPensando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [escuchando, setEscuchando] = useState(false);
-  const [conPerfil, setConPerfil] = useState(() => Object.keys(leerPerfil() ?? {}).length > 0);
   const lista = useRef<FlatList<Mensaje>>(null);
   const dictado = useRef(''); // lo último que entendió el micrófono
-
-  useEffect(() => guardarChat(mensajes), [mensajes]);
 
   async function enviar(escrito: string) {
     const t = escrito.trim();
     if (!t || pensando) return;
     const conversacion = [...mensajes, nuevoMensaje('u', t)];
+    let final = conversacion;
     setMensajes(conversacion);
     setTexto('');
     setAviso(null);
@@ -78,18 +72,18 @@ export default function Lukia() {
         '/ia/chat',
         {
           mensajes: conversacion.slice(-MAX_ENVIADOS).map(({ rol, texto }) => ({ rol, texto })),
-          contexto: datosDeHoy().contexto,
+          contexto: contextoDeHoy(),
         },
         30_000,
       );
-      // fuera del setState: guarda perfil y planes una sola vez, antes de leer el perfil
-      const respuesta = respuestaDeLukia(r.texto, r.acciones);
-      setMensajes((antes) => [...antes, respuesta]);
-      setConPerfil(Object.keys(leerPerfil() ?? {}).length > 0);
+      // fuera del setState: guarda perfil y planes una sola vez
+      final = [...conversacion, respuestaDeLukia(r.texto, r.acciones)];
+      setMensajes(final);
     } catch (e) {
       setAviso(error(e));
     } finally {
       setPensando(false);
+      guardarChat(final); // una vez por vuelta; si falló, queda al menos lo que escribió
     }
   }
 
@@ -119,10 +113,11 @@ export default function Lukia() {
   }
 
   function irAlInicio() {
-    if (!leerPerfil()) guardarPerfil({}); // saltó la primera conversación: no se le vuelve a abrir sola
+    marcarConocida(); // terminó o saltó la primera conversación: no se abre sola otra vez
     router.replace('/(tabs)');
   }
 
+  const conPerfil = Object.keys(leerPerfil()).length > 0;
   const listo = !texto.trim() || pensando;
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'bottom', 'left', 'right']}>
@@ -167,14 +162,15 @@ export default function Lukia() {
           onContentSizeChange={() => lista.current?.scrollToEnd({ animated: true })}
           ListFooterComponent={
             pensando ? (
-              <View className="flex-row items-center gap-2" accessibilityLiveRegion="polite">
-                <AvatarLukia tamano={32} />
-                <View className="flex-row items-center gap-2 rounded-[20px] rounded-bl-md border border-borde bg-tarjeta px-4 py-3">
-                  <ActivityIndicator size="small" color={c.brillo} />
-                  <Texto tono="suave" className="text-sm">
-                    Lukia está pensando…
-                  </Texto>
-                </View>
+              <View accessibilityLiveRegion="polite">
+                <BurbujaLukia>
+                  <View className="flex-row items-center gap-2">
+                    <ActivityIndicator size="small" color={c.brillo} />
+                    <Texto tono="suave" className="text-sm">
+                      Lukia está pensando…
+                    </Texto>
+                  </View>
+                </BurbujaLukia>
               </View>
             ) : undefined
           }

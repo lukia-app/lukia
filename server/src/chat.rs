@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     Estado,
     auth::Sesion,
-    ia::{Categoria, Cupo, Ia, Plazos, contar_uso, leer_monto, montos_de, nombre_de_gasto},
+    ia::{Categoria, Cupo, Ia, Plazos, contar_uso, leer_monto, monto_del_usuario, nombre_de_gasto},
     sync::corto,
 };
 
@@ -47,10 +47,19 @@ pub struct Pedido {
 }
 
 #[derive(Deserialize)]
-struct MensajeChat {
-    /// "u": el usuario; "l": Lukia
-    rol: String,
+pub struct MensajeChat {
+    rol: Rol,
     texto: String,
+}
+
+#[derive(Deserialize, PartialEq)]
+enum Rol {
+    /// el usuario
+    #[serde(rename = "u")]
+    U,
+    /// Lukia
+    #[serde(rename = "l")]
+    L,
 }
 
 #[derive(Deserialize, Serialize, Debug, PartialEq, Clone, Copy)]
@@ -65,10 +74,15 @@ pub enum Grafico {
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(tag = "tipo", rename_all = "lowercase")]
 pub enum Accion {
+    /// Solo van los campos que dijo el usuario: la app los mezcla con lo que ya tenía
     Perfil {
+        #[serde(skip_serializing_if = "Option::is_none")]
         saldo: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         ahorro: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         ingreso: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         meta: Option<String>,
     },
     Grafico {
@@ -125,13 +139,7 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
     if texto.is_empty() || !corto(&texto, MAX_RESPUESTA) {
         return None;
     }
-    // Antiinvento, como en las frases: si el usuario escribió números, el monto es uno de ellos
-    let montos = montos_de(dicho);
-    let con_digitos = dicho.bytes().any(|b| b.is_ascii_digit());
-    let del_usuario = |m: Option<String>| {
-        let c = leer_monto(m.as_deref()?)?;
-        (!con_digitos || montos.contains(&c)).then_some(c)
-    };
+    let del_usuario = |m: Option<String>| monto_del_usuario(dicho, m.as_deref()?);
     let acciones =
         s.a.into_iter()
             .filter_map(|a| serde_json::from_value::<AccionIa>(a).ok())
@@ -183,11 +191,11 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
 }
 
 impl Ia {
-    pub async fn chat(&self, contexto: &str, mensajes: &[(bool, String)]) -> Option<Respuesta> {
+    pub async fn chat(&self, contexto: &str, mensajes: &[MensajeChat]) -> Option<Respuesta> {
         // En pruebas, un mensaje con "falla" simula que ningún proveedor respondió
         #[cfg(test)]
         if let Ia::Falsa = self {
-            return (!mensajes.iter().any(|(_, t)| t.contains("falla"))).then(|| Respuesta {
+            return (!mensajes.iter().any(|m| m.texto.contains("falla"))).then(|| Respuesta {
                 texto: "¡Hola! Soy Lukia.".into(),
                 acciones: vec![Accion::Grafico {
                     grafico: Grafico::Categorias,
@@ -199,13 +207,14 @@ impl Ia {
             json!({ "role": "system", "content": format!("DATOS\n{contexto}") }),
         ];
         // Lo que dijo Lukia vuelve como texto: si vuelve como json sin acciones, la IA las copia vacías
-        pedido.extend(mensajes.iter().map(|(usuario, texto)| {
-            json!({ "role": if *usuario { "user" } else { "assistant" }, "content": texto })
+        pedido.extend(mensajes.iter().map(|m| {
+            let rol = if m.rol == Rol::U { "user" } else { "assistant" };
+            json!({ "role": rol, "content": m.texto })
         }));
         let dicho: Vec<&str> = mensajes
             .iter()
-            .filter(|(u, _)| *u)
-            .map(|(_, t)| t.as_str())
+            .filter(|m| m.rol == Rol::U)
+            .map(|m| m.texto.as_str())
             .collect();
         let dicho = dicho.join("\n");
         self.cadena(&pedido, 500, &PLAZOS, |c| validar(&dicho, c))
@@ -219,23 +228,16 @@ pub async fn chat(
     s: Sesion,
     Json(p): Json<Pedido>,
 ) -> Result<Json<Respuesta>, StatusCode> {
-    let mensajes: Option<Vec<(bool, String)>> = p
-        .mensajes
-        .into_iter()
-        .map(|m| {
-            let texto = m.texto.trim().to_owned();
-            let usuario = match m.rol.as_str() {
-                "u" => true,
-                "l" => false,
-                _ => return None,
-            };
-            (!texto.is_empty() && corto(&texto, MAX_MENSAJE)).then_some((usuario, texto))
-        })
-        .collect();
-    let mensajes = mensajes.ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    let mut mensajes = p.mensajes;
+    for m in &mut mensajes {
+        m.texto = m.texto.trim().to_owned();
+    }
     // el último lo escribe el usuario: es lo que Lukia contesta
     if mensajes.len() > MAX_MENSAJES
-        || !mensajes.last().is_some_and(|(u, _)| *u)
+        || !mensajes.last().is_some_and(|m| m.rol == Rol::U)
+        || mensajes
+            .iter()
+            .any(|m| m.texto.is_empty() || !corto(&m.texto, MAX_MENSAJE))
         || !corto(&p.contexto, MAX_CONTEXTO)
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
@@ -352,18 +354,23 @@ mod tests {
     async fn prueba_real() {
         let ia = Ia::desde_entorno();
         let contexto = "perfil: vacío\nsaldo: no lo dijo\nmes: entró S/ 600.00, salió S/ 420.00\nritmo: S/ 25.00 por día\ngasto del mes por categoría: Comida y menú S/ 210.00, Pasajes S/ 90.00, Salidas S/ 120.00";
-        let mut mensajes: Vec<(bool, String)> = Vec::new();
+        let mut mensajes: Vec<MensajeChat> = Vec::new();
+        let mensaje = |rol, texto: &str| MensajeChat {
+            rol,
+            texto: texto.into(),
+        };
         for frase in [
             "hola",
             "tengo 300 soles y 2 mil ahorrados, me dan 600 al mes",
             "quiero ahorrar para una laptop de 2500, armame un plan",
             "en que se me va la plata?",
         ] {
-            mensajes.push((true, frase.into()));
+            mensajes.push(mensaje(Rol::U, frase));
             let inicio = std::time::Instant::now();
             let r = ia.chat(contexto, &mensajes).await;
             println!("{frase:?} -> {r:?} en {} ms", inicio.elapsed().as_millis());
-            mensajes.push((false, r.map(|r| r.texto).unwrap_or_else(|| "...".into())));
+            let texto = r.map(|r| r.texto).unwrap_or_else(|| "...".into());
+            mensajes.push(mensaje(Rol::L, &texto));
         }
     }
 }

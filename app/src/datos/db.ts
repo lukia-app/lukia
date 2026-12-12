@@ -83,6 +83,7 @@ export const CLAVE_CORREOS_VISTOS = 'correos:vistos'; // ids de Gmail ya revisad
 export const CLAVE_PERFIL = 'lukia:perfil';
 export const CLAVE_PLANES = 'lukia:planes';
 export const CLAVE_CHAT = 'lukia:chat';
+export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -389,5 +390,6 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_PERFIL);
   Storage.removeItemSync(CLAVE_PLANES);
   Storage.removeItemSync(CLAVE_CHAT);
+  Storage.removeItemSync(CLAVE_CONOCIDA);
   Storage.removeItemSync(CLAVE_USUARIO);
 }

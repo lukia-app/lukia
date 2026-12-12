@@ -1,18 +1,27 @@
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { calcularAlcance, type Alcance } from './alcanza';
-import { CLAVE_CHAT, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, guardarSaldo } from './datos/db';
+import { agruparCategorias } from './categorias';
+import {
+  CLAVE_CHAT, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+} from './datos/db';
 import { formatearMonto } from './montos';
 
 export type Grafico = 'categorias' | 'dias' | 'proyeccion';
-/** Lo que manda `/ia/chat` (server/src/chat.rs), ya revisado por el servidor. */
+export type Perfil = { ahorro?: number; ingreso?: number; meta?: string };
+/** Lo que manda `/ia/chat` (server/src/chat.rs), ya revisado por el servidor. El perfil trae solo lo que dijo. */
 export type Accion =
-  | { tipo: 'perfil'; saldo: number | null; ahorro: number | null; ingreso: number | null; meta: string | null }
+  | ({ tipo: 'perfil'; saldo?: number } & Perfil)
   | { tipo: 'grafico'; grafico: Grafico }
   | { tipo: 'plan'; nombre: string; meta: number; semanal: number; recorte: string | null };
-export type Perfil = { ahorro?: number; ingreso?: number; meta?: string };
 export type Plan = { id: string; nombre: string; meta: number; semanal: number; recorte: string | null };
-export type Mensaje = { id: string; rol: 'u' | 'l'; texto: string; grafico?: Grafico; plan?: Plan };
+type Filas = { categoria: string; centimos: number }[];
+/** Los datos del gráfico cuando Lukia lo mostró: el chat guarda lo que se vio en ese momento. */
+export type DatosGrafico =
+  | { tipo: 'categorias'; categorias: Filas }
+  | { tipo: 'dias'; dias: number[]; hoy: string }
+  | { tipo: 'proyeccion'; puntos: number[]; conSaldo: boolean };
+export type Mensaje = { id: string; rol: 'u' | 'l'; texto: string; grafico?: DatosGrafico; plan?: Plan };
 
 const MAX_CHAT = 50; // mensajes que se guardan en el celular
 export const MAX_ENVIADOS = 12; // los que van al servidor: su tope
@@ -27,9 +36,10 @@ function leer<T>(clave: string, vacio: T): T {
   }
 }
 
-/** null si todavía no pasó por la primera conversación (ni la saltó). */
-export const leerPerfil = () => leer<Perfil | null>(CLAVE_PERFIL, null);
-export const guardarPerfil = (p: Perfil) => Storage.setItemSync(CLAVE_PERFIL, JSON.stringify(p));
+export const leerPerfil = () => leer<Perfil>(CLAVE_PERFIL, {});
+/** false hasta que termina (o salta) la primera conversación. */
+export const yaConoceALukia = () => Storage.getItemSync(CLAVE_CONOCIDA) === 'si';
+export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, 'si');
 export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
 export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
@@ -47,14 +57,11 @@ export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
   const m = nuevoMensaje('l', texto);
   for (const a of acciones) {
     if (a.tipo === 'perfil') {
-      if (a.saldo !== null) guardarSaldo(a.saldo);
-      const p = { ...leerPerfil() };
-      if (a.ahorro !== null) p.ahorro = a.ahorro;
-      if (a.ingreso !== null) p.ingreso = a.ingreso;
-      if (a.meta !== null) p.meta = a.meta;
-      guardarPerfil(p);
+      const { tipo: _, saldo, ...datos } = a;
+      if (saldo !== undefined) guardarSaldo(saldo);
+      Storage.setItemSync(CLAVE_PERFIL, JSON.stringify({ ...leerPerfil(), ...datos }));
     } else if (a.tipo === 'grafico') {
-      m.grafico ??= a.grafico;
+      m.grafico ??= datosDeGrafico(a.grafico);
     } else if (!m.plan) {
       const { tipo: _, ...datos } = a;
       m.plan = { id: Crypto.randomUUID(), ...datos };
@@ -64,13 +71,25 @@ export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
   return m;
 }
 
+/** Lee de la base lo que dibuja el gráfico. Sin datos: categorías vacías, días en 0 o proyección sin puntos. */
+export function datosDeGrafico(grafico: Grafico, hoy = new Date()): DatosGrafico {
+  if (grafico === 'categorias') return { tipo: grafico, categorias: agruparCategorias(gastosPorCategoria(hoy)) };
+  if (grafico === 'dias') return { tipo: grafico, dias: gastosPorDia(hoy), hoy: hoy.toISOString() };
+  const datos = datosAlcanza(hoy);
+  const alcance = calcularAlcance(datos);
+  return {
+    tipo: grafico,
+    puntos: alcance.estado === 'empezando' ? [] : proyeccion(alcance, datos.mes),
+    conSaldo: alcance.saldoHoy !== null,
+  };
+}
+
 /** Saldo día por día de hoy a fin de mes al ritmo actual. Sin saldo, parte de lo que sobra del mes. */
 export function proyeccion(alcance: Alcance, mes: { entradas: number; salidas: number }): number[] {
   const inicio = alcance.saldoHoy ?? mes.entradas - mes.salidas;
   return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - alcance.ritmo * k);
 }
 
-type Filas = { categoria: string; centimos: number }[];
 const DIA_Y_MES = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'long' });
 const lista = (filas: Filas) =>
   filas.length ? filas.map((f) => `${f.categoria} ${formatearMonto(f.centimos)}`).join(', ') : 'nada';
@@ -80,16 +99,16 @@ export function armarContexto(d: {
   hoy: Date;
   alcance: Alcance;
   mes: { entradas: number; salidas: number };
-  perfil: Perfil | null;
+  perfil: Perfil;
   planes: Plan[];
   categorias: Filas;
   categoriasAntes: Filas;
 }): string {
   const { perfil, alcance } = d;
   const datosPerfil = [
-    perfil?.ahorro !== undefined && `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
-    perfil?.ingreso !== undefined && `le entra ${formatearMonto(perfil.ingreso)} al mes`,
-    perfil?.meta && `ahorra para ${perfil.meta}`,
+    perfil.ahorro !== undefined && `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
+    perfil.ingreso !== undefined && `le entra ${formatearMonto(perfil.ingreso)} al mes`,
+    perfil.meta && `ahorra para ${perfil.meta}`,
   ].filter(Boolean);
   return [
     `hoy: ${DIA_Y_MES.format(d.hoy)}, faltan ${alcance.diasQueFaltan} días para fin de mes`,
@@ -110,21 +129,16 @@ export function armarContexto(d: {
     .slice(0, MAX_CONTEXTO);
 }
 
-/** Lo que Lukia necesita saber de la plata del usuario ahora, leído de la base. */
-export function datosDeHoy(hoy = new Date()) {
+/** El resumen para la IA con la plata del usuario de hoy, leído de la base. */
+export function contextoDeHoy(hoy = new Date()): string {
   const datos = datosAlcanza(hoy);
-  const alcance = calcularAlcance(datos);
-  return {
-    alcance,
+  return armarContexto({
+    hoy,
+    alcance: calcularAlcance(datos),
     mes: datos.mes,
-    contexto: armarContexto({
-      hoy,
-      alcance,
-      mes: datos.mes,
-      perfil: leerPerfil(),
-      planes: leerPlanes(),
-      categorias: gastosPorCategoria(hoy),
-      categoriasAntes: gastosPorCategoria(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
-    }),
-  };
+    perfil: leerPerfil(),
+    planes: leerPlanes(),
+    categorias: gastosPorCategoria(hoy),
+    categoriasAntes: gastosPorCategoria(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
+  });
 }

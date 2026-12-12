@@ -1,5 +1,5 @@
 import { calcularAlcance } from '../src/alcanza';
-import { guardarSaldo } from '../src/datos/db';
+import { gastosPorCategoria, guardarSaldo } from '../src/datos/db';
 import { armarContexto, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, semanasDe } from '../src/lukia';
 
 const mockKv = new Map<string, string>();
@@ -10,6 +10,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
 jest.mock('../src/datos/db', () => ({
   CLAVE_PERFIL: 'lukia:perfil', CLAVE_PLANES: 'lukia:planes', CLAVE_CHAT: 'lukia:chat', guardarSaldo: jest.fn(),
+  gastosPorCategoria: jest.fn(() => [{ categoria: 'Salidas', centimos: 5000 }]),
 }));
 
 beforeEach(() => {
@@ -18,18 +19,22 @@ beforeEach(() => {
 });
 
 test('Lukia guarda el perfil por partes, el saldo y un plan; el gráfico va en su mensaje', () => {
-  const vacio = { saldo: null, ahorro: null, ingreso: null, meta: null };
-  expect(leerPerfil()).toBeNull();
-  respuestaDeLukia('ok', [{ tipo: 'perfil', ...vacio, saldo: 30_000, ingreso: 60_000 }]);
+  expect(leerPerfil()).toEqual({});
+  respuestaDeLukia('ok', [{ tipo: 'perfil', saldo: 30_000, ingreso: 60_000 }]);
   expect(guardarSaldo).toHaveBeenCalledWith(30_000);
   const m = respuestaDeLukia('Mira', [
-    { tipo: 'perfil', ...vacio, meta: 'una laptop' },
+    { tipo: 'perfil', meta: 'una laptop' },
     { tipo: 'grafico', grafico: 'categorias' },
     { tipo: 'grafico', grafico: 'dias' },
     { tipo: 'plan', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: 'Salidas' },
   ]);
   expect(leerPerfil()).toEqual({ ingreso: 60_000, meta: 'una laptop' });
-  expect(m).toMatchObject({ rol: 'l', texto: 'Mira', grafico: 'categorias', plan: { nombre: 'Laptop', semanal: 4000 } });
+  // el gráfico guarda los datos de ese momento
+  expect(m).toMatchObject({
+    rol: 'l', texto: 'Mira', grafico: { tipo: 'categorias', categorias: [{ categoria: 'Salidas', centimos: 5000 }] },
+    plan: { nombre: 'Laptop', semanal: 4000 },
+  });
+  expect(gastosPorCategoria).toHaveBeenCalledTimes(1);
   expect(leerPlanes()).toEqual([m.plan]);
   expect(semanasDe(m.plan!)).toBe(30);
 });
@@ -59,7 +64,7 @@ test('la proyección baja al ritmo diario hasta fin de mes', () => {
 
 test('el resumen para la IA lleva perfil, cifras del mes y planes', () => {
   const alcance = calcularAlcance({ ...base, saldo: null });
-  const vacio = armarContexto({ ...base, alcance, perfil: null, planes: [], categorias: [], categoriasAntes: [] });
+  const vacio = armarContexto({ ...base, alcance, perfil: {}, planes: [], categorias: [], categoriasAntes: [] });
   expect(vacio).toContain('perfil: vacío');
   expect(vacio).toContain('plata hoy: no la dijo');
   expect(vacio).toContain('planes de ahorro: ninguno');

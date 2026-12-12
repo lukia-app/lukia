@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import Lukia from '../src/app/lukia';
-import { guardarPerfil, leerPerfil } from '../src/lukia';
+import { guardarChat, marcarConocida } from '../src/lukia';
 import { api, ErrorServidor } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -25,14 +25,14 @@ jest.mock('../src/sesion', () => ({
   },
 }));
 jest.mock('../src/lukia', () => {
-  let perfil: object | null = null;
+  let perfil = {};
   return {
     ...jest.requireActual('../src/lukia'),
-    datosDeHoy: () => ({ contexto: 'DATOS DE PRUEBA' }),
+    contextoDeHoy: () => 'DATOS DE PRUEBA',
     leerChat: () => [],
     guardarChat: jest.fn(),
-    leerPerfil: jest.fn(() => perfil),
-    guardarPerfil: jest.fn((p) => (perfil = p)),
+    leerPerfil: () => perfil,
+    marcarConocida: jest.fn(),
     respuestaDeLukia: jest.fn((texto, acciones) => {
       if (acciones.length) perfil = { ingreso: 60_000 };
       return { id: 'r', rol: 'l', texto, plan: { id: 'p', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: null } };
@@ -68,6 +68,9 @@ test('saluda sola, manda la conversación con el resumen y muestra el plan', asy
   expect(screen.getByText('ármame un plan')).toBeTruthy();
   expect(screen.getByText('Te armé un plan')).toBeTruthy();
   expect(screen.getByText(/30 semanas/)).toBeTruthy();
+  // se guarda una vez por vuelta, con la respuesta
+  expect(guardarChat).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(guardarChat).mock.calls[0][0]).toHaveLength(3);
 });
 
 test('si se pasa del tope del día, lo dice sin perder lo escrito', async () => {
@@ -82,17 +85,16 @@ test('la primera vez se puede saltar, y tras dar datos aparece "Listo"', async (
   jest.mocked(useLocalSearchParams).mockReturnValue({ inicio: '1' });
   jest.mocked(api).mockResolvedValue({
     texto: 'Anotado',
-    acciones: [{ tipo: 'perfil', saldo: null, ahorro: null, ingreso: 60_000, meta: null }],
+    acciones: [{ tipo: 'perfil', ingreso: 60_000 }],
   });
   await render(<Lukia />);
   expect(screen.queryByText('Listo, ir al inicio')).toBeNull();
   await escribir('me dan 600 al mes');
   await fireEvent.press(screen.getByText('Listo, ir al inicio'));
   expect(router.replace).toHaveBeenCalledWith('/(tabs)');
-
-  jest.mocked(leerPerfil).mockReturnValueOnce(null);
+  expect(marcarConocida).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByText('Saltar'));
-  expect(guardarPerfil).toHaveBeenCalledWith({});
+  expect(marcarConocida).toHaveBeenCalledTimes(2);
 });
 
 test('hablarle: pide el micrófono y manda lo dictado al terminar', async () => {

@@ -1,9 +1,8 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { PiggyBank, Sparkles } from 'lucide-react-native';
-import { agruparCategorias, IconoCategoria } from '../categorias';
-import { calcularAlcance } from '../alcanza';
-import { datosAlcanza, gastosPorCategoria, gastosPorDia } from '../datos/db';
-import { proyeccion, semanasDe, type Grafico, type Plan } from '../lukia';
+import { IconoCategoria } from '../categorias';
+import { semanasDe, type DatosGrafico, type Grafico, type Plan } from '../lukia';
 import { formatearMonto } from '../montos';
 import { useTema } from '../tema';
 import { Barras, Dona, LineaProyeccion } from './Graficos';
@@ -73,37 +72,40 @@ const TITULOS: Record<Grafico, string> = {
   proyeccion: 'Así llegas a fin de mes',
 };
 
-/** El gráfico que pidió Lukia, con los datos de hoy del celular (nunca con números de la IA). */
-export function GraficoDeLukia({ grafico }: { grafico: Grafico }) {
-  const hoy = new Date();
-  let contenido;
-  if (grafico === 'categorias') {
-    const categorias = agruparCategorias(gastosPorCategoria(hoy));
-    contenido = categorias.length ? <Dona categorias={categorias} /> : null;
-  } else if (grafico === 'dias') {
-    const dias = gastosPorDia(hoy);
-    contenido = dias.some((d) => d > 0) ? <Barras dias={dias} hoy={hoy} /> : null;
-  } else {
-    const datos = datosAlcanza(hoy);
-    const alcance = calcularAlcance(datos);
-    contenido =
-      alcance.estado === 'empezando' ? null : (
-        <LineaProyeccion
-          puntos={proyeccion(alcance, datos.mes)}
-          etiqueta={alcance.saldoHoy === null ? 'Lo que te sobra del mes' : 'Tu plata'}
-        />
-      );
-  }
+/** El gráfico que pidió Lukia, con los datos del celular de ese momento (nunca con números de la IA). */
+export function GraficoDeLukia({ grafico: g }: { grafico: DatosGrafico }) {
+  const contenido =
+    g.tipo === 'categorias' ? (
+      g.categorias.length > 0 && <Dona categorias={g.categorias} />
+    ) : g.tipo === 'dias' ? (
+      g.dias.some((d) => d > 0) && <Barras dias={g.dias} hoy={new Date(g.hoy)} />
+    ) : (
+      g.puntos.length > 0 && <LineaProyeccion puntos={g.puntos} etiqueta={g.conSaldo ? 'Tu plata' : 'Lo que te sobra del mes'} />
+    );
   return (
     <View className="gap-3 rounded-2xl border border-borde bg-alta p-3.5">
       <Texto peso="negrita" className="text-sm" accessibilityRole="header">
-        {TITULOS[grafico]}
+        {TITULOS[g.tipo]}
       </Texto>
-      {contenido ?? (
+      {contenido || (
         <Texto tono="suave" className="text-[13px]">
           Todavía no hay gastos este mes para dibujarlo.
         </Texto>
       )}
+    </View>
+  );
+}
+
+/** El globo de Lukia en el chat, con su cara al lado. `ancho` para los que llevan gráfico o plan. */
+export function BurbujaLukia({ children, ancho }: { children: ReactNode; ancho?: boolean }) {
+  return (
+    <View className="flex-row items-end gap-2 pr-6">
+      <AvatarLukia tamano={32} />
+      <View
+        className={`${ancho ? 'flex-1' : 'shrink'} gap-3 rounded-[20px] rounded-bl-md border border-borde bg-tarjeta px-4 py-3`}
+      >
+        {children}
+      </View>
     </View>
   );
 }

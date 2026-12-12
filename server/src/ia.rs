@@ -130,7 +130,7 @@ pub(crate) fn leer_monto(texto: &str) -> Option<i32> {
 }
 
 /// Los montos que el usuario escribió con dígitos: "8.50", "8,50" y "8 con 50".
-pub(crate) fn montos_de(frase: &str) -> Vec<i32> {
+fn montos_de(frase: &str) -> Vec<i32> {
     let numeros: Vec<i32> = frase
         .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
         .map(|t| t.trim_matches(['.', ',']))
@@ -156,20 +156,20 @@ pub(crate) fn montos_de(frase: &str) -> Vec<i32> {
     montos
 }
 
+/// El monto que dio la IA, en céntimos, si vale. Antiinvento: si el usuario escribió números,
+/// tiene que ser uno de ellos.
+pub(crate) fn monto_del_usuario(dicho: &str, monto: &str) -> Option<i32> {
+    let c = leer_monto(monto)?;
+    (!dicho.bytes().any(|b| b.is_ascii_digit()) || montos_de(dicho).contains(&c)).then_some(c)
+}
+
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
 fn validar(frase: &str, contenido: &str) -> Option<Interpretacion> {
     let s: Salida = serde_json::from_str(contenido).ok()?;
     let centimos = match &s.s {
-        Some(m) => Some(leer_monto(m)?),
+        Some(m) => Some(monto_del_usuario(frase, m)?),
         None => None,
     };
-    // Antiinvento: si el usuario escribió números, el monto tiene que ser uno de ellos
-    if let Some(c) = centimos
-        && frase.bytes().any(|b| b.is_ascii_digit())
-        && !montos_de(frase).contains(&c)
-    {
-        return None;
-    }
     if s.n.as_deref().is_some_and(|n| !corto(n, 40)) {
         return None;
     }
@@ -454,31 +454,24 @@ pub enum Cupo {
 /// Se cuenta antes de ir a la IA (así dos pedidos a la vez no pasan el tope) y no se devuelve
 /// si falla: el usuario puede forzar fallas con pedidos hechos a propósito y llamar sin límite.
 pub async fn contar_uso(e: &Estado, s: &Sesion, cupo: Cupo) -> Result<(), StatusCode> {
-    let (sql, tope) = match cupo {
-        Cupo::Frases => (
-            "INSERT INTO uso_ia (usuario_id, dia, llamadas)
-             VALUES ($1, (now() AT TIME ZONE 'America/Lima')::date, 1)
-             ON CONFLICT (usuario_id, dia) DO UPDATE SET llamadas = uso_ia.llamadas + 1
-             WHERE uso_ia.llamadas < $2
-             RETURNING 1",
-            LIMITE_DIARIO,
-        ),
-        Cupo::Chat => (
-            "INSERT INTO uso_ia (usuario_id, dia, llamadas, chat)
-             VALUES ($1, (now() AT TIME ZONE 'America/Lima')::date, 0, 1)
-             ON CONFLICT (usuario_id, dia) DO UPDATE SET chat = uso_ia.chat + 1
-             WHERE uso_ia.chat < $2
-             RETURNING 1",
-            LIMITE_CHAT,
-        ),
+    // la columna sale de este match, nunca del pedido
+    let (columna, tope) = match cupo {
+        Cupo::Frases => ("llamadas", LIMITE_DIARIO),
+        Cupo::Chat => ("chat", LIMITE_CHAT),
     };
-    sqlx::query_scalar::<_, i32>(sql)
-        .bind(s.usuario_id)
-        .bind(tope)
-        .fetch_optional(&e.db)
-        .await
-        .map_err(error_db)?
-        .ok_or(StatusCode::TOO_MANY_REQUESTS)?;
+    sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO uso_ia (usuario_id, dia, {columna})
+         VALUES ($1, (now() AT TIME ZONE 'America/Lima')::date, 1)
+         ON CONFLICT (usuario_id, dia) DO UPDATE SET {columna} = uso_ia.{columna} + 1
+         WHERE uso_ia.{columna} < $2
+         RETURNING 1"
+    )))
+    .bind(s.usuario_id)
+    .bind(tope)
+    .fetch_optional(&e.db)
+    .await
+    .map_err(error_db)?
+    .ok_or(StatusCode::TOO_MANY_REQUESTS)?;
     Ok(())
 }
 
