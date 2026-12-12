@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { addNetworkStateListener } from 'expo-network';
 import { BarraAbajo } from '../../componentes/BarraAbajo';
+import { BurbujaFlotante } from '../../componentes/Lukia';
 import { sincronizar } from '../../datos/sync';
 import { escucharToques, prepararRecordatorio } from '../../recordatorio';
 
@@ -32,11 +33,14 @@ export default function Pestanas() {
   }, []);
 
   return (
-    <Tabs tabBar={(props) => <BarraAbajo {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="movimientos" />
-      <Tabs.Screen name="reportes" />
-      <Tabs.Screen name="ajustes" />
-    </Tabs>
+    <View className="flex-1">
+      <Tabs tabBar={(props) => <BarraAbajo {...props} />} screenOptions={{ headerShown: false }}>
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="movimientos" />
+        <Tabs.Screen name="reportes" />
+        <Tabs.Screen name="ajustes" />
+      </Tabs>
+      <BurbujaFlotante />
+    </View>
   );
 }

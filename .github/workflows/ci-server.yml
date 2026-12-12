@@ -35,6 +35,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
+      # /ia/archivo lee los PDF con pdftotext
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test

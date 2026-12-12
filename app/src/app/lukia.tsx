@@ -1,16 +1,20 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { ArrowLeft, ArrowUp, AudioLines, Mic, Square, X } from 'lucide-react-native';
+import { ArrowLeft, ArrowUp, AudioLines, Mic, Paperclip, Square, X } from 'lucide-react-native';
 import { Aviso, Boton, Chip } from '../componentes/base';
+import { Esperando } from '../componentes/Esperando';
+import { TarjetaBalance } from '../componentes/TarjetaBalance';
 import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import {
-  contextoDeHoy, faltaContar, guardarChat, leerChat, leerPerfil, leerPlanes, marcarConocida, MAX_ENVIADOS, nuevoMensaje,
-  respuestaDeLukia,
+  contextoDeHoy, faltaContar, guardarChat, leerChat, leerPerfil, leerPlanes, marcarConocida, nuevoMensaje, paraEnviar,
+  pasosDeEspera, respuestaDeLukia,
   type Accion, type Mensaje,
 } from '../lukia';
 import { leerSaldo } from '../datos/db';
@@ -20,7 +24,9 @@ import { useTema } from '../tema';
 const SALUDO =
   '¡Hola! Soy Lukia, tu amiga para la plata. Te hago unas preguntitas para ayudarte mejor. ¿Cuánta plata tienes hoy, más o menos? Súmale lo de Yape, tus tarjetas y el efectivo.';
 const MAX_MENSAJE = 600; // tope del servidor; el dictado no pasa por el maxLength de la caja
-const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame un plan de ahorro', 'Mi gasto día por día'];
+const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame un plan de ahorro', 'Dame mi balance del mes'];
+const MAX_ARCHIVO = 7_000_000; // bytes: en base64 crece un tercio y el servidor acepta 10 MB
+type Archivo = { nombre: string; datos: string; tipo: 'pdf' | 'imagen' };
 
 // Voces de hombre de Google en español (Android): latinas primero. Decisión del usuario (12/12): voz del celular.
 const VOCES_DE_HOMBRE = ['es-us-x-esd', 'es-us-x-esc', 'es-es-x-eed', 'es-es-x-eef'];
@@ -57,7 +63,12 @@ function error(e: unknown): string {
 const Burbuja = memo(function Burbuja({ m }: { m: Mensaje }) {
   if (m.rol === 'u') {
     return (
-      <View className="max-w-[85%] self-end rounded-[20px] rounded-br-md bg-principal px-4 py-2.5">
+      <View className="max-w-[85%] gap-1 self-end rounded-[20px] rounded-br-md bg-principal px-4 py-2.5">
+        {m.archivo && (
+          <Texto tono="sobre-principal" peso="semi" className="text-[13px]" numberOfLines={1}>
+            📎 {m.archivo.nombre}
+          </Texto>
+        )}
         <Texto tono="sobre-principal" className="text-base leading-6">
           {m.texto}
         </Texto>
@@ -65,10 +76,11 @@ const Burbuja = memo(function Burbuja({ m }: { m: Mensaje }) {
     );
   }
   return (
-    <BurbujaLukia ancho={!!(m.grafico || m.plan)}>
+    <BurbujaLukia ancho={!!(m.grafico || m.plan || m.balance)}>
       <Texto className="text-base leading-6">{m.texto}</Texto>
       {m.grafico && <GraficoDeLukia grafico={m.grafico} />}
       {m.plan && <TarjetaPlan plan={m.plan} />}
+      {m.balance && <TarjetaBalance mes={m.balance} />}
     </BurbujaLukia>
   );
 });
@@ -82,6 +94,9 @@ export default function Lukia() {
   });
   const [texto, setTexto] = useState('');
   const [pensando, setPensando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
+  const [conClave, setConClave] = useState<Archivo | null>(null); // un PDF que pide clave
+  const [clave, setClave] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const [escuchando, setEscuchando] = useState(false);
   // modo conversación: Lukia responde en voz alta y vuelve a escuchar sola
@@ -93,10 +108,10 @@ export default function Lukia() {
   const dictado = useRef(''); // lo último que entendió el micrófono
 
   /** Manda el mensaje y devuelve lo que respondió Lukia (null si falló). */
-  async function enviar(escrito: string): Promise<string | null> {
+  async function enviar(escrito: string, archivo?: Mensaje['archivo']): Promise<string | null> {
     const t = escrito.trim().slice(0, MAX_MENSAJE);
     if (!t || pensando) return null;
-    const conversacion = [...mensajes, nuevoMensaje('u', t)];
+    const conversacion = [...mensajes, { ...nuevoMensaje('u', t), ...(archivo && { archivo }) }];
     let final = conversacion;
     setMensajes(conversacion);
     setTexto('');
@@ -106,10 +121,8 @@ export default function Lukia() {
       const r = await api<{ texto: string; acciones: Accion[] }>(
         'POST',
         '/ia/chat',
-        {
-          mensajes: conversacion.slice(-MAX_ENVIADOS).map(({ rol, texto }) => ({ rol, texto })),
-          contexto: contextoDeHoy(inicio),
-        },
+        // version 2: entiende plan mensual, balance y el gráfico mes a mes (server/src/chat.rs)
+        { ...paraEnviar(conversacion), contexto: contextoDeHoy(inicio), version: 2 },
         35_000,
       );
       // fuera del setState: guarda perfil y planes una sola vez
@@ -122,6 +135,44 @@ export default function Lukia() {
     } finally {
       setPensando(false);
       guardarChat(final); // una vez por vuelta; si falló, queda al menos lo que escribió
+    }
+  }
+
+  async function elegirArchivo() {
+    setAviso(null);
+    try {
+      const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
+      if (r.canceled) return;
+      const a = r.assets[0];
+      if ((a.size ?? 0) > MAX_ARCHIVO) return setAviso('Ese archivo pesa mucho. Prueba con uno más liviano o con una captura.');
+      const pdf = a.mimeType === 'application/pdf' || a.name.toLowerCase().endsWith('.pdf');
+      await subirArchivo({ nombre: a.name, datos: await new File(a.uri).base64(), tipo: pdf ? 'pdf' : 'imagen' });
+    } catch (e) {
+      setAviso(error(e));
+    }
+  }
+
+  /** El servidor saca el texto del archivo (lee el PDF o mira la imagen) y Lukia lo comenta. */
+  async function subirArchivo(a: Archivo, conLaClave?: string) {
+    setSubiendo(true);
+    try {
+      const { texto } = await api<{ texto: string }>(
+        'POST', '/ia/archivo', { tipo: a.tipo, datos: a.datos, ...(conLaClave && { clave: conLaClave }) }, 60_000,
+      );
+      setConClave(null);
+      setClave('');
+      setSubiendo(false); // ahora espera la respuesta de Lukia
+      await enviar(`Te mando mi archivo ${a.nombre}. Revísalo y cuéntame qué ves.`, { nombre: a.nombre, texto });
+    } catch (e) {
+      const motivo = e instanceof ErrorServidor && e.status === 422 ? e.motivo : undefined;
+      if (motivo === 'clave') {
+        setConClave(a);
+        if (conLaClave) setAviso('Esa clave no abre el PDF. Revísala y prueba otra vez.');
+      } else if (motivo === 'ilegible') {
+        setAviso('No pude leer ese archivo. Prueba con una foto más clara o con el PDF que te manda el banco.');
+      } else setAviso(error(e));
+    } finally {
+      setSubiendo(false);
     }
   }
 
@@ -210,7 +261,9 @@ export default function Lukia() {
       (mensajes.some((m) => m.plan) || faltaContar(leerPerfil(), leerSaldo() !== null, leerPlanes().length > 0).length === 0),
     [inicio, mensajes],
   );
-  const listo = !texto.trim() || pensando;
+  const ocupada = pensando || subiendo;
+  const listo = !texto.trim() || ocupada;
+  const ultimo = mensajes.at(-1);
   const estado = escuchando ? 'escuchando' : pensando ? 'pensando' : hablando ? 'hablando' : 'quieto';
   const textos = VOZ[estado];
   return (
@@ -268,17 +321,14 @@ export default function Lukia() {
           contentContainerClassName="gap-3 px-4 py-4"
           onContentSizeChange={() => lista.current?.scrollToEnd({ animated: true })}
           ListFooterComponent={
-            pensando ? (
-              <View accessibilityLiveRegion="polite">
-                <BurbujaLukia>
-                  <View className="flex-row items-center gap-2">
-                    <ActivityIndicator size="small" color={c.brillo} />
-                    <Texto tono="suave" className="text-sm">
-                      Lukia está pensando…
-                    </Texto>
-                  </View>
-                </BurbujaLukia>
-              </View>
+            ocupada ? (
+              <BurbujaLukia>
+                {/* key: con cada pedido los pasos empiezan de nuevo */}
+                <Esperando
+                  key={subiendo ? 'archivo' : ultimo?.id}
+                  pasos={pasosDeEspera(ultimo?.texto ?? '', subiendo || !!ultimo?.archivo)}
+                />
+              </BurbujaLukia>
             ) : undefined
           }
         />
@@ -286,7 +336,26 @@ export default function Lukia() {
         <View className="gap-3 px-4 pb-3 pt-2">
           {aviso && <Aviso texto={aviso} />}
           {terminada && <Boton texto="Ir a la app" onPress={irAlInicio} />}
-          {!inicio && !conversando && !pensando && mensajes.length <= 2 && (
+          {conClave && (
+            <View className="gap-2 rounded-2xl border border-borde bg-tarjeta p-3">
+              <Texto className="text-[15px]">
+                {conClave.nombre} tiene clave. Los bancos suelen usar tu DNI. ¿Cuál es?
+              </Texto>
+              <View className="flex-row gap-2">
+                <TextInput
+                  accessibilityLabel="Clave del PDF"
+                  value={clave}
+                  onChangeText={setClave}
+                  secureTextEntry
+                  placeholder="Clave"
+                  placeholderTextColor={c.suave}
+                  className="min-h-12 flex-1 rounded-xl border border-borde bg-fondo px-3 font-texto text-base text-texto"
+                />
+                <Boton texto="Abrir" onPress={() => clave.trim() && !subiendo && subirArchivo(conClave, clave.trim())} />
+              </View>
+            </View>
+          )}
+          {!inicio && !conversando && !ocupada && mensajes.length <= 2 && (
             <View className="flex-row flex-wrap gap-2">
               {SUGERENCIAS.map((s) => (
                 <Chip key={s} texto={s} onPress={() => enviar(s)} />
@@ -344,6 +413,17 @@ export default function Lukia() {
             </View>
           ) : (
           <View className="flex-row items-end gap-2">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mandarle un archivo a Lukia (PDF o foto)"
+              accessibilityState={{ disabled: ocupada }}
+              onPress={elegirArchivo}
+              disabled={ocupada}
+              className="h-12 w-10 items-center justify-center"
+              style={ocupada && { opacity: 0.4 }}
+            >
+              <Paperclip size={22} color={c.suave} />
+            </Pressable>
             <TextInput
               accessibilityLabel="Escríbele a Lukia"
               value={texto}

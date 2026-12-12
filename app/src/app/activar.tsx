@@ -4,9 +4,13 @@ import { router } from 'expo-router';
 import { BatteryMedium, Check, Lock, Mail, X } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Etiqueta, Pantalla, Tarjeta, Titulo } from '../componentes/base';
+import { Esperando } from '../componentes/Esperando';
+import { AvatarLukia } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import { avisarAppsAlLector } from '../datos/avisos';
-import { permitirCorreos } from '../datos/correos';
+import { leerCorreos, permitirCorreos } from '../datos/correos';
+import { inicioDelMes, movimientosEntre } from '../datos/db';
+import { MES } from '../movimientos';
 import { sincronizar } from '../datos/sync';
 import { useTema } from '../tema';
 
@@ -54,21 +58,60 @@ function PasoBateria() {
   );
 }
 
+
+/** Mientras se leen los correos desde el mes pasado (el primer análisis), y cuántos movimientos salieron. */
+function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; seguir: () => void }) {
+  const hoy = new Date();
+  const meses = `${MES.format(inicioDelMes(hoy, -1)).toLowerCase()} y ${MES.format(hoy).toLowerCase()}`;
+  return (
+    <Pantalla>
+      <View className="flex-1 items-center justify-center gap-5">
+        <AvatarLukia tamano={72} />
+        <Titulo>{encontrados === 'leyendo' ? 'Estoy revisando tus correos' : '¡Listo!'}</Titulo>
+        {encontrados === 'leyendo' ? (
+          <Esperando
+            className="self-stretch px-4"
+            pasos={[
+              'Buscando los correos de tu banco…',
+              `Leyendo tus pagos de ${meses}…`,
+              'Separando lo que entra de lo que sale…',
+              'Ordenando tus gastos por categoría…',
+              'Ya casi termino…',
+            ]}
+          />
+        ) : (
+          <Texto tono="suave" className="text-center text-base">
+            {encontrados === 1 ? 'Encontré 1 movimiento' : `Encontré ${encontrados} movimientos`} de {meses}. Con esto Lukia
+            ya conoce tus gastos.
+          </Texto>
+        )}
+      </View>
+      {encontrados !== 'leyendo' && <Boton texto="Seguir" onPress={seguir} />}
+    </Pantalla>
+  );
+}
+
 function PasoCorreos({ seguir }: { seguir: () => void }) {
   const { c } = useTema();
   const [error, setError] = useState(false);
+  const [analisis, setAnalisis] = useState<'leyendo' | number | null>(null);
   async function permitir() {
     setError(false);
     try {
-      if (await permitirCorreos()) {
-        sincronizar(); // trae los correos de los últimos días
-        seguir();
-      }
+      if (!(await permitirCorreos())) return;
+      setAnalisis('leyendo');
+      await sincronizar(); // baja lo del servidor (y quizá ya lee los correos)
+      // aquí y no solo dentro de sincronizar, que se traga los errores: si Gmail falla, se avisa
+      await leerCorreos(); // la primera vez, desde el día 1 del mes pasado
+      sincronizar(); // sube lo que salió
+      setAnalisis(movimientosEntre(inicioDelMes(new Date(), -1), new Date()).length);
     } catch (e) {
       console.warn(e);
+      setAnalisis(null);
       setError(true);
     }
   }
+  if (analisis !== null) return <Analisis encontrados={analisis} seguir={seguir} />;
   return (
     <Pantalla>
       <Etiqueta tono="brillo">PASO 2 DE 3</Etiqueta>
@@ -90,7 +133,7 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
       <Texto tono="suave" className="text-sm">
         Google te dirá que LukIA no está verificada: es porque todavía está en prueba. Toca “Continuar”.
       </Texto>
-      {error && <Aviso texto="No pudimos pedir el permiso. Revisa tu internet y prueba otra vez." />}
+      {error && <Aviso texto="No pude leer tus correos. Revisa tu internet y prueba otra vez." />}
       <View className="mt-auto gap-3 pt-4">
         <Boton texto="Leer mis correos del banco" onPress={permitir} />
         <Boton variante="secundario" texto="Ahora no" onPress={seguir} />

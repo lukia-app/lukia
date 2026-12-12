@@ -1,4 +1,4 @@
-import { leerCorreos, paraOtraPersona, permitirCorreos, remitenteDeBanco } from '../src/datos/correos';
+import { busqueda, leerCorreos, paraOtraPersona, permitirCorreos, remitenteDeBanco } from '../src/datos/correos';
 import { configurarGoogle } from '../src/sesion';
 import { guardarAvisos } from '../src/datos/db';
 
@@ -18,7 +18,7 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
   isSuccessResponse: (r: { type?: string } | null) => r?.type === 'success',
 }));
 jest.mock('../src/sesion', () => ({ api: jest.fn(), configurarGoogle: jest.fn() }));
-jest.mock('../src/datos/db', () => ({ CLAVE_CORREOS: 'leer:correos', CLAVE_CORREOS_VISTOS: 'correos:vistos', guardarAvisos: jest.fn((l: unknown[]) => l.length) }));
+jest.mock('../src/datos/db', () => ({ inicioDelMes: (h: Date, m = 0) => new Date(h.getFullYear(), h.getMonth() + m, 1), CLAVE_ANALISIS: 'correos:analisis', CLAVE_CORREOS: 'leer:correos', CLAVE_CORREOS_VISTOS: 'correos:vistos', guardarAvisos: jest.fn((l: unknown[]) => l.length) }));
 
 const base64url = (texto: string) =>
   btoa(String.fromCharCode(...new TextEncoder().encode(texto))).replace(/\+/g, '-').replace(/\//g, '_');
@@ -51,6 +51,9 @@ test('lee solo los correos de los bancos y guarda los que tienen monto, del más
 
   expect(await leerCorreos()).toBe(3);
   expect(decodeURIComponent(urls[0])).toContain('from:(bcp OR yape OR scotiabank');
+  // la primera vez lee desde el mes pasado; después, solo los últimos días
+  expect(decodeURIComponent(urls[0])).toContain(' after:');
+  expect(mockKv.get('correos:analisis')).toBe('si');
   const guardados = jest.mocked(guardarAvisos).mock.calls[0][0];
   expect(guardados.map((g) => [g.leido.tipo, g.aviso.hora])).toEqual([['gasto', 1000], ['ingreso', 2000], ['gasto', 5000]]);
   expect(guardados[2].leido).toMatchObject({ centimos: 100, metodo: 'yape', contraparte: 'Ana Pér' });
@@ -60,6 +63,27 @@ test('lee solo los correos de los bancos y guarda los que tienen monto, del más
   urls.length = 0;
   expect(await leerCorreos()).toBe(0);
   expect(urls).toHaveLength(1);
+  expect(decodeURIComponent(urls[0])).toContain('newer_than:3d');
+});
+
+test('el primer análisis empieza el día 1 del mes pasado, también en enero', () => {
+  expect(busqueda(true, new Date(2026, 11, 12))).toMatch(/ after:2026\/11\/01$/);
+  expect(busqueda(true, new Date(2027, 0, 5))).toMatch(/ after:2026\/12\/01$/);
+});
+
+test('el primer análisis pasa las páginas de Gmail', async () => {
+  mockKv.delete('correos:analisis');
+  mockKv.delete('correos:vistos');
+  const urls: string[] = [];
+  globalThis.fetch = jest.fn(async (url: string) => {
+    urls.push(url);
+    const pagina = url.includes('pageToken=p2') ? { messages: [{ id: 'y' }] } : { messages: [{ id: 'x' }], nextPageToken: 'p2' };
+    return { ok: true, json: async () => (url.includes('?maxResults') ? pagina : { payload: { headers: [] }, snippet: '', internalDate: '1' }) };
+  }) as never;
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await leerCorreos();
+  expect(urls.filter((u) => u.includes('?maxResults'))).toHaveLength(2);
+  expect(JSON.parse(mockKv.get('correos:vistos')!)).toEqual(['x', 'y']);
 });
 
 test('sin permiso no llama a Gmail', async () => {
@@ -70,11 +94,11 @@ test('sin permiso no llama a Gmail', async () => {
 });
 
 test('solo cuenta el dominio real del remitente, no el nombre', () => {
-  expect(remitenteDeBanco('BCP <notificaciones@notificacionesbcp.com.pe>')).toBe(true);
-  expect(remitenteDeBanco('bancadigital@scotiabank.com.pe')).toBe(true);
-  expect(remitenteDeBanco('BCP Notificaciones <bcp@gmail.com>')).toBe(false);
-  expect(remitenteDeBanco('x <a@scotiabank.com.pe.evil.com>')).toBe(false);
-  expect(remitenteDeBanco('x <a@falsobcp.com.pe>')).toBe(false);
+  expect(remitenteDeBanco('BCP <notificaciones@notificacionesbcp.com.pe>')).toBe('notificacionesbcp.com.pe');
+  expect(remitenteDeBanco('bancadigital@scotiabank.com.pe')).toBe('scotiabank.com.pe');
+  expect(remitenteDeBanco('BCP Notificaciones <bcp@gmail.com>')).toBeNull();
+  expect(remitenteDeBanco('x <a@scotiabank.com.pe.evil.com>')).toBeNull();
+  expect(remitenteDeBanco('x <a@falsobcp.com.pe>')).toBeNull();
 });
 
 test('permitirCorreos deja Gmail en la configuración de Google solo si Gmail responde', async () => {
@@ -104,4 +128,18 @@ test('paraOtraPersona compara el saludo con tu nombre, sin tildes', () => {
   expect(paraOtraPersona('Estimada ANA: tu constancia', 'ANA')).toBe(false);
   expect(paraOtraPersona('Realizaste un consumo', 'ANA')).toBe(false);
   expect(paraOtraPersona('Hola Doris', null)).toBe(false);
+});
+
+test('si Gmail frena un correo por ir rápido, lo reintenta en vez de perder todo el análisis', async () => {
+  mockKv.delete('correos:analisis');
+  mockKv.delete('correos:vistos');
+  mockKv.set('leer:correos', 'si'); // una prueba de arriba lo apaga
+  let frenado = false;
+  globalThis.fetch = jest.fn(async (url: string) => {
+    if (url.includes('?maxResults')) return { ok: true, json: async () => ({ messages: [{ id: 'z' }] }) };
+    if (!frenado) return (frenado = true), { ok: false, status: 403 };
+    return { ok: true, json: async () => ({ payload: { headers: [] }, snippet: '', internalDate: '1' }) };
+  }) as never;
+  await leerCorreos();
+  expect(mockKv.get('correos:analisis')).toBe('si');
 });
