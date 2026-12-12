@@ -10,14 +10,17 @@ const LIMITE_DIARIO: i32 = 20;
 const LIMITE_CHAT: i32 = 40;
 const MAX_TEXTO: usize = 200;
 /// Tiempo por proveedor y tope de toda la cadena para las frases y los comercios.
-const PLAZOS: Plazos = Plazos {
+const AJUSTES: Ajustes = Ajustes {
     proveedor: Duration::from_secs(6),
     cadena: Duration::from_secs(13),
+    temperatura: 0.0,
 };
 
-pub struct Plazos {
+/// Cómo se le pide a la IA en cada uso: tiempo por proveedor, tiempo total y temperatura.
+pub struct Ajustes {
     pub proveedor: Duration,
     pub cadena: Duration,
+    pub temperatura: f32,
 }
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
@@ -254,12 +257,12 @@ impl Proveedor {
         http: &reqwest::Client,
         mensajes: &[Value],
         max_tokens: u32,
-        tiempo: Duration,
+        ajustes: &Ajustes,
     ) -> Result<String, String> {
         let mut cuerpo = json!({
             "model": self.modelo,
             "messages": mensajes,
-            "temperature": 0,
+            "temperature": ajustes.temperatura,
             "max_tokens": max_tokens,
             "stream": false,
             "response_format": { "type": "json_object" },
@@ -270,7 +273,7 @@ impl Proveedor {
         let r = http
             .post(&self.url)
             .bearer_auth(&self.clave)
-            .timeout(tiempo)
+            .timeout(ajustes.proveedor)
             .json(&cuerpo)
             .send()
             .await
@@ -360,7 +363,7 @@ impl Ia {
         &self,
         mensajes: &[Value],
         max_tokens: u32,
-        plazos: &Plazos,
+        ajustes: &Ajustes,
         validar: impl Fn(&str) -> Option<T>,
     ) -> Option<T> {
         let (proveedores, http) = match self {
@@ -371,7 +374,7 @@ impl Ia {
         let cadena = async {
             for p in proveedores {
                 let r = p
-                    .pedir(http, mensajes, max_tokens, plazos.proveedor)
+                    .pedir(http, mensajes, max_tokens, ajustes)
                     .await
                     .and_then(|c| {
                         validar(&c).ok_or_else(|| "json que no pasa la validación".to_string())
@@ -383,10 +386,10 @@ impl Ia {
             }
             None
         };
-        tokio::time::timeout(plazos.cadena, cadena)
+        tokio::time::timeout(ajustes.cadena, cadena)
             .await
             .unwrap_or_else(|_| {
-                eprintln!("ia: la cadena pasó los {} s", plazos.cadena.as_secs());
+                eprintln!("ia: la cadena pasó los {} s", ajustes.cadena.as_secs());
                 None
             })
     }
@@ -403,7 +406,7 @@ impl Ia {
                 nota: None,
             });
         }
-        self.cadena(&dos(SISTEMA, texto), 60, &PLAZOS, |c| validar(texto, c))
+        self.cadena(&dos(SISTEMA, texto), 60, &AJUSTES, |c| validar(texto, c))
             .await
     }
 
@@ -418,7 +421,7 @@ impl Ia {
         let lista = serde_json::to_string(comercios).ok()?;
         // unas 5 fichas por categoría, más el json
         let max_tokens = 20 + 6 * comercios.len() as u32;
-        self.cadena(&dos(SISTEMA_COMERCIOS, &lista), max_tokens, &PLAZOS, |c| {
+        self.cadena(&dos(SISTEMA_COMERCIOS, &lista), max_tokens, &AJUSTES, |c| {
             validar_comercios(comercios.len(), c)
         })
         .await
