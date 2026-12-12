@@ -19,22 +19,25 @@ const MAX_CONTEXTO: usize = 3000;
 const MAX_RESPUESTA: usize = 1200;
 const MAX_ACCIONES: usize = 3;
 /// Una respuesta de chat es más larga que una frase: más tiempo por proveedor y en total.
+/// Un mensaje largo (un análisis completo) tardó más de 12 s el 12/12; la app espera 35 s.
 const PLAZOS: Plazos = Plazos {
-    proveedor: Duration::from_secs(12),
-    cadena: Duration::from_secs(25),
+    proveedor: Duration::from_secs(18),
+    cadena: Duration::from_secs(30),
 };
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
-const SISTEMA: &str = r#"Eres Lukia, la asistente de LukIA, una app de plata para universitarios peruanos. Hablas como una amiga: cálida, simple y peruana ("lucas" vale), sin palabras de banco. Respondes en español, en 1 a 4 frases cortas.
+const SISTEMA: &str = r#"Eres Lukia, la asistente de LukIA, una app de plata para universitarios peruanos. Hablas como una amiga: cálida, simple y peruana ("lucas" vale), sin palabras de banco. Respondes en español, en 1 a 4 frases cortas: a veces te escuchan en voz alta.
 En el mensaje DATOS recibes la plata del usuario, calculada por la app. Usa esas cifras y no inventes otras.
-Si en DATOS el perfil está vacío, es la primera conversación: preséntate y pregunta, de a una cosa por mensaje, cuánta plata tiene hoy, cuánto tiene ahorrado, cuánto le entra al mes y para qué quiere ahorrar. Cuando ya lo tengas, dile que puede tocar "Ir al inicio".
+Si DATOS dice "primera conversación: sí", estás conociendo al usuario: pregúntale de a una cosa por mensaje lo que diga "le falta contarte". DATOS es de antes de su último mensaje: si con lo que acaba de decir ya no le falta nada, en esa misma respuesta avísale que ya tienes todo lo que necesitas y ármale su plan de ahorro (perfil, plan y grafico proyeccion en a); en r explícale en qué te basaste y dile que toque "Ir a la app".
+Si pide un plan y le falta contarte su ingreso o para qué ahorra, pregúntalo antes.
 Responde solo json: {"a":[acciones],"r":"tu respuesta"}. Primero decide las acciones: la app solo guarda y dibuja lo que pongas en a.
-- perfil: SIEMPRE que el usuario diga cuánta plata tiene hoy (saldo), cuánto tiene ahorrado (ahorro), cuánto le entra al mes (ingreso) o para qué ahorra (meta). Solo los campos que dijo; montos en soles como texto.
+- perfil: SIEMPRE que el usuario diga cuánta plata tiene hoy (saldo), cuánto tiene ahorrado (ahorro), cuánto le entra al mes (ingreso) o para qué ahorra y cuánto necesita (meta, con sus palabras). Solo los campos que dijo en su último mensaje; nunca adivines; montos en soles como texto; si dice que no tiene nada, "0".
 - grafico: SIEMPRE que pregunte en qué gasta (g categorias), cuánto gasta cada día (g dias) o cómo le irá hasta fin de mes (g proyeccion). La app dibuja el gráfico con sus datos; tú lo comentas en r.
-- plan: cuando pida un plan de ahorro. semanal debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
+- plan: cuando pida un plan de ahorro o cuando ya tengas todo en la primera conversación. meta es cuánto necesita juntar. semanal debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
 Formas (r siempre con tus propias palabras):
 "tengo 300 y me dan 600 al mes" -> {"a":[{"x":"perfil","saldo":"300","ingreso":"600"}],"r":"..."}
 "quiero juntar para un viaje" -> {"a":[{"x":"perfil","meta":"un viaje"}],"r":"..."}
+(primera conversación, solo le faltaba la meta) "para una laptop de 2500" -> {"a":[{"x":"perfil","meta":"una laptop de 2500"},{"x":"plan","nombre":"Laptop","meta":"2500","semanal":"40","recorte":"salidas"},{"x":"grafico","g":"proyeccion"}],"r":"..."}
 "plan para juntar 1200 para el viaje" -> {"a":[{"x":"plan","nombre":"Viaje","meta":"1200","semanal":"40","recorte":"salidas"}],"r":"..."}
 "¿en qué gasto más?" -> {"a":[{"x":"grafico","g":"categorias"}],"r":"..."}
 "¿llego a fin de mes?" -> {"a":[{"x":"grafico","g":"proyeccion"}],"r":"..."}
@@ -148,6 +151,16 @@ enum AccionIa {
     },
 }
 
+/// Palabras que están en casi cualquier mensaje: no prueban que la meta salió del usuario.
+const RELLENO: [&str; 8] = [
+    "para", "quiero", "ahorrar", "ahorro", "tengo", "juntar", "plata", "soles",
+];
+
+fn palabras(s: &str) -> impl Iterator<Item = &str> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+}
+
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
 /// `dicho` es el último mensaje del usuario: los montos del perfil tienen que salir de ahí, con
 /// números escritos. Así la IA no repite un saldo viejo (que borraría lo gastado desde entonces).
@@ -158,10 +171,20 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
         return None;
     }
     let con_numeros = dicho.bytes().any(|b| b.is_ascii_digit());
+    let minusculas = dicho.to_lowercase();
+    let dichas: Vec<&str> = palabras(&minusculas).collect();
+    // "no tengo nada ahorrado": un cero sin números (leer_monto no acepta 0)
+    let dijo_cero = minusculas.contains("no tengo")
+        || dichas
+            .iter()
+            .any(|p| ["nada", "cero", "0", "ningún", "ninguno", "ninguna"].contains(p));
     let del_usuario = |m: Option<Monto>| {
-        con_numeros
-            .then(|| monto_del_usuario(dicho, &m?.texto()))
-            .flatten()
+        let t = m?.texto();
+        // "0", "0.00" o el número 0
+        if t.trim().parse::<f64>().is_ok_and(|v| v == 0.0) {
+            return dijo_cero.then_some(0);
+        }
+        con_numeros.then(|| monto_del_usuario(dicho, &t)).flatten()
     };
     let pedidas = s.a.len().min(MAX_ACCIONES);
     let acciones: Vec<Accion> = s
@@ -175,9 +198,14 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
                 ingreso,
                 meta,
             } => {
-                let meta = meta
-                    .map(|m| m.trim().to_owned())
-                    .filter(|m| !m.is_empty() && corto(m, 60));
+                // la meta sale de sus palabras (alguna que diga algo): la IA a veces inventa una
+                // ("ahorrar") con un "hola", pero también la dice a su modo ("un viaje a Cusco")
+                let meta = meta.map(|m| m.trim().to_owned()).filter(|m| {
+                    corto(m, 60)
+                        && palabras(&m.to_lowercase()).any(|p| {
+                            p.chars().count() >= 4 && !RELLENO.contains(&p) && dichas.contains(&p)
+                        })
+                });
                 let p = (
                     del_usuario(saldo),
                     del_usuario(ahorro),
@@ -292,7 +320,7 @@ mod tests {
     #[test]
     fn valida_una_respuesta_con_acciones() {
         let r = validar(
-            "tengo 300 soles y me dan 600 al mes",
+            "tengo 300 soles y me dan 600 al mes, ahorro para una Laptop",
             r#"{"r":" ¡Genial! ","a":[
                 {"x":"perfil","saldo":"300","ingreso":"600","meta":" laptop "},
                 {"x":"grafico","g":"proyeccion"},
@@ -324,6 +352,44 @@ mod tests {
         // sin acciones también vale
         let r = validar("hola", r#"{"r":"Hola"}"#).unwrap();
         assert!(r.acciones.is_empty());
+        // una meta que no dijo se cae
+        let r = validar(
+            "hola",
+            r#"{"r":"Hola","a":[{"x":"perfil","meta":"ahorrar"}]}"#,
+        )
+        .unwrap();
+        assert!(r.acciones.is_empty());
+        // dicha a su modo, vale
+        let viaje = r#"{"r":"Ok","a":[{"x":"perfil","meta":"un viaje a Cusco"}]}"#;
+        assert_eq!(
+            validar("quiero viajar a cusco", viaje)
+                .unwrap()
+                .acciones
+                .len(),
+            1
+        );
+        // "no tengo nada ahorrado" guarda un cero; un cero inventado no
+        let cero = r#"{"r":"Ok","a":[{"x":"perfil","ahorro":"0"}]}"#;
+        assert_eq!(
+            validar("no tengo nada ahorrado", cero).unwrap().acciones,
+            vec![Accion::Perfil {
+                saldo: None,
+                ahorro: Some(0),
+                ingreso: None,
+                meta: None
+            }]
+        );
+        assert!(validar("hola", cero).unwrap().acciones.is_empty());
+        let cero_num = r#"{"r":"Ok","a":[{"x":"perfil","ahorro":0.0}]}"#;
+        assert_eq!(validar("cero", cero_num).unwrap().acciones.len(), 1);
+        // solo palabras de relleno en común: la meta se cae
+        let relleno = r#"{"r":"Ok","a":[{"x":"perfil","meta":"ahorrar para la U"}]}"#;
+        assert!(
+            validar("¿para qué sirve esto?", relleno)
+                .unwrap()
+                .acciones
+                .is_empty()
+        );
     }
 
     #[test]
@@ -405,21 +471,32 @@ mod tests {
     #[ignore]
     async fn prueba_real() {
         let ia = Ia::desde_entorno();
-        let contexto = "perfil: vacío\nsaldo: no lo dijo\nmes: entró S/ 600.00, salió S/ 420.00\nritmo: S/ 25.00 por día\ngasto del mes por categoría: Comida y menú S/ 210.00, Pasajes S/ 90.00, Salidas S/ 120.00";
+        let datos = "hoy: 12 de diciembre, faltan 19 días para fin de mes\nmes: entró S/ 600.00, salió S/ 420.00\nritmo: S/ 25.00 por día\ngasto del mes por categoría: Comida y menú S/ 210.00, Pasajes S/ 90.00, Salidas S/ 120.00";
         let mut mensajes: Vec<MensajeChat> = Vec::new();
         let mensaje = |rol, texto: &str| MensajeChat {
             rol,
             texto: texto.into(),
         };
-        for frase in [
-            "hola",
-            "tengo 300 soles y 2 mil ahorrados, me dan 600 al mes",
-            "quiero ahorrar para una laptop de 2500, armame un plan",
-            "en que se me va la plata?",
+        // la primera conversación, como la arma la app: lo que falta va bajando hasta "nada"
+        for (frase, falta) in [
+            (
+                "hola",
+                "cuánta plata tiene hoy, cuánto tiene ahorrado, cuánto le entra al mes, para qué ahorra y cuánto necesita",
+            ),
+            (
+                "tengo 300 soles y 2 mil ahorrados, me dan 600 al mes",
+                "para qué ahorra y cuánto necesita",
+            ),
+            (
+                "quiero ahorrar para una laptop de 2500",
+                "para qué ahorra y cuánto necesita",
+            ),
+            ("en que se me va la plata?", "nada"),
         ] {
+            let contexto = format!("primera conversación: sí\nle falta contarte: {falta}\n{datos}");
             mensajes.push(mensaje(Rol::U, frase));
             let inicio = std::time::Instant::now();
-            let r = ia.chat(contexto, &mensajes).await;
+            let r = ia.chat(&contexto, &mensajes).await;
             println!("{frase:?} -> {r:?} en {} ms", inicio.elapsed().as_millis());
             let texto = r.map(|r| r.texto).unwrap_or_else(|| "...".into());
             mensajes.push(mensaje(Rol::L, &texto));

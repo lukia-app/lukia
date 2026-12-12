@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { PiggyBank, Sparkles } from 'lucide-react-native';
 import { IconoCategoria } from '../categorias';
-import { semanasDe, type DatosGrafico, type Grafico, type Plan } from '../lukia';
+import { caminoDelPlan, explicacion, semanasDe, type DatosGrafico, type Grafico, type Plan } from '../lukia';
 import { formatearMonto } from '../montos';
 import { useTema } from '../tema';
 import { Barras, Dona, LineaProyeccion } from './Graficos';
@@ -31,6 +31,7 @@ export function AvatarLukia({ tamano = 40 }: { tamano?: number }) {
 export function TarjetaPlan({ plan }: { plan: Plan }) {
   const { c } = useTema();
   const semanas = semanasDe(plan);
+  const enSemanas = semanas === 1 ? '1 semana' : `${semanas} semanas`;
   return (
     <View className="gap-2.5 rounded-2xl border border-borde bg-alta p-3.5">
       <View className="flex-row items-center gap-2.5">
@@ -51,9 +52,14 @@ export function TarjetaPlan({ plan }: { plan: Plan }) {
           {formatearMonto(plan.semanal)}
         </Texto>
         <Texto tono="suave" className="text-sm">
-          por semana · {semanas === 1 ? '1 semana' : `${semanas} semanas`}
+          por semana · {enSemanas}
         </Texto>
       </View>
+      <CaminoDelPlan plan={plan} />
+      <Texto tono="suave" className="text-[13px] leading-5">
+        Guardando {formatearMonto(plan.semanal)} cada semana juntas {formatearMonto(plan.meta)} en {enSemanas}
+        {semanas >= 8 ? ` (unos ${Math.round(semanas / 4.3)} meses)` : ''}.
+      </Texto>
       {plan.recorte && (
         <View className="flex-row items-center gap-2">
           <IconoCategoria categoria={plan.recorte} color={c.suave} />
@@ -62,6 +68,44 @@ export function TarjetaPlan({ plan }: { plan: Plan }) {
           </Texto>
         </View>
       )}
+    </View>
+  );
+}
+
+const ALTO_CAMINO = 64;
+
+/** Barras de lo juntado semana a semana: la última es la meta. */
+function CaminoDelPlan({ plan }: { plan: Plan }) {
+  const { c } = useTema();
+  const pasos = caminoDelPlan(plan);
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={pasos.map((p) => `semana ${p.semana}: ${formatearMonto(p.juntado)}`).join(', ')}
+      className="flex-row items-end gap-2"
+    >
+      {pasos.map((p, i) => {
+        const ultimo = i === pasos.length - 1;
+        return (
+          <View key={p.semana} className="flex-1 items-center gap-1">
+            <Texto tono={ultimo ? 'brillo' : 'suave'} peso={ultimo ? 'negrita' : undefined} className="text-[11px]" numeros>
+              {formatearMonto(p.juntado)}
+            </Texto>
+            <View
+              className="w-full rounded-lg"
+              style={{
+                height: Math.max(6, Math.round((p.juntado / plan.meta) * ALTO_CAMINO)),
+                backgroundColor: ultimo ? c.brillo : c.principal,
+                opacity: ultimo ? 1 : 0.45 + (0.4 * (i + 1)) / pasos.length,
+              }}
+            />
+            <Texto tono="suave" className="text-[11px]">
+              sem. {p.semana}
+            </Texto>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -82,6 +126,7 @@ export function GraficoDeLukia({ grafico: g }: { grafico: DatosGrafico }) {
     ) : (
       g.puntos.length > 0 && <LineaProyeccion puntos={g.puntos} etiqueta={g.conSaldo ? 'Tu plata' : 'Lo que te sobra del mes'} />
     );
+  const frase = contenido ? explicacion(g) : null;
   return (
     <View className="gap-3 rounded-2xl border border-borde bg-alta p-3.5">
       <Texto peso="negrita" className="text-sm" accessibilityRole="header">
@@ -91,6 +136,11 @@ export function GraficoDeLukia({ grafico: g }: { grafico: DatosGrafico }) {
         <Texto tono="suave" className="text-[13px]">
           Todavía no hay gastos este mes para dibujarlo.
         </Texto>
+      )}
+      {frase && (
+        <View className="rounded-xl bg-tarjeta px-3 py-2.5">
+          <Texto className="text-[13px] leading-5">{frase}</Texto>
+        </View>
       )}
     </View>
   );

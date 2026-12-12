@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
-import { otros } from '../categorias';
+import { mayorCategoria, otros } from '../categorias';
 import { formatearMonto, montoConSigno } from '../montos';
 import { useTema } from '../tema';
 import { Texto } from './Texto';
@@ -8,9 +8,6 @@ import { Texto } from './Texto';
 const RADIO = 15.915; // la circunferencia mide 100: cada trozo mide su porcentaje
 const ALTO_BARRAS = 120;
 
-/** La categoría con más gasto. */
-export const mayorCategoria = <T extends { centimos: number }>(categorias: T[]) =>
-  categorias.reduce((a, b) => (b.centimos > a.centimos ? b : a));
 
 /** Dona por categoría con su leyenda. `categorias` ya agrupadas (agruparCategorias) y con algo de gasto. */
 export function Dona({ categorias }: { categorias: { categoria: string; centimos: number }[] }) {
