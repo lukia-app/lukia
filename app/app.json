@@ -53,6 +53,13 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#7C3AED"
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "LukIA usa el micrófono para que le hables a Lukia.",
+          "speechRecognitionPermission": "LukIA convierte tu voz en texto para Lukia."
+        }
       ]
     ],
     "extra": {

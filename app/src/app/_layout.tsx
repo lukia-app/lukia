@@ -48,6 +48,7 @@ export default function Raiz() {
       <StatusBar style={oscuro ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.fondo } }}>
         <Stack.Screen name="anotar-efectivo" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="lukia" />
       </Stack>
       <Actualizacion />
     </View>

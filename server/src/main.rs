@@ -1,4 +1,5 @@
 mod auth;
+mod chat;
 mod ia;
 mod sync;
 
@@ -37,6 +38,7 @@ fn app(estado: Estado) -> Router {
         .route("/sync", post(sync::sync))
         .route("/ia/interpretar", post(ia::interpretar))
         .route("/ia/categorizar", post(ia::categorizar))
+        .route("/ia/chat", post(chat::chat))
         .with_state(estado)
 }
 
@@ -446,5 +448,69 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY
             );
         }
+    }
+
+    async fn chat(app: &Router, token: &str, mensajes: Value) -> (StatusCode, Value) {
+        let cuerpo = json!({ "mensajes": mensajes, "contexto": "perfil: vacío" });
+        pedir(app, "POST", "/ia/chat", Some(token), Some(cuerpo)).await
+    }
+
+    #[sqlx::test]
+    async fn chat_devuelve_el_contrato_y_valida(db: PgPool) {
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        let (s, r) = chat(&app, &t, json!([{ "rol": "u", "texto": "hola" }])).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(
+            r,
+            json!({ "texto": "¡Hola! Soy Lukia.",
+                    "acciones": [{ "tipo": "grafico", "grafico": "categorias" }] })
+        );
+        let trece: Vec<Value> = (0..13)
+            .map(|_| json!({ "rol": "u", "texto": "hola" }))
+            .collect();
+        for malo in [
+            json!([]),
+            json!([{ "rol": "l", "texto": "hola" }]),
+            json!([{ "rol": "x", "texto": "hola" }]),
+            json!([{ "rol": "u", "texto": "  " }]),
+            json!([{ "rol": "u", "texto": "x".repeat(601) }]),
+            json!(trece),
+        ] {
+            assert_eq!(
+                chat(&app, &t, malo).await.0,
+                StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
+        let cuerpo =
+            json!({ "mensajes": [{ "rol": "u", "texto": "hola" }], "contexto": "x".repeat(3001) });
+        assert_eq!(
+            pedir(&app, "POST", "/ia/chat", Some(&t), Some(cuerpo))
+                .await
+                .0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            chat(&app, &t, json!([{ "rol": "u", "texto": "esto falla" }]))
+                .await
+                .0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[sqlx::test]
+    async fn chat_tiene_su_propio_tope(db: PgPool) {
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        let hola = json!([{ "rol": "u", "texto": "hola" }]);
+        for _ in 0..40 {
+            assert_eq!(chat(&app, &t, hola.clone()).await.0, StatusCode::OK);
+        }
+        assert_eq!(chat(&app, &t, hola).await.0, StatusCode::TOO_MANY_REQUESTS);
+        // anotar efectivo sigue con su cupo
+        assert_eq!(
+            interpretar(&app, Some(&t), "menu 8").await.0,
+            StatusCode::OK
+        );
     }
 }

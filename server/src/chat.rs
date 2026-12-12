@@ -1,0 +1,369 @@
+//! POST /ia/chat: Lukia, la asistente. La IA conversa; los números y los gráficos los pone el celular.
+
+use std::time::Duration;
+
+use axum::{Json, extract::State, http::StatusCode};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{
+    Estado,
+    auth::Sesion,
+    ia::{Categoria, Cupo, Ia, Plazos, contar_uso, leer_monto, montos_de, nombre_de_gasto},
+    sync::corto,
+};
+
+const MAX_MENSAJES: usize = 12;
+const MAX_MENSAJE: usize = 600;
+const MAX_CONTEXTO: usize = 3000;
+const MAX_RESPUESTA: usize = 1200;
+const MAX_ACCIONES: usize = 3;
+/// Una respuesta de chat es más larga que una frase: más tiempo por proveedor y en total.
+const PLAZOS: Plazos = Plazos {
+    proveedor: Duration::from_secs(12),
+    cadena: Duration::from_secs(25),
+};
+
+/// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
+const SISTEMA: &str = r#"Eres Lukia, la asistente de LukIA, una app de plata para universitarios peruanos. Hablas como una amiga: cálida, simple y peruana ("lucas" vale), sin palabras de banco. Respondes en español, en 1 a 4 frases cortas.
+En el mensaje DATOS recibes la plata del usuario, calculada por la app. Usa esas cifras y no inventes otras.
+Si en DATOS el perfil está vacío, es la primera conversación: preséntate y pregunta, de a una cosa por mensaje, cuánta plata tiene hoy, cuánto tiene ahorrado, cuánto le entra al mes y para qué quiere ahorrar. Cuando ya lo tengas, dile que puede tocar "Ir al inicio".
+Responde solo json: {"a":[acciones],"r":"tu respuesta"}. Primero decide las acciones: la app solo guarda y dibuja lo que pongas en a.
+- perfil: SIEMPRE que el usuario diga cuánta plata tiene hoy (saldo), cuánto tiene ahorrado (ahorro), cuánto le entra al mes (ingreso) o para qué ahorra (meta). Solo los campos que dijo; montos en soles como texto.
+- grafico: SIEMPRE que pregunte en qué gasta (g categorias), cuánto gasta cada día (g dias) o cómo le irá hasta fin de mes (g proyeccion). La app dibuja el gráfico con sus datos; tú lo comentas en r.
+- plan: cuando pida un plan de ahorro. semanal debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
+Formas (r siempre con tus propias palabras):
+"tengo 300 y me dan 600 al mes" -> {"a":[{"x":"perfil","saldo":"300","ingreso":"600"}],"r":"..."}
+"quiero juntar para un viaje" -> {"a":[{"x":"perfil","meta":"un viaje"}],"r":"..."}
+"plan para juntar 1200 para el viaje" -> {"a":[{"x":"plan","nombre":"Viaje","meta":"1200","semanal":"40","recorte":"salidas"}],"r":"..."}
+"¿en qué gasto más?" -> {"a":[{"x":"grafico","g":"categorias"}],"r":"..."}
+"¿llego a fin de mes?" -> {"a":[{"x":"grafico","g":"proyeccion"}],"r":"..."}
+"gracias" -> {"a":[],"r":"..."}"#;
+
+#[derive(Deserialize)]
+pub struct Pedido {
+    mensajes: Vec<MensajeChat>,
+    contexto: String,
+}
+
+#[derive(Deserialize)]
+struct MensajeChat {
+    /// "u": el usuario; "l": Lukia
+    rol: String,
+    texto: String,
+}
+
+#[derive(Deserialize, Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Grafico {
+    Categorias,
+    Dias,
+    Proyeccion,
+}
+
+/// Lo que ve la app: montos ya en céntimos y categorías con los nombres que guarda la app.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(tag = "tipo", rename_all = "lowercase")]
+pub enum Accion {
+    Perfil {
+        saldo: Option<i32>,
+        ahorro: Option<i32>,
+        ingreso: Option<i32>,
+        meta: Option<String>,
+    },
+    Grafico {
+        grafico: Grafico,
+    },
+    Plan {
+        nombre: String,
+        meta: i32,
+        semanal: i32,
+        recorte: Option<&'static str>,
+    },
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Respuesta {
+    pub texto: String,
+    pub acciones: Vec<Accion>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Salida {
+    r: String,
+    #[serde(default)]
+    a: Vec<Value>,
+}
+
+/// Cada acción de la IA, tal como llega. Las que no se entienden se descartan solas.
+#[derive(Deserialize)]
+#[serde(tag = "x", rename_all = "lowercase")]
+enum AccionIa {
+    Perfil {
+        saldo: Option<String>,
+        ahorro: Option<String>,
+        ingreso: Option<String>,
+        meta: Option<String>,
+    },
+    Grafico {
+        g: Grafico,
+    },
+    Plan {
+        nombre: String,
+        meta: String,
+        semanal: String,
+        recorte: Option<Categoria>,
+    },
+}
+
+/// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
+/// `dicho` es todo lo que escribió el usuario: los montos del perfil tienen que salir de ahí.
+fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
+    let s: Salida = serde_json::from_str(contenido).ok()?;
+    let texto = s.r.trim().to_owned();
+    if texto.is_empty() || !corto(&texto, MAX_RESPUESTA) {
+        return None;
+    }
+    // Antiinvento, como en las frases: si el usuario escribió números, el monto es uno de ellos
+    let montos = montos_de(dicho);
+    let con_digitos = dicho.bytes().any(|b| b.is_ascii_digit());
+    let del_usuario = |m: Option<String>| {
+        let c = leer_monto(m.as_deref()?)?;
+        (!con_digitos || montos.contains(&c)).then_some(c)
+    };
+    let acciones =
+        s.a.into_iter()
+            .filter_map(|a| serde_json::from_value::<AccionIa>(a).ok())
+            .filter_map(|a| match a {
+                AccionIa::Perfil {
+                    saldo,
+                    ahorro,
+                    ingreso,
+                    meta,
+                } => {
+                    let meta = meta
+                        .map(|m| m.trim().to_owned())
+                        .filter(|m| !m.is_empty() && corto(m, 60));
+                    let p = (
+                        del_usuario(saldo),
+                        del_usuario(ahorro),
+                        del_usuario(ingreso),
+                    );
+                    (p != (None, None, None) || meta.is_some()).then_some(Accion::Perfil {
+                        saldo: p.0,
+                        ahorro: p.1,
+                        ingreso: p.2,
+                        meta,
+                    })
+                }
+                AccionIa::Grafico { g } => Some(Accion::Grafico { grafico: g }),
+                AccionIa::Plan {
+                    nombre,
+                    meta,
+                    semanal,
+                    recorte,
+                } => {
+                    let nombre = nombre.trim().to_owned();
+                    let (meta, semanal) = (leer_monto(&meta)?, leer_monto(&semanal)?);
+                    (!nombre.is_empty() && corto(&nombre, 40) && semanal <= meta).then_some(
+                        Accion::Plan {
+                            nombre,
+                            meta,
+                            semanal,
+                            // "personas" o una de ingreso no sirven para recortar: queda sin recorte
+                            recorte: recorte.and_then(nombre_de_gasto),
+                        },
+                    )
+                }
+            })
+            .take(MAX_ACCIONES)
+            .collect();
+    Some(Respuesta { texto, acciones })
+}
+
+impl Ia {
+    pub async fn chat(&self, contexto: &str, mensajes: &[(bool, String)]) -> Option<Respuesta> {
+        // En pruebas, un mensaje con "falla" simula que ningún proveedor respondió
+        #[cfg(test)]
+        if let Ia::Falsa = self {
+            return (!mensajes.iter().any(|(_, t)| t.contains("falla"))).then(|| Respuesta {
+                texto: "¡Hola! Soy Lukia.".into(),
+                acciones: vec![Accion::Grafico {
+                    grafico: Grafico::Categorias,
+                }],
+            });
+        }
+        let mut pedido = vec![
+            json!({ "role": "system", "content": SISTEMA }),
+            json!({ "role": "system", "content": format!("DATOS\n{contexto}") }),
+        ];
+        // Lo que dijo Lukia vuelve como texto: si vuelve como json sin acciones, la IA las copia vacías
+        pedido.extend(mensajes.iter().map(|(usuario, texto)| {
+            json!({ "role": if *usuario { "user" } else { "assistant" }, "content": texto })
+        }));
+        let dicho: Vec<&str> = mensajes
+            .iter()
+            .filter(|(u, _)| *u)
+            .map(|(_, t)| t.as_str())
+            .collect();
+        let dicho = dicho.join("\n");
+        self.cadena(&pedido, 500, &PLAZOS, |c| validar(&dicho, c))
+            .await
+    }
+}
+
+/// POST /ia/chat: un mensaje del usuario con la conversación reciente y el resumen que arma el celular.
+pub async fn chat(
+    State(e): State<Estado>,
+    s: Sesion,
+    Json(p): Json<Pedido>,
+) -> Result<Json<Respuesta>, StatusCode> {
+    let mensajes: Option<Vec<(bool, String)>> = p
+        .mensajes
+        .into_iter()
+        .map(|m| {
+            let texto = m.texto.trim().to_owned();
+            let usuario = match m.rol.as_str() {
+                "u" => true,
+                "l" => false,
+                _ => return None,
+            };
+            (!texto.is_empty() && corto(&texto, MAX_MENSAJE)).then_some((usuario, texto))
+        })
+        .collect();
+    let mensajes = mensajes.ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    // el último lo escribe el usuario: es lo que Lukia contesta
+    if mensajes.len() > MAX_MENSAJES
+        || !mensajes.last().is_some_and(|(u, _)| *u)
+        || !corto(&p.contexto, MAX_CONTEXTO)
+    {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    contar_uso(&e, &s, Cupo::Chat).await?;
+    e.ia.chat(&p.contexto, &mensajes)
+        .await
+        .map(Json)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valida_una_respuesta_con_acciones() {
+        let r = validar(
+            "tengo 300 soles y me dan 600 al mes",
+            r#"{"r":" ¡Genial! ","a":[
+                {"x":"perfil","saldo":"300","ingreso":"600","meta":" laptop "},
+                {"x":"grafico","g":"proyeccion"},
+                {"x":"plan","nombre":"Laptop","meta":"2000","semanal":"50","recorte":"salidas"}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.texto, "¡Genial!");
+        assert_eq!(
+            r.acciones,
+            vec![
+                Accion::Perfil {
+                    saldo: Some(30000),
+                    ahorro: None,
+                    ingreso: Some(60000),
+                    meta: Some("laptop".into())
+                },
+                Accion::Grafico {
+                    grafico: Grafico::Proyeccion
+                },
+                Accion::Plan {
+                    nombre: "Laptop".into(),
+                    meta: 200000,
+                    semanal: 5000,
+                    recorte: Some("Salidas")
+                },
+            ]
+        );
+        // sin acciones también vale
+        let r = validar("hola", r#"{"r":"Hola"}"#).unwrap();
+        assert!(r.acciones.is_empty());
+    }
+
+    #[test]
+    fn descarta_acciones_malas_sin_tumbar_la_respuesta() {
+        let r = validar(
+            "tengo 300",
+            r#"{"r":"Ok","a":[
+                {"x":"perfil","saldo":"3000"},
+                {"x":"grafico","g":"torta"},
+                {"x":"borrar"},
+                {"x":"plan","nombre":"X","meta":"100","semanal":"500"},
+                {"x":"plan","nombre":"X","meta":"100","semanal":"5","recorte":"mesada"}
+            ]}"#,
+        )
+        .unwrap();
+        // el saldo inventado se cae (y con él el perfil vacío) y el recorte de ingreso queda sin recorte
+        assert_eq!(
+            r.acciones,
+            vec![Accion::Plan {
+                nombre: "X".into(),
+                meta: 10000,
+                semanal: 500,
+                recorte: None
+            }]
+        );
+    }
+
+    #[test]
+    fn acepta_montos_con_mil() {
+        let r = validar(
+            "tengo 2 mil ahorrados",
+            r#"{"r":"Bien","a":[{"x":"perfil","ahorro":"2000"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            r.acciones,
+            vec![Accion::Perfil {
+                saldo: None,
+                ahorro: Some(200000),
+                ingreso: None,
+                meta: None
+            }]
+        );
+    }
+
+    #[test]
+    fn rechaza_respuestas_mal_formadas() {
+        for malo in [
+            "no es json",
+            r#"{"r":""}"#,
+            r#"{"r":"hola","z":1}"#,
+            r#"{"a":[]}"#,
+        ] {
+            assert!(validar("hola", malo).is_none(), "{malo}");
+        }
+        let larga = format!(r#"{{"r":"{}"}}"#, "a".repeat(MAX_RESPUESTA + 1));
+        assert!(validar("hola", &larga).is_none());
+    }
+
+    /// Conversa con los proveedores de verdad:
+    /// `set -a; . ./.env; set +a; cargo test chat::tests::prueba_real -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn prueba_real() {
+        let ia = Ia::desde_entorno();
+        let contexto = "perfil: vacío\nsaldo: no lo dijo\nmes: entró S/ 600.00, salió S/ 420.00\nritmo: S/ 25.00 por día\ngasto del mes por categoría: Comida y menú S/ 210.00, Pasajes S/ 90.00, Salidas S/ 120.00";
+        let mut mensajes: Vec<(bool, String)> = Vec::new();
+        for frase in [
+            "hola",
+            "tengo 300 soles y 2 mil ahorrados, me dan 600 al mes",
+            "quiero ahorrar para una laptop de 2500, armame un plan",
+            "en que se me va la plata?",
+        ] {
+            mensajes.push((true, frase.into()));
+            let inicio = std::time::Instant::now();
+            let r = ia.chat(contexto, &mensajes).await;
+            println!("{frase:?} -> {r:?} en {} ms", inicio.elapsed().as_millis());
+            mensajes.push((false, r.map(|r| r.texto).unwrap_or_else(|| "...".into())));
+        }
+    }
+}

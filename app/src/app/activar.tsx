@@ -8,9 +8,11 @@ import { Texto } from '../componentes/Texto';
 import { avisarAppsAlLector } from '../datos/avisos';
 import { permitirCorreos } from '../datos/correos';
 import { sincronizar } from '../datos/sync';
+import { leerPerfil } from '../lukia';
 import { useTema } from '../tema';
 
-const alInicio = () => router.replace('/(tabs)');
+// La primera vez, Lukia conversa antes de ir al inicio
+const alInicio = () => router.replace(leerPerfil() ? '/(tabs)' : '/lukia?inicio=1');
 // Desde Android 13, a una app instalada por APK (no desde Play) Android le bloquea este permiso hasta que el usuario lo permite
 const BLOQUEO_APK = Platform.OS === 'android' && Number(Platform.Version) >= 33;
 
