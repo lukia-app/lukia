@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { calcularAlcance, type Alcance } from './alcanza';
-import { agruparCategorias } from './categorias';
+import { agruparCategorias, mayorCategoria } from './categorias';
 import {
   CLAVE_CHAT, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
 } from './datos/db';
@@ -90,7 +90,7 @@ export function explicacion(g: DatosGrafico): string | null {
   if (g.tipo === 'categorias') {
     const total = g.categorias.reduce((s, f) => s + f.centimos, 0);
     if (!total) return null;
-    const mayor = g.categorias.reduce((a, b) => (b.centimos > a.centimos ? b : a));
+    const mayor = mayorCategoria(g.categorias);
     return `Lo que más se lleva tu plata es ${mayor.categoria}: ${Math.round((mayor.centimos * 100) / total)}% de lo que gastaste este mes.`;
   }
   if (g.tipo === 'dias') {
@@ -132,12 +132,14 @@ const lista = (filas: Filas) =>
  * Lo que Lukia necesita para armar el plan: cuando no falta nada, lo avisa y lo arma.
  * Una meta sin monto ("un viaje") no basta: el plan necesita cuánto juntar.
  */
-export function faltaContar(perfil: Perfil, conSaldo: boolean): string[] {
+export function faltaContar(perfil: Perfil, conSaldo: boolean, conPlan: boolean): string[] {
   return [
     !conSaldo && 'cuánta plata tiene hoy',
     perfil.ahorro === undefined && 'cuánto tiene ahorrado',
     perfil.ingreso === undefined && 'cuánto le entra al mes',
-    !perfil.meta ? 'para qué ahorra y cuánto necesita' : !/\d/.test(perfil.meta) && `cuánto necesita para ${perfil.meta}`,
+    // con un plan ya armado, la meta y su monto ya están
+    !conPlan &&
+      (!perfil.meta ? 'para qué ahorra y cuánto necesita' : !/\d/.test(perfil.meta) && `cuánto necesita para ${perfil.meta}`),
   ].filter((f): f is string => !!f);
 }
 
@@ -153,7 +155,7 @@ export function armarContexto(d: {
   primeraVez: boolean;
 }): string {
   const { perfil, alcance } = d;
-  const faltan = faltaContar(perfil, alcance.saldoHoy !== null);
+  const faltan = faltaContar(perfil, alcance.saldoHoy !== null, d.planes.length > 0);
   const datosPerfil = [
     perfil.ahorro !== undefined && `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
     perfil.ingreso !== undefined && `le entra ${formatearMonto(perfil.ingreso)} al mes`,

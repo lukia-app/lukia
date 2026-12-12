@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,7 +9,7 @@ import { Aviso, Boton, Chip } from '../componentes/base';
 import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import {
-  contextoDeHoy, faltaContar, guardarChat, leerChat, leerPerfil, marcarConocida, MAX_ENVIADOS, nuevoMensaje,
+  contextoDeHoy, faltaContar, guardarChat, leerChat, leerPerfil, leerPlanes, marcarConocida, MAX_ENVIADOS, nuevoMensaje,
   respuestaDeLukia,
   type Accion, type Mensaje,
 } from '../lukia';
@@ -26,15 +26,22 @@ const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame 
 const VOCES_DE_HOMBRE = ['es-us-x-esd', 'es-us-x-esc', 'es-es-x-eed', 'es-es-x-eef'];
 
 /** Una voz de hombre en español si el celular tiene una; si no, la de siempre. */
-async function vozDeLukia(): Promise<string | undefined> {
+async function vozDeLukia(): Promise<string | null> {
   const voces = await Speech.getAvailableVoicesAsync().catch(() => []);
   const enEspanol = voces.filter((v) => v.language.toLowerCase().startsWith('es'));
-  console.log('lukia: voces', enEspanol.map((v) => v.identifier).join(' '));
   const conocida = VOCES_DE_HOMBRE.map((pre) => enEspanol.find((v) => v.identifier.toLowerCase().startsWith(pre))).find(
     Boolean,
   );
-  return (conocida ?? enEspanol.find((v) => /(^|[^e])male/i.test(`${v.name} ${v.identifier}`)))?.identifier;
+  return (conocida ?? enEspanol.find((v) => /(^|[^e])male/i.test(`${v.name} ${v.identifier}`)))?.identifier ?? null;
 }
+
+/** Lo que se lee en cada momento de la voz: arriba, en el panel de conversación y en el botón grande. */
+const VOZ = {
+  escuchando: { arriba: 'Te escucho…', panel: 'Te escucho…', boton: 'Listo, ya hablé' },
+  pensando: { arriba: 'Escribiendo…', panel: 'Lukia está pensando…', boton: 'Lukia está pensando' },
+  hablando: { arriba: 'Hablando…', panel: 'Lukia te está hablando. Toca para interrumpir.', boton: 'Interrumpir a Lukia' },
+  quieto: { arriba: 'Tu amiga para la plata', panel: 'Toca el micrófono para hablarme', boton: 'Hablarle a Lukia' },
+};
 
 function error(e: unknown): string {
   if (e instanceof ErrorServidor && e.status === 429) return 'Por hoy ya hablamos mucho. Mañana seguimos.';
@@ -81,19 +88,9 @@ export default function Lukia() {
   const [conversando, setConversando] = useState(false);
   const [hablando, setHablando] = useState(false);
   const enConversacion = useRef(false);
-  const voz = useRef<string | undefined>(undefined);
+  const voz = useRef<string | null | undefined>(undefined); // null: no hay voz de hombre
   const lista = useRef<FlatList<Mensaje>>(null);
   const dictado = useRef(''); // lo último que entendió el micrófono
-
-  // al salir de la pantalla se corta todo: que Lukia no hable ni escuche desde otra
-  useEffect(
-    () => () => {
-      enConversacion.current = false;
-      Speech.stop();
-      ExpoSpeechRecognitionModule.abort();
-    },
-    [],
-  );
 
   /** Manda el mensaje y devuelve lo que respondió Lukia (null si falló). */
   async function enviar(escrito: string): Promise<string | null> {
@@ -133,7 +130,7 @@ export default function Lukia() {
     const fin = () => setHablando(false);
     Speech.speak(t, {
       language: 'es-US', // acento latino; los celulares no suelen tener voz es-PE
-      voice: voz.current,
+      voice: voz.current ?? undefined,
       onDone: () => {
         fin();
         if (enConversacion.current) escuchar();
@@ -141,11 +138,6 @@ export default function Lukia() {
       onStopped: fin,
       onError: fin,
     });
-  }
-
-  async function hablar() {
-    if (escuchando) return ExpoSpeechRecognitionModule.stop();
-    escuchar();
   }
 
   async function conversar() {
@@ -163,7 +155,10 @@ export default function Lukia() {
     ExpoSpeechRecognitionModule.abort();
   }
 
-  /** El botón grande del modo conversación: interrumpe a Lukia, manda lo dicho o vuelve a escuchar. */
+  // al salir de la pantalla se corta todo: que Lukia no hable ni escuche desde otra
+  useEffect(() => terminarConversacion, []);
+
+  /** El micrófono: interrumpe a Lukia, manda lo dicho o empieza a escuchar. */
   function tocarMicrofono() {
     if (escuchando) return ExpoSpeechRecognitionModule.stop();
     if (hablando) Speech.stop();
@@ -207,17 +202,17 @@ export default function Lukia() {
     router.replace('/(tabs)');
   }
 
-  // la primera conversación termina cuando Lukia ya tiene todo (y arma el plan)
-  const terminada =
-    inicio && (mensajes.some((m) => m.plan) || faltaContar(leerPerfil(), leerSaldo() !== null).length === 0);
+  // la primera conversación termina cuando Lukia ya tiene todo (y arma el plan);
+  // perfil, saldo y planes solo cambian con una respuesta, que también cambia `mensajes`
+  const terminada = useMemo(
+    () =>
+      inicio &&
+      (mensajes.some((m) => m.plan) || faltaContar(leerPerfil(), leerSaldo() !== null, leerPlanes().length > 0).length === 0),
+    [inicio, mensajes],
+  );
   const listo = !texto.trim() || pensando;
-  const estadoVoz = escuchando
-    ? 'Te escucho…'
-    : pensando
-      ? 'Lukia está pensando…'
-      : hablando
-        ? 'Lukia te está hablando. Toca para interrumpir.'
-        : 'Toca el micrófono para hablarme';
+  const estado = escuchando ? 'escuchando' : pensando ? 'pensando' : hablando ? 'hablando' : 'quieto';
+  const textos = VOZ[estado];
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView behavior="padding" className="flex-1">
@@ -239,8 +234,8 @@ export default function Lukia() {
             <Texto peso="negrita" className="text-lg" accessibilityRole="header">
               Lukia
             </Texto>
-            <Texto tono={pensando || escuchando || hablando ? 'brillo' : 'suave'} className="text-[13px]">
-              {escuchando ? 'Te escucho…' : pensando ? 'Escribiendo…' : hablando ? 'Hablando…' : 'Tu amiga para la plata'}
+            <Texto tono={estado === 'quieto' ? 'suave' : 'brillo'} className="text-[13px]">
+              {textos.arriba}
             </Texto>
           </View>
           {!conversando && (
@@ -301,12 +296,12 @@ export default function Lukia() {
           {conversando ? (
             <View className="items-center gap-3 rounded-3xl border border-borde bg-tarjeta px-4 pb-4 pt-3">
               <Texto
-                tono={escuchando || hablando ? 'brillo' : 'suave'}
+                tono={estado === 'escuchando' || estado === 'hablando' ? 'brillo' : 'suave'}
                 peso="semi"
                 className="text-center text-[15px]"
                 accessibilityLiveRegion="polite"
               >
-                {estadoVoz}
+                {textos.panel}
               </Texto>
               {escuchando && !!texto && (
                 <Texto tono="suave" className="text-center text-sm" numberOfLines={2}>
@@ -324,7 +319,7 @@ export default function Lukia() {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={escuchando ? 'Listo, ya hablé' : hablando ? 'Interrumpir a Lukia' : 'Hablarle a Lukia'}
+                  accessibilityLabel={textos.boton}
                   onPress={tocarMicrofono}
                   disabled={pensando}
                   className={`h-20 w-20 items-center justify-center rounded-full ${escuchando ? 'bg-sale' : 'bg-principal'}`}
@@ -363,7 +358,7 @@ export default function Lukia() {
               accessibilityRole="button"
               accessibilityLabel={escuchando ? 'Dejar de escuchar' : 'Hablarle a Lukia'}
               accessibilityState={{ selected: escuchando }}
-              onPress={hablar}
+              onPress={tocarMicrofono}
               disabled={pensando}
               className={`h-12 w-12 items-center justify-center rounded-full ${escuchando ? 'bg-sale' : 'bg-alta'}`}
               style={({ pressed }) => [

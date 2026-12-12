@@ -136,7 +136,9 @@ test('el camino del plan llega a la meta en la última semana', () => {
 });
 
 test('lo que falta contar: una meta sin monto no basta y un cero sí cuenta', () => {
-  expect(faltaContar({ ahorro: 0, ingreso: 60_000, meta: 'un viaje' }, true)).toEqual(['cuánto necesita para un viaje']);
-  expect(faltaContar({ ahorro: 0, ingreso: 60_000, meta: 'un viaje de 1500' }, true)).toEqual([]);
-  expect(faltaContar({}, false)).toHaveLength(4);
+  expect(faltaContar({ ahorro: 0, ingreso: 60_000, meta: 'un viaje' }, true, false)).toEqual(['cuánto necesita para un viaje']);
+  expect(faltaContar({ ahorro: 0, ingreso: 60_000, meta: 'un viaje de 1500' }, true, false)).toEqual([]);
+  expect(faltaContar({}, false, false)).toHaveLength(4);
+  // con un plan armado, la meta ya está
+  expect(faltaContar({ ahorro: 0, ingreso: 60_000 }, true, true)).toEqual([]);
 });

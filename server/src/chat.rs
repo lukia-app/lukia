@@ -151,6 +151,16 @@ enum AccionIa {
     },
 }
 
+/// Palabras que están en casi cualquier mensaje: no prueban que la meta salió del usuario.
+const RELLENO: [&str; 8] = [
+    "para", "quiero", "ahorrar", "ahorro", "tengo", "juntar", "plata", "soles",
+];
+
+fn palabras(s: &str) -> impl Iterator<Item = &str> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+}
+
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
 /// `dicho` es el último mensaje del usuario: los montos del perfil tienen que salir de ahí, con
 /// números escritos. Así la IA no repite un saldo viejo (que borraría lo gastado desde entonces).
@@ -162,18 +172,16 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
     }
     let con_numeros = dicho.bytes().any(|b| b.is_ascii_digit());
     let minusculas = dicho.to_lowercase();
-    let palabras: Vec<&str> = minusculas
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|p| !p.is_empty())
-        .collect();
+    let dichas: Vec<&str> = palabras(&minusculas).collect();
     // "no tengo nada ahorrado": un cero sin números (leer_monto no acepta 0)
     let dijo_cero = minusculas.contains("no tengo")
-        || palabras
+        || dichas
             .iter()
             .any(|p| ["nada", "cero", "0", "ningún", "ninguno", "ninguna"].contains(p));
     let del_usuario = |m: Option<Monto>| {
         let t = m?.texto();
-        if t.trim() == "0" {
+        // "0", "0.00" o el número 0
+        if t.trim().parse::<f64>().is_ok_and(|v| v == 0.0) {
             return dijo_cero.then_some(0);
         }
         con_numeros.then(|| monto_del_usuario(dicho, &t)).flatten()
@@ -190,13 +198,13 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
                 ingreso,
                 meta,
             } => {
-                // la meta sale de sus palabras (alguna de 4 letras o más): la IA a veces inventa
-                // una ("ahorrar") con un "hola", pero también la dice a su modo ("un viaje a Cusco")
+                // la meta sale de sus palabras (alguna que diga algo): la IA a veces inventa una
+                // ("ahorrar") con un "hola", pero también la dice a su modo ("un viaje a Cusco")
                 let meta = meta.map(|m| m.trim().to_owned()).filter(|m| {
                     corto(m, 60)
-                        && m.to_lowercase()
-                            .split(|c: char| !c.is_alphanumeric())
-                            .any(|p| p.chars().count() >= 4 && palabras.contains(&p))
+                        && palabras(&m.to_lowercase()).any(|p| {
+                            p.chars().count() >= 4 && !RELLENO.contains(&p) && dichas.contains(&p)
+                        })
                 });
                 let p = (
                     del_usuario(saldo),
@@ -372,6 +380,16 @@ mod tests {
             }]
         );
         assert!(validar("hola", cero).unwrap().acciones.is_empty());
+        let cero_num = r#"{"r":"Ok","a":[{"x":"perfil","ahorro":0.0}]}"#;
+        assert_eq!(validar("cero", cero_num).unwrap().acciones.len(), 1);
+        // solo palabras de relleno en común: la meta se cae
+        let relleno = r#"{"r":"Ok","a":[{"x":"perfil","meta":"ahorrar para la U"}]}"#;
+        assert!(
+            validar("¿para qué sirve esto?", relleno)
+                .unwrap()
+                .acciones
+                .is_empty()
+        );
     }
 
     #[test]

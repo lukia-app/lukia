@@ -31,6 +31,7 @@ export function AvatarLukia({ tamano = 40 }: { tamano?: number }) {
 export function TarjetaPlan({ plan }: { plan: Plan }) {
   const { c } = useTema();
   const semanas = semanasDe(plan);
+  const enSemanas = semanas === 1 ? '1 semana' : `${semanas} semanas`;
   return (
     <View className="gap-2.5 rounded-2xl border border-borde bg-alta p-3.5">
       <View className="flex-row items-center gap-2.5">
@@ -51,13 +52,12 @@ export function TarjetaPlan({ plan }: { plan: Plan }) {
           {formatearMonto(plan.semanal)}
         </Texto>
         <Texto tono="suave" className="text-sm">
-          por semana · {semanas === 1 ? '1 semana' : `${semanas} semanas`}
+          por semana · {enSemanas}
         </Texto>
       </View>
       <CaminoDelPlan plan={plan} />
       <Texto tono="suave" className="text-[13px] leading-5">
-        Guardando {formatearMonto(plan.semanal)} cada semana juntas {formatearMonto(plan.meta)} en{' '}
-        {semanas === 1 ? '1 semana' : `${semanas} semanas`}
+        Guardando {formatearMonto(plan.semanal)} cada semana juntas {formatearMonto(plan.meta)} en {enSemanas}
         {semanas >= 8 ? ` (unos ${Math.round(semanas / 4.3)} meses)` : ''}.
       </Texto>
       {plan.recorte && (

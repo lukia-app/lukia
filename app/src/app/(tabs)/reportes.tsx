@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { PieChart } from 'lucide-react-native';
-import { agruparCategorias } from '../../categorias';
+import { agruparCategorias, mayorCategoria } from '../../categorias';
 import { Pantalla, Tarjeta, Titulo } from '../../componentes/base';
-import { Barras, Dona, mayorCategoria } from '../../componentes/Graficos';
+import { Barras, Dona } from '../../componentes/Graficos';
 import { Texto } from '../../componentes/Texto';
 import { gastosPorCategoria, gastosPorDia } from '../../datos/db';
 import { useRecargar } from '../../datos/sync';
