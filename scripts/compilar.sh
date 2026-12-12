@@ -36,7 +36,7 @@ fi
 echo "Compilando la versión $VARIANTE (tarda varios minutos)..."
 TAREA=assembleRelease; [[ "$VARIANTE" == play ]] && TAREA=bundleRelease
 (cd "$APP/android" && ./gradlew "$TAREA" -PreactNativeArchitectures=armeabi-v7a,arm64-v8a \
-  -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=1g" --max-workers=4)
+  -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=1g" --max-workers=2)
 
 # La versión web nunca debe llevar el lector: con él nadie la puede instalar
 FUSIONADO="$(find "$APP/android/app/build/intermediates/merged_manifests" -name AndroidManifest.xml | head -1)"

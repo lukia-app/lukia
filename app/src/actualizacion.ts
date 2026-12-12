@@ -1,7 +1,5 @@
 import { Platform } from 'react-native';
 import { nativeApplicationVersion } from 'expo-application';
-import { File, Paths } from 'expo-file-system';
-import { startActivityAsync } from 'expo-intent-launcher';
 
 const ULTIMA = 'https://api.github.com/repos/lukia-app/lukia/releases/latest';
 
@@ -37,24 +35,4 @@ export async function buscarActualizacion(): Promise<Nueva | null> {
   } catch {
     return null;
   }
-}
-
-/** Baja el APK a la caché y devuelve su content:// para el instalador. `onAvance` recibe 0–100, o -1 si no se sabe el tamaño. */
-export async function descargarApk(url: string, onAvance: (porcentaje: number) => void, signal: AbortSignal) {
-  const archivo = new File(Paths.cache, 'lukia.apk');
-  if (archivo.exists) archivo.delete(); // nunca reusar uno viejo o a medias
-  await File.downloadFileAsync(url, archivo, {
-    signal,
-    onProgress: ({ bytesWritten, totalBytes }) => onAvance(totalBytes > 0 ? Math.floor((bytesWritten / totalBytes) * 100) : -1),
-  });
-  return archivo.contentUri;
-}
-
-/** Abre el instalador de Android. Si falta el permiso de "apps desconocidas", Android lleva a ese ajuste. */
-export function instalarApk(contentUri: string) {
-  return startActivityAsync('android.intent.action.VIEW', {
-    data: contentUri,
-    type: 'application/vnd.android.package-archive',
-    flags: 1, // FLAG_GRANT_READ_URI_PERMISSION: el instalador lee el archivo de LukIA
-  });
 }
