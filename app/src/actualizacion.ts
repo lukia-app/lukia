@@ -23,6 +23,8 @@ export function esMasNueva(remota: string, local: string) {
 
 /** La última versión publicada en GitHub si es más nueva que la instalada. Sin internet o con error, null sin avisar. */
 export async function buscarActualizacion(): Promise<Nueva | null> {
+  // la versión de Google Play la actualiza la tienda
+  if (process.env.EXPO_PUBLIC_TIENDA === 'play') return null;
   if (Platform.OS !== 'android' || !nativeApplicationVersion) return null;
   try {
     const r = await fetch(ULTIMA, { headers: { Accept: 'application/vnd.github+json' } });
