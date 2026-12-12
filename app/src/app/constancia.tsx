@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Animated, BackHandler, Pressable, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads } from 'expo-sharing';
-import { Lock, X } from 'lucide-react-native';
+import { Check, Lock, X } from 'lucide-react-native';
 import LukiaConstancias from '../../modules/lukia-constancias';
 import { Aviso, Boton, Campo, Pantalla } from '../componentes/base';
+import { LogoAnimado } from '../componentes/LogoLukia';
 import { TarjetaMovimiento } from '../componentes/TarjetaMovimiento';
 import { Texto } from '../componentes/Texto';
 import { categoriaDeConstancia, enRenglones, leerConstancia, textoDeHuellaConstancia, type ConstanciaLeida } from '../constancias';
@@ -18,14 +19,16 @@ import { useTema } from '../tema';
 type Borrador = Pick<Movimiento, 'tipo' | 'categoria' | 'por_revisar'> &
   Pick<ConstanciaLeida, 'metodo' | 'contraparte'> & { fecha: Date; huella: string };
 
-/** El texto de lo compartido. La copia de la imagen se borra al terminar: no queda en el celular ni sale de él. */
+/** El texto de lo compartido. La copia de la imagen o el PDF se borra al terminar: no queda en el celular ni sale de él. */
 async function textoCompartido(): Promise<string> {
   try {
     const [compartido] = getSharedPayloads();
     if (compartido?.shareType === 'text') return compartido.value;
-    if (compartido?.shareType !== 'image' || !LukiaConstancias) return '';
-    const [imagen] = await getResolvedSharedPayloadsAsync();
-    return imagen?.contentUri ? enRenglones(await LukiaConstancias.leerTexto(imagen.contentUri)) : '';
+    // los bancos suelen compartir la constancia en PDF: se lee igual que una foto
+    const legible = compartido?.shareType === 'image' || compartido?.mimeType === 'application/pdf';
+    if (!legible || !LukiaConstancias) return '';
+    const [archivo] = await getResolvedSharedPayloadsAsync();
+    return archivo?.contentUri ? enRenglones(await LukiaConstancias.leerTexto(archivo.contentUri)) : '';
   } catch (e) {
     console.warn('No se pudo leer la constancia', e);
     return '';
@@ -34,7 +37,53 @@ async function textoCompartido(): Promise<string> {
   }
 }
 
-const salir = () => (router.canGoBack() ? router.back() : router.replace('/'));
+const VER_LISTO = 900; // ms con el visto bueno antes de volver
+const SIN_PARPADEO = 300; // ms: si leer tarda menos, no se muestra la carga
+
+/** El logo armándose mientras se lee. Si la lectura es casi instantánea no aparece: evita un parpadeo. */
+function Leyendo() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setVisible(true), SIN_PARPADEO);
+    return () => clearTimeout(t);
+  }, []);
+  if (!visible) return <View className="flex-1" />;
+  return (
+    <View className="flex-1 items-center justify-center gap-4" accessibilityLiveRegion="polite">
+      <LogoAnimado />
+      <Texto tono="suave">Leyendo tu constancia…</Texto>
+    </View>
+  );
+}
+
+/** Vuelve a la app desde la que se compartió (Yape, la galería…): LukIA queda atrás, donde estaba. */
+function salir() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+  BackHandler.exitApp();
+}
+
+/** El visto bueno al guardar: se nota que quedó anotada sin tener que buscarla. */
+function Listo() {
+  const { c } = useTema();
+  const [escala] = useState(() => new Animated.Value(0.6));
+  useEffect(() => {
+    Animated.spring(escala, { toValue: 1, friction: 5, useNativeDriver: true }).start();
+  }, [escala]);
+  return (
+    <View className="flex-1 items-center justify-center gap-4" accessibilityLiveRegion="polite">
+      <Animated.View
+        className="h-24 w-24 items-center justify-center rounded-full"
+        style={{ backgroundColor: c.principal, transform: [{ scale: escala }] }}
+      >
+        <Check size={48} color="#FFFFFF" strokeWidth={3} />
+      </Animated.View>
+      <Texto peso="negrita" className="text-xl">
+        Anotado
+      </Texto>
+    </View>
+  );
+}
 
 /** Se abre al compartir con LukIA la constancia de Yape, Plin o del banco. Cada una empieza de cero. */
 export default function Constancia() {
@@ -47,6 +96,7 @@ function UnaConstancia() {
   const [vista, setVista] = useState<Borrador | null>(null);
   const [monto, setMonto] = useState('');
   const [corrigiendo, setCorrigiendo] = useState(false);
+  const [listo, setListo] = useState(false);
   const guardado = useRef(false); // un doble toque en Guardar no debe anotarlo dos veces
 
   useEffect(() => {
@@ -77,7 +127,21 @@ function UnaConstancia() {
     guardado.current = true;
     guardarConstancia({ ...vista, centimos, comercio: null, nota: null });
     sincronizar();
-    salir();
+    setListo(true);
+  }
+
+  useEffect(() => {
+    if (!listo) return;
+    const t = setTimeout(salir, VER_LISTO);
+    return () => clearTimeout(t);
+  }, [listo]);
+
+  if (listo) {
+    return (
+      <Pantalla>
+        <Listo />
+      </Pantalla>
+    );
   }
 
   return (
@@ -97,10 +161,7 @@ function UnaConstancia() {
       </View>
 
       {!vista ? (
-        <View className="flex-1 items-center justify-center gap-4">
-          <ActivityIndicator size="large" color={c.brillo} />
-          <Texto tono="suave">Leyendo tu constancia…</Texto>
-        </View>
+        <Leyendo />
       ) : (
         <>
           {corrigiendo && (

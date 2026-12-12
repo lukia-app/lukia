@@ -1,6 +1,14 @@
 package expo.modules.lukiaconstancias
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -9,14 +17,41 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
+// La misma categoría que el share-target de res/xml/lukia_compartir.xml
+private const val CATEGORIA = "com.lukiapp.finanzas.ANOTAR"
+// Lado mayor de la página de un PDF al pasarla a imagen: suficiente para leer letra chica sin gastar memoria
+private const val LADO_PDF = 2000
+
+private fun esPdf(context: Context, uri: Uri): Boolean =
+  context.contentResolver.openInputStream(uri)?.use { entrada ->
+    val inicio = ByteArray(4)
+    entrada.read(inicio) == 4 && String(inicio, Charsets.US_ASCII) == "%PDF"
+  } ?: false
+
+/** La primera página de un PDF como imagen, con fondo blanco (el PDF no trae fondo). */
+private fun primeraPagina(context: Context, uri: Uri): Bitmap {
+  val archivo = context.contentResolver.openFileDescriptor(uri, "r") ?: throw IllegalArgumentException("No se pudo abrir el PDF")
+  PdfRenderer(archivo).use { pdf ->
+    pdf.openPage(0).use { pagina ->
+      val escala = LADO_PDF.toFloat() / maxOf(pagina.width, pagina.height)
+      val imagen = Bitmap.createBitmap((pagina.width * escala).toInt(), (pagina.height * escala).toInt(), Bitmap.Config.ARGB_8888)
+      imagen.eraseColor(Color.WHITE)
+      pagina.render(imagen, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+      return imagen
+    }
+  }
+}
+
 class LukiaConstanciasModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LukiaConstancias")
 
-    // Devuelve cada línea con su lugar en la imagen: quién va al lado de quién lo decide src/constancias.ts
+    // Devuelve cada línea con su lugar en la imagen: quién va al lado de quién lo decide src/constancias.ts.
+    // Sirve con fotos y con PDF (muchos bancos comparten la constancia así): del PDF se lee la primera página.
     AsyncFunction("leerTexto") { uri: String, promise: Promise ->
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
-      val imagen = InputImage.fromFilePath(context, Uri.parse(uri))
+      val origen = Uri.parse(uri)
+      val imagen = if (esPdf(context, origen)) InputImage.fromBitmap(primeraPagina(context, origen), 0) else InputImage.fromFilePath(context, origen)
       val lector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
       lector.process(imagen)
         .addOnSuccessListener { resultado ->
@@ -30,6 +65,21 @@ class LukiaConstanciasModule : Module() {
         }
         .addOnFailureListener { promise.reject("ERR_LEER_TEXTO", it.message, it) }
         .addOnCompleteListener { lector.close() }
+    }
+
+    // "Anotar en LukIA" en la fila de arriba de Compartir (Android 10+). Cada vez que se usa, Android lo sube más.
+    // Al mantener apretado el ícono de LukIA abre "Anotar efectivo".
+    Function("publicarAtajo") {
+      val context = appContext.reactContext ?: return@Function null
+      val abrir = Intent(Intent.ACTION_VIEW, Uri.parse("lukia://anotar-efectivo")).setPackage(context.packageName)
+      val atajo = ShortcutInfoCompat.Builder(context, "anotar")
+        .setShortLabel("Anotar en LukIA")
+        .setIcon(IconCompat.createWithResource(context, context.applicationInfo.icon))
+        .setIntent(abrir)
+        .setLongLived(true)
+        .setCategories(setOf(CATEGORIA))
+        .build()
+      ShortcutManagerCompat.pushDynamicShortcut(context, atajo)
     }
   }
 }

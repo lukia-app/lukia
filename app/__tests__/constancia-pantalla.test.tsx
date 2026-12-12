@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads } from 'expo-sharing';
 import LukiaConstancias from '../modules/lukia-constancias';
@@ -37,13 +38,28 @@ test('imagen compartida: muestra lo que leyó, guarda una vez y borra la copia',
   expect(await screen.findByText('− S/ 20.00')).toBeTruthy();
   expect(screen.getByText(/Rosa Quispe M\. · Yape/)).toBeTruthy();
   expect(clearSharedPayloads).toHaveBeenCalled();
-  await fireEvent.press(screen.getByText('Guardar'));
-  await fireEvent.press(screen.getByText('Guardar'));
+  const guardar = screen.getByText('Guardar');
+  await fireEvent.press(guardar);
+  await fireEvent.press(guardar); // doble toque: el botón viejo ya no anota
   expect(guardarConstancia).toHaveBeenCalledTimes(1);
   expect(guardarConstancia).toHaveBeenCalledWith(
     expect.objectContaining({ tipo: 'gasto', centimos: 2000, contraparte: 'Rosa Quispe M.', nota: null, comercio: null, huella: 'huella' }),
   );
+  expect(await screen.findByText('Anotado')).toBeTruthy();
+  const volver = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => {});
+  await act(() => new Promise((r) => setTimeout(r, 1000)));
   expect(router.replace).toHaveBeenCalledWith('/');
+  expect(volver).toHaveBeenCalled(); // vuelve a la app desde la que se compartió
+  volver.mockRestore();
+});
+
+test('un PDF del banco se lee igual que una foto', async () => {
+  const pdf = { value: 'content://v.pdf', shareType: 'file' as const, mimeType: 'application/pdf' };
+  jest.mocked(getSharedPayloads).mockReturnValue([pdf]);
+  jest.mocked(getResolvedSharedPayloadsAsync).mockResolvedValue([{ ...pdf, contentType: 'file', contentUri: 'file:///v.pdf' } as never]);
+  await render(<Constancia />);
+  expect(await screen.findByText('− S/ 20.00')).toBeTruthy();
+  expect(LukiaConstancias!.leerTexto).toHaveBeenCalledWith('file:///v.pdf');
 });
 
 test('si no se puede leer, deja escribir el monto y guardar', async () => {

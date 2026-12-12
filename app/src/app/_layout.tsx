@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import {
   useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import LukiaConstancias from '../../modules/lukia-constancias';
 import { Actualizacion } from '../componentes/Actualizacion';
 import { Boton } from '../componentes/base';
 import { Texto } from '../componentes/Texto';
@@ -14,6 +15,7 @@ import { aplicarTemaGuardado, useTema } from '../tema';
 
 SplashScreen.preventAutoHideAsync();
 aplicarTemaGuardado();
+LukiaConstancias?.publicarAtajo(); // "Anotar en LukIA" arriba al compartir
 
 /** Si algo falla (por ejemplo, leer la base del celular), un mensaje claro en vez de cerrarse. */
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {

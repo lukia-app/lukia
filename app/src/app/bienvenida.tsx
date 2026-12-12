@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Bell, Share2, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Pantalla, Tarjeta } from '../componentes/base';
+import { Logo } from '../componentes/LogoLukia';
 import { Texto } from '../componentes/Texto';
 import { entrarConGoogle, SinGooglePlay } from '../sesion';
 import { useTema } from '../tema';
@@ -16,22 +16,6 @@ const PUNTOS: [LucideIcon, string][] = [
   [ShieldCheck, 'Los nombres de personas no salen de tu celular.'],
   [Smartphone, 'Si cambias de celular, recuperas todo.'],
 ];
-
-function Logo() {
-  return (
-    <Svg width={132} height={132} viewBox="0 0 100 100" accessibilityLabel="Logo de LukIA">
-      <G stroke="#A78BFA" strokeWidth={2.5} fill="none" strokeLinecap="round">
-        <Path d="M34 27 34 72 70.7 72 45.5 60.5 34 27M45.5 60.5 34 72" />
-      </G>
-      <G fill="#EDE9FE" stroke="#8B5CF6" strokeWidth={2.5}>
-        <Circle cx={45.5} cy={60.5} r={4.5} />
-        <Circle cx={34} cy={72} r={4.5} />
-        <Circle cx={70.7} cy={72} r={4.5} />
-      </G>
-      <Path d="M34 15 36.5 24.5 46 27 36.5 29.5 34 39 31.5 29.5 22 27 31.5 24.5z" fill="#8B5CF6" />
-    </Svg>
-  );
-}
 
 export default function Bienvenida() {
   const { c } = useTema();

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Se une con la actividad de la app: así Android encuentra el share-target de res/xml/lukia_compartir.xml -->
+    <activity android:name="com.lukiapp.finanzas.MainActivity">
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/lukia_compartir" />
+    </activity>
+  </application>
+</manifest>
