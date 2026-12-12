@@ -52,6 +52,16 @@ fn variable(nombre: &str) -> String {
     std::env::var(nombre).unwrap_or_else(|_| panic!("falta la variable {nombre}"))
 }
 
+/// Render avisa con SIGTERM antes de cambiar de versión: se dejan terminar los pedidos que están en curso.
+async fn apagado() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut termina = signal(SignalKind::terminate()).expect("no se pudo escuchar SIGTERM");
+    tokio::select! {
+        _ = termina.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let db = PgPool::connect(&variable("DATABASE_URL"))
@@ -79,7 +89,10 @@ async fn main() {
         google: Arc::new(google),
         ia: Arc::new(ia::Ia::desde_entorno()),
     };
-    axum::serve(listener, app(estado)).await.unwrap();
+    axum::serve(listener, app(estado))
+        .with_graceful_shutdown(apagado())
+        .await
+        .unwrap();
 }
 
 #[cfg(test)]
