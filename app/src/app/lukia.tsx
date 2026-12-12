@@ -22,14 +22,18 @@ const SALUDO =
 const MAX_MENSAJE = 600; // tope del servidor; el dictado no pasa por el maxLength de la caja
 const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame un plan de ahorro', 'Mi gasto día por día'];
 
-/**
- * Una voz de hombre en español si el celular tiene una; si no, la de siempre.
- * shortcut: voz del sistema elegida por el nombre; cambiar por la voz que mande el usuario.
- */
+// Voces de hombre de Google en español (Android): latinas primero. Decisión del usuario (12/12): voz del celular.
+const VOCES_DE_HOMBRE = ['es-us-x-esd', 'es-us-x-esc', 'es-es-x-eed', 'es-es-x-eef'];
+
+/** Una voz de hombre en español si el celular tiene una; si no, la de siempre. */
 async function vozDeLukia(): Promise<string | undefined> {
   const voces = await Speech.getAvailableVoicesAsync().catch(() => []);
   const enEspanol = voces.filter((v) => v.language.toLowerCase().startsWith('es'));
-  return enEspanol.find((v) => /(^|[^e])male/i.test(`${v.name} ${v.identifier}`))?.identifier;
+  console.log('lukia: voces', enEspanol.map((v) => v.identifier).join(' '));
+  const conocida = VOCES_DE_HOMBRE.map((pre) => enEspanol.find((v) => v.identifier.toLowerCase().startsWith(pre))).find(
+    Boolean,
+  );
+  return (conocida ?? enEspanol.find((v) => /(^|[^e])male/i.test(`${v.name} ${v.identifier}`)))?.identifier;
 }
 
 function error(e: unknown): string {

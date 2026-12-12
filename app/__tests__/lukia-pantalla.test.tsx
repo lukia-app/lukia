@@ -121,6 +121,11 @@ test('la primera vez se puede saltar, y cuando Lukia arma el plan aparece "Ir a 
 test('modo conversación: Lukia responde en voz alta y vuelve a escuchar', async () => {
   jest.mocked(api).mockResolvedValue({ texto: 'Gastas más en comida', acciones: [] });
   jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValue({ granted: true } as never);
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([
+    { identifier: 'es-us-x-sfb-local', name: 'es-us-x-sfb-local', language: 'es-US', quality: 'Default' },
+    { identifier: 'es-us-x-esd-network', name: 'es-us-x-esd-network', language: 'es-US', quality: 'Default' },
+  ] as never);
   await render(<Lukia />);
   await fireEvent.press(screen.getByLabelText('Conversar con Lukia en voz alta'));
   expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledTimes(1);
@@ -129,7 +134,7 @@ test('modo conversación: Lukia responde en voz alta y vuelve a escuchar', async
   mockOyentes.result({ results: [{ transcript: 'en qué gasto más' }] });
   mockOyentes.end({});
   await screen.findByText('Gastas más en comida');
-  expect(Speech.speak).toHaveBeenCalledWith('Gastas más en comida', expect.objectContaining({ language: 'es-US' }));
+  expect(Speech.speak).toHaveBeenCalledWith('Gastas más en comida', expect.objectContaining({ language: 'es-US', voice: 'es-us-x-esd-network' }));
   // al terminar de hablar, escucha otra vez
   await jest.mocked(Speech.speak).mock.calls[0][1]!.onDone!();
   expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledTimes(2);
