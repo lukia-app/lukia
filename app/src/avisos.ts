@@ -49,6 +49,8 @@ const COMERCIO = /\ben\s+([\p{Lu}\d*][\p{Lu}\p{N}*&'.\- ]{1,40}?)(?=\s*(?:[.,;]|
 const PERSONA_ANTES = /^([\p{L}.]+(?:\s+[\p{L}.]+){0,3})\s+te\s+(?:yape|envi|plin|transfiri)/iu;
 const PERSONA_DESPUES = /\b(?:de|a):?\s+(\p{Lu}[\p{L}.]*(?:\s+\p{Lu}[\p{L}.]*){0,3})/u;
 
+export const RETIRO_DE_AGENTE = 'Retiro de agente';
+
 /** Lee un aviso de Yape o del banco. Devuelve null si no hay un monto en soles (no hay nada que anotar). */
 export function leerAviso(aviso: Aviso): AvisoLeido | null {
   const completo = `${aviso.titulo}. ${aviso.texto}`;
@@ -70,6 +72,10 @@ export function leerAviso(aviso: Aviso): AvisoLeido | null {
           ? 'tarjeta'
           : 'otro';
 
+  // sacar plata en un agente: no importa en qué se gaste después, solo de dónde salió
+  if ((sale || !entra) && /\bretir/.test(plano) && /\bagente/.test(plano)) {
+    return { tipo: 'gasto', centimos, metodo: 'otro', comercio: RETIRO_DE_AGENTE, contraparte: null, dudoso: false };
+  }
   const lugar = /consumo|compra/.test(plano) ? (COMERCIO.exec(aviso.texto)?.[1].trim() ?? null) : null;
   const aPersona = lugar && A_PERSONA.exec(lugar);
   if (aPersona) {
@@ -91,6 +97,7 @@ export function leerAviso(aviso: Aviso): AvisoLeido | null {
 export function categoriaDeAviso(l: AvisoLeido, recordada: string | null): { categoria: string; porRevisar: boolean } {
   if (recordada) return { categoria: recordada, porRevisar: l.dudoso };
   const otros = l.tipo === 'ingreso' ? 'Otros ingresos' : 'Otros';
+  if (l.comercio === RETIRO_DE_AGENTE) return { categoria: otros, porRevisar: false };
   if (l.comercio) {
     const { categoria, tipo } = leerFrase(l.comercio);
     return categoria && tipo === 'gasto' ? { categoria, porRevisar: l.dudoso } : { categoria: otros, porRevisar: true };

@@ -29,7 +29,7 @@ test('Inicio muestra si alcanza y guarda el saldo escrito', async () => {
   // Lukia a mano y su plan guardado
   expect(screen.getByText('Pregúntale a Lukia')).toBeTruthy();
   expect(screen.getByText('Laptop')).toBeTruthy();
-  expect(screen.getByText(/30 semanas/)).toBeTruthy();
+  expect(screen.getByText(/en 30 semanas/)).toBeTruthy();
 
   await fireEvent.press(screen.getByText('Ajustar con mi saldo'));
   await fireEvent.changeText(screen.getByLabelText('Tu plata hoy (S/)'), 'mucho');

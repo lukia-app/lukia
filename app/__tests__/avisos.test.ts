@@ -110,3 +110,17 @@ test('correo de Yape: yapeo hecho', () => {
   const texto = 'Por tu seguridad, te notificamos que realizaste un yapeo ¡Acabas de yapear exitosamente! Monto de yapeo S/ 240.00';
   expect(leerAviso(aviso('gmail', '', texto))).toMatchObject({ tipo: 'gasto', centimos: 24000, metodo: 'yape', dudoso: false });
 });
+
+test('un retiro en un agente sale como "Retiro de agente", sin preguntar la categoría', () => {
+  for (const texto of ['Realizaste un retiro de S/ 20.00 en Agente BCP SAN JUAN.', 'Retiro en Agente BCP por S/ 20.00']) {
+    const l = leerAviso(aviso('gmail', '', texto))!;
+    expect(l).toMatchObject({ tipo: 'gasto', centimos: 2000, comercio: 'Retiro de agente', dudoso: false });
+    expect(categoriaDeAviso(l, null)).toEqual({ categoria: 'Otros', porRevisar: false });
+  }
+});
+
+test('plata que entra y menciona un agente no es un retiro', () => {
+  const l = leerAviso(aviso(bcp, 'Yape', 'Recibiste S/ 100.00 de Juan Perez. Retíralo en cualquier Agente BCP con tu clave'))!;
+  expect(l).toMatchObject({ tipo: 'ingreso', centimos: 10000 });
+  expect(l.comercio).not.toBe('Retiro de agente');
+});

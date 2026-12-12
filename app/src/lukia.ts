@@ -1,52 +1,27 @@
-import * as Crypto from "expo-crypto";
-import Storage from "expo-sqlite/kv-store";
-import { calcularAlcance, type Alcance } from "./alcanza";
-import { agruparCategorias } from "./categorias";
+import * as Crypto from 'expo-crypto';
+import Storage from 'expo-sqlite/kv-store';
+import { calcularAlcance, type Alcance } from './alcanza';
+import { agruparCategorias } from './categorias';
 import {
-  CLAVE_CHAT,
-  CLAVE_CONOCIDA,
-  CLAVE_PERFIL,
-  CLAVE_PLANES,
-  datosAlcanza,
-  gastosPorCategoria,
-  gastosPorDia,
-  guardarSaldo,
-} from "./datos/db";
-import { formatearMonto } from "./montos";
+  CLAVE_CHAT, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+} from './datos/db';
+import { formatearMonto } from './montos';
 
-export type Grafico = "categorias" | "dias" | "proyeccion";
+export type Grafico = 'categorias' | 'dias' | 'proyeccion';
 export type Perfil = { ahorro?: number; ingreso?: number; meta?: string };
 /** Lo que manda `/ia/chat` (server/src/chat.rs), ya revisado por el servidor. El perfil trae solo lo que dijo. */
 export type Accion =
-  | ({ tipo: "perfil"; saldo?: number } & Perfil)
-  | { tipo: "grafico"; grafico: Grafico }
-  | {
-      tipo: "plan";
-      nombre: string;
-      meta: number;
-      semanal: number;
-      recorte: string | null;
-    };
-export type Plan = {
-  id: string;
-  nombre: string;
-  meta: number;
-  semanal: number;
-  recorte: string | null;
-};
+  | ({ tipo: 'perfil'; saldo?: number } & Perfil)
+  | { tipo: 'grafico'; grafico: Grafico }
+  | { tipo: 'plan'; nombre: string; meta: number; semanal: number; recorte: string | null };
+export type Plan = { id: string; nombre: string; meta: number; semanal: number; recorte: string | null };
 type Filas = { categoria: string; centimos: number }[];
 /** Los datos del gráfico cuando Lukia lo mostró: el chat guarda lo que se vio en ese momento. */
 export type DatosGrafico =
-  | { tipo: "categorias"; categorias: Filas }
-  | { tipo: "dias"; dias: number[]; hoy: string }
-  | { tipo: "proyeccion"; puntos: number[]; conSaldo: boolean };
-export type Mensaje = {
-  id: string;
-  rol: "u" | "l";
-  texto: string;
-  grafico?: DatosGrafico;
-  plan?: Plan;
-};
+  | { tipo: 'categorias'; categorias: Filas }
+  | { tipo: 'dias'; dias: number[]; hoy: string }
+  | { tipo: 'proyeccion'; puntos: number[]; conSaldo: boolean };
+export type Mensaje = { id: string; rol: 'u' | 'l'; texto: string; grafico?: DatosGrafico; plan?: Plan };
 
 const MAX_CHAT = 50; // mensajes que se guardan en el celular
 export const MAX_ENVIADOS = 12; // los que van al servidor: su tope
@@ -55,7 +30,7 @@ const MAX_CONTEXTO = 3000; // tope del servidor
 
 function leer<T>(clave: string, vacio: T): T {
   try {
-    return JSON.parse(Storage.getItemSync(clave) ?? "null") ?? vacio;
+    return JSON.parse(Storage.getItemSync(clave) ?? 'null') ?? vacio;
   } catch (e) {
     console.warn(`lukia: ${clave} dañado`, e);
     return vacio;
@@ -64,96 +39,107 @@ function leer<T>(clave: string, vacio: T): T {
 
 export const leerPerfil = () => leer<Perfil>(CLAVE_PERFIL, {});
 /** false hasta que termina (o salta) la primera conversación. */
-export const yaConoceALukia = () =>
-  Storage.getItemSync(CLAVE_CONOCIDA) === "si";
-export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, "si");
+export const yaConoceALukia = () => Storage.getItemSync(CLAVE_CONOCIDA) === 'si';
+export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, 'si');
 export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
-export const guardarChat = (m: Mensaje[]) =>
-  Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
+export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
 
-export const nuevoMensaje = (rol: Mensaje["rol"], texto: string): Mensaje => ({
-  id: Crypto.randomUUID(),
-  rol,
-  texto,
-});
+export const nuevoMensaje = (rol: Mensaje['rol'], texto: string): Mensaje => ({ id: Crypto.randomUUID(), rol, texto });
 
 /** Semanas para llegar a la meta guardando `semanal` cada semana. */
-export const semanasDe = (p: Pick<Plan, "meta" | "semanal">) =>
-  Math.ceil(p.meta / p.semanal);
+export const semanasDe = (p: Pick<Plan, 'meta' | 'semanal'>) => Math.ceil(p.meta / p.semanal);
 
 /**
  * Guarda lo que pidió Lukia (perfil, saldo y plan) y arma su mensaje con el gráfico o el plan.
  * Un gráfico y un plan por mensaje: si la IA manda más, se queda el primero.
  */
 export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
-  const m = nuevoMensaje("l", texto);
+  const m = nuevoMensaje('l', texto);
   for (const a of acciones) {
-    if (a.tipo === "perfil") {
+    if (a.tipo === 'perfil') {
       const { tipo: _, saldo, ...datos } = a;
       if (saldo !== undefined) guardarSaldo(saldo);
-      Storage.setItemSync(
-        CLAVE_PERFIL,
-        JSON.stringify({ ...leerPerfil(), ...datos }),
-      );
-    } else if (a.tipo === "grafico") {
+      Storage.setItemSync(CLAVE_PERFIL, JSON.stringify({ ...leerPerfil(), ...datos }));
+    } else if (a.tipo === 'grafico') {
       m.grafico ??= datosDeGrafico(a.grafico);
     } else if (!m.plan) {
       const { tipo: _, ...datos } = a;
       m.plan = { id: Crypto.randomUUID(), ...datos };
-      Storage.setItemSync(
-        CLAVE_PLANES,
-        JSON.stringify([...leerPlanes(), m.plan].slice(-MAX_PLANES)),
-      );
+      Storage.setItemSync(CLAVE_PLANES, JSON.stringify([...leerPlanes(), m.plan].slice(-MAX_PLANES)));
     }
   }
   return m;
 }
 
 /** Lee de la base lo que dibuja el gráfico. Sin datos: categorías vacías, días en 0 o proyección sin puntos. */
-export function datosDeGrafico(
-  grafico: Grafico,
-  hoy = new Date(),
-): DatosGrafico {
-  if (grafico === "categorias")
-    return {
-      tipo: grafico,
-      categorias: agruparCategorias(gastosPorCategoria(hoy)),
-    };
-  if (grafico === "dias")
-    return { tipo: grafico, dias: gastosPorDia(hoy), hoy: hoy.toISOString() };
+export function datosDeGrafico(grafico: Grafico, hoy = new Date()): DatosGrafico {
+  if (grafico === 'categorias') return { tipo: grafico, categorias: agruparCategorias(gastosPorCategoria(hoy)) };
+  if (grafico === 'dias') return { tipo: grafico, dias: gastosPorDia(hoy), hoy: hoy.toISOString() };
   const datos = datosAlcanza(hoy);
   const alcance = calcularAlcance(datos);
   return {
     tipo: grafico,
-    puntos:
-      alcance.estado === "empezando" ? [] : proyeccion(alcance, datos.mes),
+    puntos: alcance.estado === 'empezando' ? [] : proyeccion(alcance, datos.mes),
     conSaldo: alcance.saldoHoy !== null,
   };
 }
 
-/** Saldo día por día de hoy a fin de mes al ritmo actual. Sin saldo, parte de lo que sobra del mes. */
-export function proyeccion(
-  alcance: Alcance,
-  mes: { entradas: number; salidas: number },
-): number[] {
-  const inicio = alcance.saldoHoy ?? mes.entradas - mes.salidas;
-  return Array.from(
-    { length: alcance.diasQueFaltan + 1 },
-    (_, k) => inicio - alcance.ritmo * k,
-  );
+/** Una frase que explica el gráfico con sus propios datos. `null` si no hay nada que explicar. */
+export function explicacion(g: DatosGrafico): string | null {
+  if (g.tipo === 'categorias') {
+    const total = g.categorias.reduce((s, f) => s + f.centimos, 0);
+    if (!total) return null;
+    const mayor = g.categorias.reduce((a, b) => (b.centimos > a.centimos ? b : a));
+    return `Lo que más se lleva tu plata es ${mayor.categoria}: ${Math.round((mayor.centimos * 100) / total)}% de lo que gastaste este mes.`;
+  }
+  if (g.tipo === 'dias') {
+    const hasta = new Date(g.hoy).getDate();
+    const gastado = g.dias.slice(0, hasta).reduce((s, d) => s + d, 0);
+    if (!gastado) return null;
+    const mayor = Math.max(...g.dias);
+    return `Tu día más caro fue el ${g.dias.indexOf(mayor) + 1} (${formatearMonto(mayor)}). En promedio gastas ${formatearMonto(Math.round(gastado / hasta))} al día.`;
+  }
+  const final = g.puntos.at(-1);
+  if (final === undefined) return null;
+  const que = g.conSaldo ? 'te quedarían' : 'te sobrarían';
+  return final >= 0
+    ? `Si sigues gastando como hasta hoy, a fin de mes ${que} ${formatearMonto(final)}.`
+    : `Si sigues gastando como hasta hoy, a fin de mes te faltarían ${formatearMonto(-final)}. Bájale un poco al gasto diario.`;
 }
 
-const DIA_Y_MES = new Intl.DateTimeFormat("es-PE", {
-  day: "numeric",
-  month: "long",
-});
+/** Cuánto lleva juntado el plan semana a semana, en hasta `cortes` pasos hasta la meta. */
+export function caminoDelPlan(p: Pick<Plan, 'meta' | 'semanal'>, cortes = 4): { semana: number; juntado: number }[] {
+  const semanas = semanasDe(p);
+  const pasos = Math.min(cortes, semanas);
+  return Array.from({ length: pasos }, (_, i) => {
+    const semana = Math.ceil((semanas * (i + 1)) / pasos);
+    return { semana, juntado: Math.min(p.meta, semana * p.semanal) };
+  });
+}
+
+/** Saldo día por día de hoy a fin de mes al ritmo actual. Sin saldo, parte de lo que sobra del mes. */
+export function proyeccion(alcance: Alcance, mes: { entradas: number; salidas: number }): number[] {
+  const inicio = alcance.saldoHoy ?? mes.entradas - mes.salidas;
+  return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - alcance.ritmo * k);
+}
+
+const DIA_Y_MES = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'long' });
 const lista = (filas: Filas) =>
-  filas.length
-    ? filas
-        .map((f) => `${f.categoria} ${formatearMonto(f.centimos)}`)
-        .join(", ")
-    : "nada";
+  filas.length ? filas.map((f) => `${f.categoria} ${formatearMonto(f.centimos)}`).join(', ') : 'nada';
+
+/**
+ * Lo que Lukia necesita para armar el plan: cuando no falta nada, lo avisa y lo arma.
+ * Una meta sin monto ("un viaje") no basta: el plan necesita cuánto juntar.
+ */
+export function faltaContar(perfil: Perfil, conSaldo: boolean): string[] {
+  return [
+    !conSaldo && 'cuánta plata tiene hoy',
+    perfil.ahorro === undefined && 'cuánto tiene ahorrado',
+    perfil.ingreso === undefined && 'cuánto le entra al mes',
+    !perfil.meta ? 'para qué ahorra y cuánto necesita' : !/\d/.test(perfil.meta) && `cuánto necesita para ${perfil.meta}`,
+  ].filter((f): f is string => !!f);
+}
 
 /** El resumen que lee la IA (mensaje DATOS): solo cifras que calcula el celular. */
 export function armarContexto(d: {
@@ -164,20 +150,21 @@ export function armarContexto(d: {
   planes: Plan[];
   categorias: Filas;
   categoriasAntes: Filas;
+  primeraVez: boolean;
 }): string {
   const { perfil, alcance } = d;
+  const faltan = faltaContar(perfil, alcance.saldoHoy !== null);
   const datosPerfil = [
-    alcance.saldoHoy !== null && "ya dijo su plata de hoy",
-    perfil.ahorro !== undefined &&
-      `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
-    perfil.ingreso !== undefined &&
-      `le entra ${formatearMonto(perfil.ingreso)} al mes`,
+    perfil.ahorro !== undefined && `tiene ahorrado ${formatearMonto(perfil.ahorro)}`,
+    perfil.ingreso !== undefined && `le entra ${formatearMonto(perfil.ingreso)} al mes`,
     perfil.meta && `ahorra para ${perfil.meta}`,
   ].filter(Boolean);
   return [
+    `primera conversación: ${d.primeraVez ? 'sí' : 'no'}`,
+    `le falta contarte: ${faltan.length ? faltan.join(', ') : 'nada'}`,
     `hoy: ${DIA_Y_MES.format(d.hoy)}, faltan ${alcance.diasQueFaltan} días para fin de mes`,
-    `perfil: ${datosPerfil.length ? datosPerfil.join(", ") : "vacío"}`,
-    `plata hoy: ${alcance.saldoHoy === null ? "no la dijo" : formatearMonto(alcance.saldoHoy)}`,
+    `perfil: ${datosPerfil.length ? datosPerfil.join(', ') : 'vacío'}`,
+    `plata hoy: ${alcance.saldoHoy === null ? 'no la dijo' : formatearMonto(alcance.saldoHoy)}`,
     `este mes: entró ${formatearMonto(d.mes.entradas)}, salió ${formatearMonto(d.mes.salidas)}`,
     `gasta unos ${formatearMonto(alcance.ritmo)} al día`,
     `¿me alcanza?: ${alcance.mensaje}`,
@@ -185,21 +172,16 @@ export function armarContexto(d: {
     `gasto por categoría el mes pasado: ${lista(d.categoriasAntes)}`,
     `planes de ahorro: ${
       d.planes.length
-        ? d.planes
-            .map(
-              (p) =>
-                `${p.nombre} (meta ${formatearMonto(p.meta)}, ${formatearMonto(p.semanal)} por semana)`,
-            )
-            .join(", ")
-        : "ninguno"
+        ? d.planes.map((p) => `${p.nombre} (meta ${formatearMonto(p.meta)}, ${formatearMonto(p.semanal)} por semana)`).join(', ')
+        : 'ninguno'
     }`,
   ]
-    .join("\n")
+    .join('\n')
     .slice(0, MAX_CONTEXTO);
 }
 
 /** El resumen para la IA con la plata del usuario de hoy, leído de la base. */
-export function contextoDeHoy(hoy = new Date()): string {
+export function contextoDeHoy(primeraVez: boolean, hoy = new Date()): string {
   const datos = datosAlcanza(hoy);
   return armarContexto({
     hoy,
@@ -208,8 +190,7 @@ export function contextoDeHoy(hoy = new Date()): string {
     perfil: leerPerfil(),
     planes: leerPlanes(),
     categorias: gastosPorCategoria(hoy),
-    categoriasAntes: gastosPorCategoria(
-      new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1),
-    ),
+    categoriasAntes: gastosPorCategoria(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
+    primeraVez,
   });
 }

@@ -1,31 +1,21 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
-import Lukia from "../src/app/lukia";
-import { guardarChat, marcarConocida } from "../src/lukia";
-import { leerSaldo } from "../src/datos/db";
-import { api, ErrorServidor } from "../src/sesion";
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Speech from 'expo-speech';
+import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
+import Lukia from '../src/app/lukia';
+import { guardarChat, marcarConocida } from '../src/lukia';
+import { api, ErrorServidor } from '../src/sesion';
 
-jest.mock(
-  "react-native-safe-area-context",
-  () => require("react-native-safe-area-context/jest/mock").default,
-);
-jest.mock("expo-router", () => ({
-  router: { back: jest.fn(), replace: jest.fn() },
-  useLocalSearchParams: jest.fn(),
-}));
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-router', () => ({ router: { back: jest.fn(), replace: jest.fn() }, useLocalSearchParams: jest.fn() }));
 const mockOyentes: Record<string, (e: unknown) => void> = {};
-jest.mock("expo-speech-recognition", () => ({
-  ExpoSpeechRecognitionModule: {
-    requestPermissionsAsync: jest.fn(),
-    start: jest.fn(),
-    stop: jest.fn(),
-  },
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: { requestPermissionsAsync: jest.fn(), start: jest.fn(), stop: jest.fn(), abort: jest.fn() },
   useSpeechRecognitionEvent: (nombre: string, fn: (e: unknown) => void) => {
     mockOyentes[nombre] = fn;
   },
 }));
-jest.mock("../src/sesion", () => ({
+jest.mock('../src/sesion', () => ({
   api: jest.fn(),
   ErrorServidor: class extends Error {
     status: number;
@@ -35,33 +25,19 @@ jest.mock("../src/sesion", () => ({
     }
   },
 }));
-jest.mock("../src/datos/db", () => ({
-  ...jest.requireActual("../src/datos/db"),
-  leerSaldo: jest.fn(() => null),
-}));
-jest.mock("../src/lukia", () => {
-  let perfil = {};
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn(), getAvailableVoicesAsync: jest.fn(async () => []) }));
+jest.mock('../src/lukia', () => {
+  let n = 0;
   return {
-    ...jest.requireActual("../src/lukia"),
-    contextoDeHoy: () => "DATOS DE PRUEBA",
+    ...jest.requireActual('../src/lukia'),
+    contextoDeHoy: () => 'DATOS DE PRUEBA',
     leerChat: () => [],
     guardarChat: jest.fn(),
-    leerPerfil: () => perfil,
     marcarConocida: jest.fn(),
-    respuestaDeLukia: jest.fn((texto, acciones) => {
-      if (acciones.length) perfil = { ingreso: 60_000 };
-      return {
-        id: "r",
-        rol: "l",
-        texto,
-        plan: {
-          id: "p",
-          nombre: "Laptop",
-          meta: 120_000,
-          semanal: 4000,
-          recorte: null,
-        },
-      };
+    // como la de verdad, pero sin guardar: el plan va en el mensaje si Lukia lo mandó
+    respuestaDeLukia: jest.fn((texto: string, acciones: { tipo: string }[]) => {
+      const plan = acciones.find((a) => a.tipo === 'plan');
+      return { id: `r${++n}`, rol: 'l', texto, ...(plan && { plan: { id: `p${n}`, ...plan } }) };
     }),
   };
 });
@@ -72,126 +48,126 @@ beforeEach(() => {
 });
 
 async function escribir(texto: string) {
-  await fireEvent.changeText(screen.getByLabelText("Escríbele a Lukia"), texto);
-  await fireEvent.press(screen.getByLabelText("Enviar"));
+  await fireEvent.changeText(screen.getByLabelText('Escríbele a Lukia'), texto);
+  await fireEvent.press(screen.getByLabelText('Enviar'));
 }
 
-test("saluda sola, manda la conversación con el resumen y muestra el plan", async () => {
-  jest
-    .mocked(api)
-    .mockResolvedValue({ texto: "Te armé un plan", acciones: [] });
+test('saluda sola, manda la conversación con el resumen y muestra el plan', async () => {
+  jest.mocked(api).mockResolvedValue({
+    texto: 'Te armé un plan',
+    acciones: [{ tipo: 'plan', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: null }],
+  });
   await render(<Lukia />);
   expect(screen.getByText(/Soy Lukia/)).toBeTruthy();
 
-  await escribir("ármame un plan");
+  await escribir('ármame un plan');
   expect(api).toHaveBeenCalledWith(
-    "POST",
-    "/ia/chat",
+    'POST',
+    '/ia/chat',
     {
-      mensajes: [
-        expect.objectContaining({ rol: "l" }),
-        { rol: "u", texto: "ármame un plan" },
-      ],
-      contexto: "DATOS DE PRUEBA",
+      mensajes: [expect.objectContaining({ rol: 'l' }), { rol: 'u', texto: 'ármame un plan' }],
+      contexto: 'DATOS DE PRUEBA',
     },
-    30_000,
+    35_000,
   );
-  expect(screen.getByText("ármame un plan")).toBeTruthy();
-  expect(screen.getByText("Te armé un plan")).toBeTruthy();
-  expect(screen.getByText(/30 semanas/)).toBeTruthy();
+  expect(screen.getByText('ármame un plan')).toBeTruthy();
+  expect(screen.getByText('Te armé un plan')).toBeTruthy();
+  expect(screen.getByText(/juntas S\/ 1200.00 en 30 semanas \(unos 7 meses\)/)).toBeTruthy();
   // se guarda una vez por vuelta, con la respuesta
   expect(guardarChat).toHaveBeenCalledTimes(1);
   expect(jest.mocked(guardarChat).mock.calls[0][0]).toHaveLength(3);
 });
 
-test("si se pasa del tope del día, lo dice sin perder lo escrito", async () => {
-  jest.mocked(api).mockRejectedValue(new ErrorServidor(429, "/ia/chat"));
+test('si se pasa del tope del día, lo dice sin perder lo escrito', async () => {
+  jest.mocked(api).mockRejectedValue(new ErrorServidor(429, '/ia/chat'));
   await render(<Lukia />);
-  await escribir("hola");
+  await escribir('hola');
   expect(screen.getByText(/Mañana seguimos/)).toBeTruthy();
-  expect(screen.getByText("hola")).toBeTruthy();
+  expect(screen.getByText('hola')).toBeTruthy();
 });
 
 test.each([
-  [new ErrorServidor(503, "/ia/chat"), /no pudo responder/],
-  [new TypeError("Network request failed"), /No hay conexión/],
-  [
-    Object.assign(new Error("tarde"), { name: "TimeoutError" }),
-    /No hay conexión/,
-  ],
-  [new SyntaxError("JSON roto"), /Algo falló/],
-])("cada falla tiene su aviso (%s)", async (falla, aviso) => {
-  jest.spyOn(console, "error").mockImplementation(() => {});
+  [new ErrorServidor(503, '/ia/chat'), /no pudo responder/],
+  [new TypeError('Network request failed'), /No hay conexión/],
+  [Object.assign(new Error('tarde'), { name: 'TimeoutError' }), /No hay conexión/],
+  [new SyntaxError('JSON roto'), /Algo falló/],
+])('cada falla tiene su aviso (%s)', async (falla, aviso) => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
   jest.mocked(api).mockRejectedValue(falla);
   await render(<Lukia />);
-  await escribir("hola");
+  await escribir('hola');
   expect(screen.getByText(aviso)).toBeTruthy();
 });
 
-test('la primera vez se puede saltar, y tras dar datos aparece "Listo"', async () => {
-  jest.mocked(useLocalSearchParams).mockReturnValue({ inicio: "1" });
-  jest.mocked(api).mockResolvedValue({
-    texto: "Anotado",
-    acciones: [{ tipo: "perfil", ingreso: 60_000 }],
+test('la primera vez se puede saltar, y cuando Lukia arma el plan aparece "Ir a la app"', async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ inicio: '1' });
+  jest.mocked(api).mockResolvedValueOnce({ texto: 'Anotado', acciones: [{ tipo: 'perfil', ingreso: 60_000 }] });
+  jest.mocked(api).mockResolvedValueOnce({
+    texto: 'Ya tengo todo: aquí está tu plan',
+    acciones: [{ tipo: 'plan', nombre: 'Laptop', meta: 300_000, semanal: 5000, recorte: null }],
   });
   await render(<Lukia />);
-  expect(screen.queryByText("Listo, ir al inicio")).toBeNull();
-  await escribir("me dan 600 al mes");
-  await fireEvent.press(screen.getByText("Listo, ir al inicio"));
-  expect(router.replace).toHaveBeenCalledWith("/(tabs)");
+  await escribir('me dan 600 al mes');
+  expect(screen.queryByText('Ir a la app')).toBeNull();
+  expect(jest.mocked(api).mock.calls[0][2]).toMatchObject({ contexto: 'DATOS DE PRUEBA' });
+  await escribir('para una laptop de 3000');
+  await fireEvent.press(screen.getByText('Ir a la app'));
+  expect(router.replace).toHaveBeenCalledWith('/(tabs)');
   expect(marcarConocida).toHaveBeenCalledTimes(1);
-  await fireEvent.press(screen.getByText("Saltar"));
+  await fireEvent.press(screen.getByText('Saltar'));
   expect(marcarConocida).toHaveBeenCalledTimes(2);
 });
 
-test("la primera vez, decir solo la plata de hoy ya deja ir al inicio", async () => {
-  jest.mocked(useLocalSearchParams).mockReturnValue({ inicio: "1" });
-  jest
-    .mocked(leerSaldo)
-    .mockReturnValue({ centimos: 30_000, fecha: "2026-12-12T10:00:00.000Z" });
+test('modo conversación: Lukia responde en voz alta y vuelve a escuchar', async () => {
+  jest.mocked(api).mockResolvedValue({ texto: 'Gastas más en comida', acciones: [] });
+  jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValue({ granted: true } as never);
   await render(<Lukia />);
-  expect(screen.getByText("Listo, ir al inicio")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Conversar con Lukia en voz alta'));
+  expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Toca el micrófono para hablarme')).toBeTruthy();
+
+  mockOyentes.result({ results: [{ transcript: 'en qué gasto más' }] });
+  mockOyentes.end({});
+  await screen.findByText('Gastas más en comida');
+  expect(Speech.speak).toHaveBeenCalledWith('Gastas más en comida', expect.objectContaining({ language: 'es-US' }));
+  // al terminar de hablar, escucha otra vez
+  await jest.mocked(Speech.speak).mock.calls[0][1]!.onDone!();
+  expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledTimes(2);
+
+  await fireEvent.press(screen.getByLabelText('Terminar la conversación por voz'));
+  expect(ExpoSpeechRecognitionModule.abort).toHaveBeenCalled();
+  expect(Speech.stop).toHaveBeenCalled();
+  expect(screen.getByLabelText('Escríbele a Lukia')).toBeTruthy();
 });
 
-test("un dictado larguísimo se corta al tope del servidor", async () => {
-  jest.mocked(api).mockResolvedValue({ texto: "Ok", acciones: [] });
+test('un dictado larguísimo se corta al tope del servidor', async () => {
+  jest.mocked(api).mockResolvedValue({ texto: 'Ok', acciones: [] });
   await render(<Lukia />);
-  mockOyentes.result({ results: [{ transcript: "a".repeat(700) }] });
+  mockOyentes.result({ results: [{ transcript: 'a'.repeat(700) }] });
   mockOyentes.end({});
-  await screen.findByText("Ok");
-  const { mensajes } = jest.mocked(api).mock.calls[0][2] as {
-    mensajes: { texto: string }[];
-  };
+  await screen.findByText('Ok');
+  const { mensajes } = jest.mocked(api).mock.calls[0][2] as { mensajes: { texto: string }[] };
   expect(mensajes.at(-1)!.texto).toHaveLength(600);
 });
 
-test("hablarle: pide el micrófono y manda lo dictado al terminar", async () => {
-  jest.mocked(api).mockResolvedValue({ texto: "Te escuché", acciones: [] });
-  jest
-    .mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync)
-    .mockResolvedValue({ granted: true } as never);
+test('hablarle: pide el micrófono y manda lo dictado al terminar', async () => {
+  jest.mocked(api).mockResolvedValue({ texto: 'Te escuché', acciones: [] });
+  jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValue({ granted: true } as never);
   await render(<Lukia />);
-  await fireEvent.press(screen.getByLabelText("Hablarle a Lukia"));
-  expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith({
-    lang: "es-PE",
-    interimResults: true,
-  });
+  await fireEvent.press(screen.getByLabelText('Hablarle a Lukia'));
+  expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith({ lang: 'es-PE', interimResults: true });
 
-  await fireEvent(screen.getByLabelText("Escríbele a Lukia"), "focus"); // fuerza un render
-  mockOyentes.result({ results: [{ transcript: "cuanto gaste hoy" }] });
+  await fireEvent(screen.getByLabelText('Escríbele a Lukia'), 'focus'); // fuerza un render
+  mockOyentes.result({ results: [{ transcript: 'cuanto gaste hoy' }] });
   mockOyentes.end({});
-  expect(await screen.findByText("Te escuché")).toBeTruthy();
-  expect(jest.mocked(api).mock.calls[0][2]).toMatchObject({
-    mensajes: expect.arrayContaining([{ rol: "u", texto: "cuanto gaste hoy" }]),
-  });
+  expect(await screen.findByText('Te escuché')).toBeTruthy();
+  expect(jest.mocked(api).mock.calls[0][2]).toMatchObject({ mensajes: expect.arrayContaining([{ rol: 'u', texto: 'cuanto gaste hoy' }]) });
 });
 
-test("sin permiso del micrófono explica cómo darlo", async () => {
-  jest
-    .mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync)
-    .mockResolvedValue({ granted: false } as never);
+test('sin permiso del micrófono explica cómo darlo', async () => {
+  jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValue({ granted: false } as never);
   await render(<Lukia />);
-  await fireEvent.press(screen.getByLabelText("Hablarle a Lukia"));
+  await fireEvent.press(screen.getByLabelText('Hablarle a Lukia'));
   expect(screen.getByText(/dale permiso al micrófono/)).toBeTruthy();
   expect(ExpoSpeechRecognitionModule.start).not.toHaveBeenCalled();
 });
