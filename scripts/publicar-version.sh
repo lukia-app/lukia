@@ -59,3 +59,4 @@ echo "Firma correcta."
 gh release create "$TAG" "$FINAL" -R "$REPO" --title "LukIA $VERSION" --notes "$NOTAS" --latest
 echo "Listo: https://github.com/$REPO/releases/latest/download/lukia.apk"
 echo "Recuerda guardar el cambio de app/app.json en git."
+echo "Último paso (docs/instalar-sin-avisos.md): baja el APK con Chrome en un celular y toca \"Analizar app\" una vez."
