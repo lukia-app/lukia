@@ -143,3 +143,29 @@ test('si Gmail frena un correo por ir rápido, lo reintenta en vez de perder tod
   await leerCorreos();
   expect(mockKv.get('correos:analisis')).toBe('si');
 });
+
+test('si Gmail corta a la mitad, guarda lo leído y la próxima vez sigue con el resto', async () => {
+  mockKv.set('leer:correos', 'si');
+  mockKv.delete('correos:analisis');
+  mockKv.delete('correos:vistos');
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const pedidos: string[] = [];
+  let cortado = false;
+  const correo = { payload: { headers: [{ name: 'From', value: 'BCP <n@notificacionesbcp.com.pe>' }] }, snippet: 'Realizaste un consumo de S/ 5.00 con tu Tarjeta en TAMBO', internalDate: '9' };
+  globalThis.fetch = jest.fn(async (url: string) => {
+    if (url.includes('?maxResults')) return { ok: true, json: async () => ({ messages: [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }] }) };
+    const id = url.split('/').pop()!.split('?')[0];
+    pedidos.push(id);
+    if (id === 'a3' && !cortado && (cortado = true))
+      return { ok: false, status: 403, json: async () => ({ error: { errors: [{ reason: 'insufficientPermissions' }] } }) };
+    return { ok: true, json: async () => correo };
+  }) as never;
+  jest.mocked(guardarAvisos).mockClear();
+  await expect(leerCorreos()).rejects.toThrow('insufficientPermissions');
+  expect(jest.mocked(guardarAvisos).mock.calls[0][0]).toHaveLength(2); // a1 y a2 se guardaron
+  expect(mockKv.get('correos:analisis')).toBeUndefined();
+  pedidos.length = 0;
+  await leerCorreos();
+  expect(pedidos).toEqual(['a3']); // solo baja lo que faltaba
+  expect(mockKv.get('correos:analisis')).toBe('si');
+});

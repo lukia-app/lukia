@@ -9,9 +9,10 @@ import { configurarGoogle } from '../sesion';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 // Solo se piden los correos de los bancos; los demás ni se listan. La búsqueda es solo un primer filtro:
 // cualquiera puede llamarse "BCP", así que lo que decide es el dominio real del remitente (DOMINIOS)
-const BANCOS = 'from:(bcp OR yape OR scotiabank OR interbank OR bbva OR banbif OR bn.com.pe)';
+// sin la publicidad de Yape ni las encuestas: eran la mayoría de los correos del primer análisis (12/12)
+const BANCOS = 'from:(bcp OR yape OR scotiabank OR interbank OR bbva OR banbif OR bn.com.pe) -from:novedadesyape.pe -from:medallia.com';
 const MAX_PRIMERA = 300; // correos en el primer análisis: un mes y medio de pagos de sobra
-const A_LA_VEZ = 4; // correos que se bajan juntos: con 10, Gmail respondió 403 por ir muy rápido (12/12)
+const A_LA_VEZ = 2; // correos que se bajan juntos: con 10 y con 4, Gmail respondió 403 (12/12)
 // shortcut: dominios supuestos salvo scotiabank; los rechazados salen en el log para corregir la lista
 const DOMINIOS = [
   'bcp.com.pe', 'notificacionesbcp.com.pe', 'viabcp.com', 'yape.pe', 'yape.com.pe', 'scotiabank.com.pe',
@@ -107,15 +108,19 @@ export function textoDelCuerpo(p: Parte | undefined): string {
 
 const esperar = (ms: number) => new Promise((listo) => setTimeout(listo, ms));
 
-async function pedir<T>(url: string, token: string, reintento = true): Promise<T> {
+async function pedir<T>(url: string, token: string, intento = 0): Promise<T> {
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  // Gmail frena con 403/429 si se le pide muy rápido (pasó en el primer análisis, 12/12): se espera y se reintenta una vez
-  if ((r.status === 403 || r.status === 429) && reintento) {
-    await esperar(2000);
-    return pedir(url, token, false);
+  if (r.ok) return r.json();
+  // el motivo que da Gmail (p. ej. "rateLimitExceeded"): no trae datos del correo
+  const motivo: string | null = await Promise.resolve()
+    .then(() => r.json())
+    .then((j) => j?.error?.errors?.[0]?.reason ?? j?.error?.status ?? null, () => null);
+  // Gmail frena con 403/429 si se le pide muy rápido (pasó en el primer análisis, 12/12): espera 2, 4 y 8 s
+  if ((r.status === 403 || r.status === 429) && /rate|limit|quota|RESOURCE_EXHAUSTED/i.test(motivo ?? 'rate') && intento < 3) {
+    await esperar(2000 * 2 ** intento);
+    return pedir(url, token, intento + 1);
   }
-  if (!r.ok) throw new Error(`Gmail respondió ${r.status}`);
-  return r.json();
+  throw new Error(`Gmail respondió ${r.status} (${motivo ?? 'sin motivo'})`);
 }
 
 type Correo = { snippet: string; internalDate: string; payload?: Parte & { headers?: { name: string; value: string }[] } };
@@ -175,18 +180,27 @@ export async function leerCorreos(): Promise<number> {
   // A_LA_VEZ trabajadores: cada uno toma el siguiente correo apenas termina el suyo
   const listos: NonNullable<Awaited<ReturnType<typeof leerUno>>>[] = [];
   const cola = [...nuevos];
+  const hechos: string[] = [];
+  let fallo: unknown = null;
   const trabajador = async () => {
-    for (let id = cola.shift(); id; id = cola.shift()) {
-      const r = await leerUno(id);
-      if (r) listos.push(r);
+    for (let id = cola.shift(); id && !fallo; id = cola.shift()) {
+      try {
+        const r = await leerUno(id);
+        if (r) listos.push(r);
+        hechos.push(id);
+      } catch (e) {
+        fallo ??= e;
+      }
     }
   };
   await Promise.all(Array.from({ length: A_LA_VEZ }, trabajador));
   // de lo más viejo a lo más nuevo, para que un pase entre cuentas encuentre primero la salida
   listos.sort((a, b) => a.aviso.hora - b.aviso.hora);
   const creados = listos.length ? guardarAvisos(listos, nombre) : 0;
-  // después de guardar: si algo falla antes, se vuelven a bajar
-  Storage.setItemSync(CLAVE_CORREOS_VISTOS, JSON.stringify(ids));
+  // después de guardar: si algo falla antes, se vuelven a bajar. Si Gmail cortó a la mitad, se guarda lo
+  // avanzado y la próxima vez sigue con el resto (el primer análisis se marca solo cuando termina)
+  Storage.setItemSync(CLAVE_CORREOS_VISTOS, JSON.stringify(fallo ? [...new Set([...vistos, ...hechos])] : ids));
+  if (fallo) throw fallo;
   if (primera) Storage.setItemSync(CLAVE_ANALISIS, 'si');
   return creados;
 }
