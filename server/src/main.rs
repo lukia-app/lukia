@@ -796,7 +796,7 @@ mod tests {
             json!({ "texto": "¡Hola! Soy Lukia.",
                     "acciones": [{ "tipo": "grafico", "grafico": "categorias" }] })
         );
-        let trece: Vec<Value> = (0..13)
+        let demasiados: Vec<Value> = (0..41)
             .map(|_| json!({ "rol": "u", "texto": "hola" }))
             .collect();
         for malo in [
@@ -805,7 +805,7 @@ mod tests {
             json!([{ "rol": "x", "texto": "hola" }]),
             json!([{ "rol": "u", "texto": "  " }]),
             json!([{ "rol": "u", "texto": "x".repeat(601) }]),
-            json!(trece),
+            json!(demasiados),
             json!([{ "rol": "l", "texto": "x".repeat(1281) }, { "rol": "u", "texto": "hola" }]),
         ] {
             assert_eq!(

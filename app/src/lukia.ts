@@ -41,7 +41,7 @@ export type Mensaje = {
 };
 
 const MAX_CHAT = 50; // mensajes que se guardan en el celular
-export const MAX_ENVIADOS = 12; // los que van al servidor: su tope
+export const MAX_ENVIADOS = 40; // los que van al servidor: su tope
 const MAX_PLANES = 5;
 const MAX_CONTEXTO = 3000; // tope del servidor
 

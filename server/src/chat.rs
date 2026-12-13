@@ -17,7 +17,7 @@ use crate::{
     sync::corto,
 };
 
-const MAX_MENSAJES: usize = 12;
+const MAX_MENSAJES: usize = 40;
 const MAX_MENSAJE: usize = 600;
 const MAX_CONTEXTO: usize = 3000;
 const MAX_RESPUESTA: usize = 1200;
