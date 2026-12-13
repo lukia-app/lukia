@@ -1,9 +1,10 @@
 import { Pressable, View } from 'react-native';
 import { Banknote, Check, CreditCard } from 'lucide-react-native';
-import { IconoCategoria } from '../categorias';
+import { IconoCategoria, tieneIcono } from '../categorias';
 import { montoConSigno } from '../montos';
 import { detalleDeMovimiento, origenDeMovimiento, type Movimiento } from '../movimientos';
 import { useTema } from '../tema';
+import { LogoMedio, tieneLogo } from './LogoMedio';
 import { Texto } from './Texto';
 
 export function FilaMovimiento({
@@ -20,6 +21,8 @@ export function FilaMovimiento({
   const { c } = useTema();
   const origen = origenDeMovimiento(m);
   const detalle = detalleDeMovimiento(m);
+  // sin una categoría que dibujar, dice más el medio que un signo de pregunta (que queda para lo que falta revisar)
+  const logoGrande = !m.por_revisar && !tieneIcono(m.categoria) && tieneLogo(origen);
   const monto = montoConSigno(m.tipo, m.centimos);
   return (
     <Pressable
@@ -40,10 +43,12 @@ export function FilaMovimiento({
         >
           {seleccionada && <Check size={22} color={c['sobre-principal']} />}
         </View>
+      ) : logoGrande ? (
+        <LogoMedio origen={origen} tamano={40} />
       ) : (
         <View className="h-10 w-10 items-center justify-center rounded-xl bg-alta">
           <IconoCategoria categoria={m.categoria} color={c.brillo} />
-          <MarcaDeMetodo metodo={m.metodo} color={c.principal} />
+          <MarcaDeMedio origen={origen} metodo={m.metodo} color={c.principal} />
         </View>
       )}
       <View className="min-w-0 flex-1">
@@ -61,18 +66,18 @@ export function FilaMovimiento({
   );
 }
 
-/** Distintivo chico con el medio de pago, sobre el ícono de la categoría. */
+/** Distintivo chico con el medio de pago (o el banco), sobre el ícono de la categoría. */
 const ICONO_METODO = { efectivo: Banknote, tarjeta: CreditCard } as const;
 
-function MarcaDeMetodo({ metodo, color }: { metodo: Movimiento['metodo']; color: string }) {
+function MarcaDeMedio({ origen, metodo, color }: { origen: string; metodo: Movimiento['metodo']; color: string }) {
   const Icono = ICONO_METODO[metodo as keyof typeof ICONO_METODO];
-  if (!Icono) return null;
+  if (!Icono && !tieneLogo(origen)) return null;
   return (
     <View
-      testID={`metodo-${metodo}`}
+      testID={tieneLogo(origen) ? undefined : `metodo-${metodo}`}
       className="absolute -bottom-1 -right-1 h-5 w-5 items-center justify-center rounded-full border border-borde bg-tarjeta"
     >
-      <Icono size={12} color={color} strokeWidth={2.5} />
+      {tieneLogo(origen) ? <LogoMedio origen={origen} tamano={18} redondo /> : <Icono size={12} color={color} strokeWidth={2.5} />}
     </View>
   );
 }
