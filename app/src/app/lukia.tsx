@@ -370,7 +370,7 @@ export default function Lukia() {
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView behavior="padding" className="flex-1">
-        <View className="flex-row items-center gap-3 border-b border-borde px-3 py-2">
+        <View className="flex-row items-center gap-3 border-b border-borde px-3 py-3">
           {!inicio && (
             <Pressable
               accessibilityRole="button"
@@ -398,11 +398,11 @@ export default function Lukia() {
           <View className={inicio ? 'pl-2' : ''}>
             <AvatarLukia />
           </View>
-          <View className="flex-1">
-            <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+          <View className="flex-1 gap-0.5">
+            <Texto peso="negrita" className="text-lg leading-6" accessibilityRole="header">
               Lukia
             </Texto>
-            <Texto tono={estado === 'quieto' ? 'suave' : 'brillo'} className="text-[13px]">
+            <Texto tono={estado === 'quieto' ? 'suave' : 'brillo'} className="text-[13px] leading-[18px]">
               {textos.arriba}
             </Texto>
           </View>
@@ -451,9 +451,20 @@ export default function Lukia() {
             accessibilityRole="progressbar"
             accessibilityLabel="Memoria de Lukia en este chat"
             accessibilityValue={{ min: 0, max: 100, now: Math.round(llenado * 100) }}
-            className="h-1 bg-alta"
+            className="flex-row items-center gap-3 border-b border-borde px-4 py-2"
           >
-            <View className={`h-1 ${llenado >= 0.75 ? 'bg-aviso' : 'bg-principal'}`} style={{ width: `${llenado * 100}%` }} />
+            <Texto tono="suave" className="text-xs">
+              Memoria del chat
+            </Texto>
+            <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-alta">
+              <View
+                className={`h-1.5 rounded-full ${llenado >= 0.75 ? 'bg-aviso' : 'bg-principal'}`}
+                style={{ width: `${llenado * 100}%` }}
+              />
+            </View>
+            <Texto tono={llenado >= 0.75 ? 'aviso' : 'suave'} peso="semi" numeros className="text-xs">
+              {Math.round(llenado * 100)}%
+            </Texto>
           </View>
         )}
         {!inicio && llenado >= 1 && (
