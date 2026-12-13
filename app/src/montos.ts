@@ -1,8 +1,9 @@
 /** Devuelve céntimos enteros, o null si el texto no es un monto válido. */
 export function leerMonto(texto: string): number | null {
-  const partes = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(texto.trim());
+  // "1,250.50" como lo muestra la app: la coma seguida de 3 cifras es de miles; "8,50" sigue siendo decimal
+  const partes = /^(\d{1,3},\d{3}|\d{1,6})(?:[.,](\d{1,2}))?$/.exec(texto.trim());
   if (!partes) return null;
-  const centimos = Number(partes[1]) * 100 + Number((partes[2] ?? '').padEnd(2, '0'));
+  const centimos = Number(partes[1].replace(/,/g, '')) * 100 + Number((partes[2] ?? '').padEnd(2, '0'));
   return centimos > 0 ? centimos : null;
 }
 
