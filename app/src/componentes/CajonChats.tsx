@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus } from 'lucide-react-native';
@@ -28,14 +28,16 @@ export function CajonChats({
   const ancho = Math.min(320, useWindowDimensions().width * 0.85);
   const [montado, setMontado] = useState(visible);
   const [porBorrar, setPorBorrar] = useState<{ id: string | null; titulo: string } | null>(null);
-  const abre = useRef(new Animated.Value(0)).current;
+  const [abre] = useState(() => new Animated.Value(0));
+  // al abrir se monta en este mismo render; al cerrar, el Modal se quita cuando termina de salir
+  if (visible && !montado) setMontado(true);
 
   useEffect(() => {
-    if (visible) setMontado(true);
-    else setPorBorrar(null);
-    // al cerrar, el Modal se quita cuando termina de salir
     Animated.timing(abre, { toValue: visible ? 1 : 0, duration: 220, useNativeDriver: true }).start(({ finished }) => {
-      if (finished && !visible) setMontado(false);
+      if (finished && !visible) {
+        setMontado(false);
+        setPorBorrar(null);
+      }
     });
   }, [visible, abre]);
 
@@ -59,7 +61,15 @@ export function CajonChats({
   );
 
   return (
-    <Modal visible={montado} transparent animationType="none" onRequestClose={onCerrar} statusBarTranslucent navigationBarTranslucent>
+    <Modal
+      visible={montado}
+      transparent
+      animationType="none"
+      // atrás de Android: primero cierra la pregunta de borrar
+      onRequestClose={() => (porBorrar ? setPorBorrar(null) : onCerrar())}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       {/* El Modal se pinta fuera del árbol, así que necesita sus propias variables de color. */}
       <View style={variables} className="flex-1">
         <Animated.View className="absolute inset-0 bg-velo" style={{ opacity: abre }}>
