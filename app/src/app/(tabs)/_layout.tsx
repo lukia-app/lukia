@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { AppState, View } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { addNetworkStateListener } from 'expo-network';
 import { BarraAbajo } from '../../componentes/BarraAbajo';
 import { BurbujaFlotante } from '../../componentes/Lukia';
@@ -8,6 +8,7 @@ import { sincronizar } from '../../datos/sync';
 import { escucharToques, prepararRecordatorio } from '../../recordatorio';
 
 export default function Pestanas() {
+  const enInicio = usePathname() === '/';
   // Sincroniza al abrir, al volver a la app y al volver la señal
   useEffect(() => {
     sincronizar();
@@ -40,7 +41,8 @@ export default function Pestanas() {
         <Tabs.Screen name="reportes" />
         <Tabs.Screen name="ajustes" />
       </Tabs>
-      <BurbujaFlotante />
+      {/* en Inicio ya está "Pregúntale a Lukia", y la burbuja tapaba el monto de los últimos movimientos */}
+      {!enInicio && <BurbujaFlotante />}
     </View>
   );
 }
