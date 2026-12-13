@@ -23,7 +23,7 @@ export function HojaInferior({ visible, onCerrar, children }: { visible: boolean
         <Pressable accessibilityLabel="Cerrar" className="flex-1" onPress={onCerrar} />
         <View
           accessibilityViewIsModal
-          className="max-h-[90%] rounded-t-3xl border-t border-borde bg-tarjeta px-5 pt-3"
+          className="max-h-[90%] w-full max-w-[640px] self-center rounded-t-3xl border-t border-borde bg-tarjeta px-5 pt-3"
           style={{ paddingBottom: bottom + 24 }}
         >
           <View className="h-1 w-10 self-center rounded-full bg-borde" />

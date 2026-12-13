@@ -15,7 +15,8 @@ export function Pantalla({ children, conBarra }: { children: ReactNode; conBarra
       <KeyboardAvoidingView className="flex-1" behavior="padding">
         <ScrollView
           // con la barra de pestañas, la burbuja de Lukia flota abajo a la derecha: el final de la lista tiene que pasar por encima
-          contentContainerClassName={`grow gap-4 px-5 pt-6 ${conBarra ? 'pb-28' : 'pb-8'}`}
+          // en una tableta o un plegable abierto, una columna centrada: las filas de lado a lado no se leen
+          contentContainerClassName={`w-full max-w-[640px] grow gap-4 self-center px-5 pt-6 ${conBarra ? 'pb-28' : 'pb-8'}`}
           keyboardShouldPersistTaps="handled"
         >
           {children}
