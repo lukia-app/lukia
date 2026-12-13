@@ -42,7 +42,7 @@ export function Etiqueta({ children, tono = 'suave' }: { children: ReactNode; to
 }
 
 export function Tarjeta({ className, ...props }: ViewProps) {
-  return <View className={`rounded-2xl border border-borde bg-tarjeta ${className ?? ''}`} {...props} />;
+  return <View className={`overflow-hidden rounded-2xl border border-borde bg-tarjeta ${className ?? ''}`} {...props} />;
 }
 
 const BOTONES = {
@@ -171,7 +171,7 @@ export function Opcion({
   );
   const clase = 'min-h-[52px] flex-row items-center gap-2.5 px-4';
   return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} className={clase}>
+    <Pressable accessibilityRole="button" onPress={onPress} className={clase} android_ripple={{ color: c.glow }}>
       {contenido}
     </Pressable>
   ) : (
