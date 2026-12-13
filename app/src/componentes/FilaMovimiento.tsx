@@ -1,5 +1,5 @@
 import { Pressable, View } from 'react-native';
-import { Banknote, Check, CreditCard } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import { IconoCategoria, tieneIcono } from '../categorias';
 import { montoConSigno } from '../montos';
 import { detalleDeMovimiento, origenDeMovimiento, type Movimiento } from '../movimientos';
@@ -50,7 +50,12 @@ export function FilaMovimiento({
       ) : (
         <View className="h-10 w-10 items-center justify-center rounded-xl bg-alta">
           <IconoCategoria categoria={m.categoria} color={c.brillo} />
-          <MarcaDeMedio origen={origen} metodo={m.metodo} color={c.principal} />
+          {/* el medio de pago va en la esquina: el dibujo grande dice en qué se gastó */}
+          {tieneLogo(origen) && (
+            <View className="absolute -bottom-1.5 -right-1.5 rounded-lg bg-tarjeta p-0.5">
+              <LogoMedio origen={origen} tamano={20} />
+            </View>
+          )}
         </View>
       )}
       <View className="min-w-0 flex-1">
@@ -65,21 +70,5 @@ export function FilaMovimiento({
         {monto}
       </Texto>
     </Pressable>
-  );
-}
-
-/** Distintivo chico con el medio de pago (o el banco), sobre el ícono de la categoría. */
-const ICONO_METODO = { efectivo: Banknote, tarjeta: CreditCard } as const;
-
-function MarcaDeMedio({ origen, metodo, color }: { origen: string; metodo: Movimiento['metodo']; color: string }) {
-  const Icono = ICONO_METODO[metodo as keyof typeof ICONO_METODO];
-  if (!Icono && !tieneLogo(origen)) return null;
-  return (
-    <View
-      testID={tieneLogo(origen) ? undefined : `metodo-${metodo}`}
-      className="absolute -bottom-1 -right-1 h-5 w-5 items-center justify-center rounded-full border border-borde bg-tarjeta"
-    >
-      {tieneLogo(origen) ? <LogoMedio origen={origen} tamano={18} redondo /> : <Icono size={12} color={color} strokeWidth={2.5} />}
-    </View>
   );
 }
