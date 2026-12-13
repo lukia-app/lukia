@@ -84,7 +84,7 @@ gsap.ticker.add(() => { // terminado el paso, espera un momento y lo repite
 });
 function ponerVideo() {
   clip('guias').classList.remove('hay');
-  video.src = `/videos/${abierta.dataset.video}.mp4`; // sin archivo queda el hueco
+  video.src = `videos/${abierta.dataset.video}.mp4`; // sin archivo queda el hueco
 }
 video.addEventListener('loadedmetadata', () => { ponerTramo(); if (reducido && !quieto) video.play().catch(() => {}); });
 video.addEventListener('loadeddata', () => clip('guias').classList.add('hay'));
@@ -372,7 +372,7 @@ $$('a[href$=".apk"]').forEach((a) => a.addEventListener('click', () => avisar(/A
   ? 'Descargando LukIA. Cuando termine, <a href="#guias">sigue la guía para instalarla</a>.'
   : 'Este archivo es para Android. Desde tu celular es más fácil: <a href="#descargar">escanea el código QR</a>.')));
 $('#compartir').addEventListener('click', async () => {
-  const datos = { title: 'LukIA', text: 'Lleva la cuenta de tu plata casi sin anotar nada.', url: location.origin };
+  const datos = { title: 'LukIA', text: 'Lleva la cuenta de tu plata casi sin anotar nada.', url: new URL('.', location.href).href };
   if (navigator.share) return navigator.share(datos).catch(() => {}); // cancelar no es un error
   await navigator.clipboard.writeText(datos.url).then(() => avisar('Enlace copiado. Pégalo donde quieras.'), () => avisar(`Copia este enlace: ${datos.url}`));
 });
