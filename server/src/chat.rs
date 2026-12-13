@@ -10,6 +10,7 @@ use crate::{
     Estado,
     archivo::MAX_ARCHIVO,
     auth::Sesion,
+    candado,
     ia::{
         Ajustes, Categoria, Cupo, Ia, contar_uso, leer_monto, monto_del_usuario, nombre_de_gasto,
     },
@@ -34,6 +35,7 @@ const AJUSTES: Ajustes = Ajustes {
     // con 0 la IA a veces repetía tal cual su respuesta anterior (12/12); el json lo revisa `validar`
     temperatura: 0.6,
     imagen: false,
+    pago: false,
 };
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
@@ -72,6 +74,19 @@ pub struct Pedido {
     /// las de antes no lo mandan
     #[serde(default)]
     version: u32,
+    /// El modelo que eligió en el chat; las apps de antes no lo mandan
+    #[serde(default)]
+    modelo: Modelo,
+}
+
+#[derive(Deserialize, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Modelo {
+    /// Z.ai o Cloudflare, sin costo
+    #[default]
+    Gratis,
+    /// DeepSeek, que se paga: solo con el candado abierto (candado.rs)
+    Deepseek,
 }
 
 /// Lo que entiende una app de antes del 12/12: sin balance ni gráfico `meses`, y el plan solo semanal
@@ -621,6 +636,7 @@ impl Ia {
         contexto: &str,
         archivo: Option<&str>,
         mensajes: &[MensajeChat],
+        pago: bool,
     ) -> Option<Respuesta> {
         // En pruebas, un mensaje con "falla" simula que ningún proveedor respondió
         #[cfg(test)]
@@ -662,7 +678,7 @@ impl Ia {
         conocidos.sort_by(f64::total_cmp);
         conocidos.dedup();
         // si igual la repite, no vale: se pasa al siguiente proveedor
-        self.cadena(&pedido, 500, &AJUSTES, |c| {
+        self.cadena(&pedido, 500, &Ajustes { pago, ..AJUSTES }, |c| {
             validar(&conocidos, dicho, c).filter(|r| Some(&r.texto) != anterior.as_ref())
         })
         .await
@@ -706,9 +722,13 @@ pub async fn chat(
         .as_deref()
         .map(str::trim)
         .filter(|a| !a.is_empty());
+    let pago = p.modelo == Modelo::Deepseek;
+    if pago && !candado::abierto(&e, &s).await? {
+        return Err(StatusCode::FORBIDDEN);
+    }
     contar_uso(&e, &s, Cupo::Chat).await?;
     let r =
-        e.ia.chat(&p.contexto, archivo, &mensajes)
+        e.ia.chat(&p.contexto, archivo, &mensajes, pago)
             .await
             .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(para_version(r, p.version)))
@@ -1242,7 +1262,7 @@ mod tests {
         ];
         let contexto = "primera conversación: sí\nle falta contarte: cuánta plata tiene hoy, para qué ahorra y cuánto necesita\nperfil: tiene ahorrado S/ 4000.00, le entra S/ 1300.00 al mes\nplata hoy: no la dijo\neste mes: entró S/ 0.00, salió S/ 20.00\nplanes de ahorro: ninguno";
         for _ in 0..3 {
-            println!("{:?}", ia.chat(contexto, None, &mensajes).await);
+            println!("{:?}", ia.chat(contexto, None, &mensajes, false).await);
         }
     }
 
@@ -1276,7 +1296,7 @@ mod tests {
             let contexto = format!("primera conversación: sí\nle falta contarte: {falta}\n{datos}");
             mensajes.push(mensaje(Rol::U, frase));
             let inicio = std::time::Instant::now();
-            let r = ia.chat(&contexto, None, &mensajes).await;
+            let r = ia.chat(&contexto, None, &mensajes, false).await;
             println!("{frase:?} -> {r:?} en {} ms", inicio.elapsed().as_millis());
             let texto = r.map(|r| r.texto).unwrap_or_else(|| "...".into());
             mensajes.push(mensaje(Rol::L, &texto));
@@ -1362,7 +1382,7 @@ mod tests {
             }
             for _ in 0..if solo.is_some() { 4 } else { 2 } {
                 let inicio = std::time::Instant::now();
-                let r = ia.chat(datos, *archivo, mensajes).await;
+                let r = ia.chat(datos, *archivo, mensajes, false).await;
                 println!("[{nombre}] en {} ms -> {r:?}", inicio.elapsed().as_millis());
             }
         }

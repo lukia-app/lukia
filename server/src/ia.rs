@@ -15,6 +15,7 @@ const AJUSTES: Ajustes = Ajustes {
     cadena: Duration::from_secs(13),
     temperatura: 0.0,
     imagen: false,
+    pago: false,
 };
 
 /// Cómo se le pide a la IA en cada uso: tiempo por proveedor, tiempo total y temperatura.
@@ -24,6 +25,8 @@ pub struct Ajustes {
     pub temperatura: f32,
     /// Lleva una imagen: va al `modelo_imagen` de cada proveedor y la respuesta es texto suelto
     pub imagen: bool,
+    /// El usuario abrió el modelo de pago con el código: va primero. Si no, los de pago no se usan.
+    pub pago: bool,
 }
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
@@ -52,6 +55,8 @@ pub struct Proveedor {
     pub modelo_imagen: Option<String>,
     /// Se mezcla en el cuerpo: cada proveedor apaga el "pensar" a su manera
     pub extra: Value,
+    /// Se paga por uso (DeepSeek): solo para quien abrió el candado con el código
+    pub pago: bool,
 }
 
 /// Quién interpreta las frases. En las pruebas se usa una falsa para no depender de internet.
@@ -335,6 +340,7 @@ impl Ia {
                 modelo: "glm-4.7-flash".into(),
                 modelo_imagen: Some("glm-4.6v-flash".into()),
                 extra: json!({ "thinking": { "type": "disabled" } }),
+                pago: false,
             });
         }
         if let (Some(cuenta), Some(clave)) =
@@ -350,6 +356,7 @@ impl Ia {
                 modelo_imagen: Some("@cf/meta/llama-4-scout-17b-16e-instruct".into()),
                 // Sin esto el modelo "piensa" y tarda más de 60 s
                 extra: json!({ "chat_template_kwargs": { "enable_thinking": false } }),
+                pago: false,
             });
         }
         if let Some(clave) = var("DEEPSEEK_API_KEY") {
@@ -361,6 +368,7 @@ impl Ia {
                 // no ve imágenes
                 modelo_imagen: None,
                 extra: json!({ "thinking": { "type": "disabled" } }),
+                pago: true,
             });
         }
         if proveedores.is_empty() {
@@ -387,11 +395,13 @@ impl Ia {
             Ia::Falsa => return None,
         };
         let cadena = async {
-            // con una imagen solo sirven los que la ven
-            for p in proveedores
+            // con el candado abierto, los de pago van primero y los gratis quedan de respaldo
+            let orden = proveedores
                 .iter()
-                .filter(|p| !ajustes.imagen || p.modelo_imagen.is_some())
-            {
+                .filter(|p| p.pago && ajustes.pago)
+                .chain(proveedores.iter().filter(|p| !p.pago));
+            // con una imagen solo sirven los que la ven
+            for p in orden.filter(|p| !ajustes.imagen || p.modelo_imagen.is_some()) {
                 let r = p
                     .pedir(http, mensajes, max_tokens, ajustes)
                     .await
@@ -755,6 +765,7 @@ mod tests {
             modelo: "m".into(),
             modelo_imagen: None,
             extra: json!({ "extra_ok": true }),
+            pago: false,
         }
     }
 
@@ -795,6 +806,58 @@ mod tests {
             http: reqwest::Client::new(),
         };
         assert!(solo_malos.interpretar("salida 8").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn el_de_pago_solo_va_con_el_candado_abierto_y_primero() {
+        // cada uno responde con su nombre
+        let falso = Router::new().route(
+            "/{nombre}",
+            post(
+                |axum::extract::Path(n): axum::extract::Path<String>| async move {
+                    Json(completion(&n))
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, falso).await.unwrap() });
+
+        let ia = Ia::Real {
+            proveedores: vec![
+                proveedor("gratis", format!("{base}/gratis")),
+                Proveedor {
+                    pago: true,
+                    ..proveedor("pago", format!("{base}/pago"))
+                },
+            ],
+            http: reqwest::Client::new(),
+        };
+        let quien = |pago| {
+            let ia = &ia;
+            async move {
+                let ajustes = Ajustes { pago, ..AJUSTES };
+                ia.cadena(&dos("s", "t"), 5, &ajustes, |c| Some(c.to_owned()))
+                    .await
+            }
+        };
+        assert_eq!(quien(false).await.as_deref(), Some("gratis"));
+        assert_eq!(quien(true).await.as_deref(), Some("pago"));
+
+        // sin candado, aunque los gratis fallen, no se llega al de pago
+        let solo_pago = Ia::Real {
+            proveedores: vec![Proveedor {
+                pago: true,
+                ..proveedor("pago", format!("{base}/pago"))
+            }],
+            http: reqwest::Client::new(),
+        };
+        assert!(
+            solo_pago
+                .cadena(&dos("s", "t"), 5, &AJUSTES, |c| Some(c.to_owned()))
+                .await
+                .is_none()
+        );
     }
 
     #[tokio::test]

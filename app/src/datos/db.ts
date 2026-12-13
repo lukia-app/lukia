@@ -91,6 +91,7 @@ export const CLAVE_CHAT = 'lukia:chat';
 export const CLAVE_CHATS = 'lukia:chats'; // los chats anteriores; el abierto va en CLAVE_CHAT
 export const CLAVE_CONSTANCIAS = 'constancias:vistas'; // 'si' tras ver cómo se comparten (versión sin lector de avisos)
 export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
+export const CLAVE_MODELO = 'lukia:modelo'; // 'gratis' o 'deepseek' cuando ya abrió el candado; sin valor, cerrado
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -491,5 +492,6 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_CHAT);
   Storage.removeItemSync(CLAVE_CHATS);
   Storage.removeItemSync(CLAVE_CONOCIDA);
+  Storage.removeItemSync(CLAVE_MODELO); // el candado se abrió con la cuenta que sale
   Storage.removeItemSync(CLAVE_USUARIO);
 }

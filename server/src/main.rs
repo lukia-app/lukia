@@ -1,5 +1,6 @@
 mod archivo;
 mod auth;
+mod candado;
 mod chat;
 mod ia;
 mod sync;
@@ -19,6 +20,8 @@ pub struct Estado {
     pub db: PgPool,
     pub google: Arc<auth::Google>,
     pub ia: Arc<ia::Ia>,
+    /// Hash de `CODIGO_IA`, el código que abre el modelo de pago (candado.rs)
+    pub codigo_ia: Option<Vec<u8>>,
 }
 
 /// Errores de la base: se anotan en el log y el celular solo ve un 500.
@@ -41,6 +44,7 @@ fn app(estado: Estado) -> Router {
         .route("/ia/interpretar", post(ia::interpretar))
         .route("/ia/categorizar", post(ia::categorizar))
         .route("/ia/chat", post(chat::chat))
+        .route("/ia/desbloquear", post(candado::desbloquear))
         .route(
             "/ia/archivo",
             post(archivo::archivo).layer(DefaultBodyLimit::max(archivo::MAX_CUERPO)),
@@ -88,6 +92,7 @@ async fn main() {
         db,
         google: Arc::new(google),
         ia: Arc::new(ia::Ia::desde_entorno()),
+        codigo_ia: candado::desde_entorno(),
     };
     axum::serve(listener, app(estado))
         .with_graceful_shutdown(apagado())
@@ -103,11 +108,18 @@ mod tests {
     use serde_json::{Value, json};
     use tower::ServiceExt;
 
+    const CODIGO: &str = "Codigo-de-prueba-7";
+
     fn probar(db: PgPool) -> Router {
+        app_con_codigo(db, Some(candado::hash(CODIGO)))
+    }
+
+    fn app_con_codigo(db: PgPool, codigo_ia: Option<Vec<u8>>) -> Router {
         app(Estado {
             db,
             google: Arc::new(auth::Google::Falso),
             ia: Arc::new(ia::Ia::Falsa),
+            codigo_ia,
         })
     }
 
@@ -683,6 +695,99 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY
             );
         }
+    }
+
+    async fn desbloquear(app: &Router, token: &str, codigo: &str) -> StatusCode {
+        let cuerpo = json!({ "codigo": codigo });
+        pedir(app, "POST", "/ia/desbloquear", Some(token), Some(cuerpo))
+            .await
+            .0
+    }
+
+    async fn chat_de_pago(app: &Router, token: &str) -> StatusCode {
+        let cuerpo = json!({ "mensajes": [{ "rol": "u", "texto": "hola" }], "contexto": "",
+                             "modelo": "deepseek" });
+        pedir(app, "POST", "/ia/chat", Some(token), Some(cuerpo))
+            .await
+            .0
+    }
+
+    #[sqlx::test]
+    async fn el_modelo_de_pago_pide_el_codigo(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        assert_eq!(chat_de_pago(&app, &t).await, StatusCode::FORBIDDEN);
+        assert_eq!(
+            desbloquear(&app, &t, "otro-codigo-123").await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(chat_de_pago(&app, &t).await, StatusCode::FORBIDDEN);
+        // sin distinguir mayúsculas ni espacios en los bordes
+        assert_eq!(
+            desbloquear(&app, &t, " codigo-de-prueba-7 ").await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(chat_de_pago(&app, &t).await, StatusCode::OK);
+        // otro usuario sigue cerrado
+        let b = entrar(&app, "beto").await;
+        assert_eq!(chat_de_pago(&app, &b).await, StatusCode::FORBIDDEN);
+        // un modelo que no existe no pasa
+        let cuerpo = json!({ "mensajes": [{ "rol": "u", "texto": "hola" }], "contexto": "",
+                             "modelo": "gpt" });
+        assert_eq!(
+            pedir(&app, "POST", "/ia/chat", Some(&b), Some(cuerpo))
+                .await
+                .0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+
+        // al cambiar el código en el servidor, el candado se vuelve a cerrar para todos
+        let nuevo = app_con_codigo(db.clone(), Some(candado::hash("otro-codigo-123")));
+        assert_eq!(chat_de_pago(&nuevo, &t).await, StatusCode::FORBIDDEN);
+        // y sin código en el servidor no se puede abrir
+        let sin = app_con_codigo(db, None);
+        assert_eq!(
+            desbloquear(&sin, &t, CODIGO).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(chat_de_pago(&sin, &t).await, StatusCode::FORBIDDEN);
+    }
+
+    #[sqlx::test]
+    async fn probar_codigos_tiene_tope(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        for _ in 0..5 {
+            assert_eq!(
+                desbloquear(&app, &t, "intento-al-azar").await,
+                StatusCode::FORBIDDEN
+            );
+        }
+        // el sexto del día ya no se compara, aunque sea el correcto
+        assert_eq!(
+            desbloquear(&app, &t, CODIGO).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(chat_de_pago(&app, &t).await, StatusCode::FORBIDDEN);
+        // muchas cuentas no sirven: con 100 intentos entre todos se cierra para todos
+        sqlx::query(
+            "UPDATE uso_ia SET intentos_codigo = 100
+             WHERE dia = (now() AT TIME ZONE 'America/Lima')::date",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let b = entrar(&app, "beto").await;
+        assert_eq!(
+            desbloquear(&app, &b, CODIGO).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // un código larguísimo no se procesa
+        let c = entrar(&app, "caro").await;
+        assert_eq!(
+            desbloquear(&app, &c, &"x".repeat(65)).await,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 
     async fn chat(app: &Router, token: &str, mensajes: Value) -> (StatusCode, Value) {

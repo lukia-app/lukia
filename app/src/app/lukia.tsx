@@ -6,17 +6,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { ArrowLeft, ArrowUp, AudioLines, Menu, Mic, Paperclip, Square, X } from 'lucide-react-native';
+import { ArrowLeft, ArrowUp, AudioLines, Check, ChevronDown, Lock, Menu, Mic, Paperclip, Square, X } from 'lucide-react-native';
 import { Aviso, Boton, Chip } from '../componentes/base';
 import { Esperando } from '../componentes/Esperando';
 import { CajonChats } from '../componentes/CajonChats';
+import { HojaInferior } from '../componentes/HojaInferior';
 import { TarjetaBalance } from '../componentes/TarjetaBalance';
 import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import {
-  borrarChat, cambiarDeChat, contextoDeHoy, faltaContar, guardarChat, leerChat, leerChats, leerPerfil, leerPlanes, llenadoDelChat, marcarConocida,
+  borrarChat, cambiarDeChat, contextoDeHoy, faltaContar, guardarChat, guardarModelo, leerChat, leerChats, leerModelo, leerPerfil, leerPlanes, llenadoDelChat, marcarConocida,
   nuevoMensaje, paraEnviar, pasosDeEspera, respuestaDeLukia,
-  type Accion, type Chat, type Mensaje,
+  type Accion, type Chat, type Mensaje, type Modelo,
 } from '../lukia';
 import { leerSaldo } from '../datos/db';
 import { api, ErrorServidor } from '../sesion';
@@ -29,6 +30,10 @@ const MAX_MENSAJE = 600; // tope del servidor; el dictado no pasa por el maxLeng
 const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame un plan de ahorro', 'Dame mi balance del mes'];
 const MAX_ARCHIVO = 7_000_000; // bytes: en base64 crece un tercio y el servidor acepta 10 MB
 type Archivo = { nombre: string; datos: string; tipo: 'pdf' | 'imagen' };
+const MODELOS = [
+  { id: 'gratis', nombre: 'Gratis', detalle: 'GLM 4.7 Flash. Sin costo, para todos.' },
+  { id: 'deepseek', nombre: 'DeepSeek Flash', detalle: 'Lo paga el equipo de LukIA. Se abre con un código de acceso.' },
+] as const;
 
 // Voces de hombre de Google en español (Android): latinas primero. Decisión del usuario (12/12): voz del celular.
 const VOCES_DE_HOMBRE = ['es-us-x-esd', 'es-us-x-esc', 'es-es-x-eed', 'es-es-x-eef'];
@@ -60,6 +65,14 @@ function error(e: unknown): string {
     return 'No hay conexión. Revisa tu internet y prueba otra vez.';
   console.error('lukia:', e);
   return 'Algo falló de mi lado. Prueba otra vez.';
+}
+
+/** Lo que responde `/ia/desbloquear` (server/src/candado.rs) cuando el código no abre. */
+function errorDeCodigo(e: unknown): string {
+  if (e instanceof ErrorServidor && e.status === 403) return 'Ese código no es. Revísalo y prueba otra vez.';
+  if (e instanceof ErrorServidor && e.status === 429) return 'Probaste muchas veces hoy. Prueba otra vez mañana.';
+  if (e instanceof ErrorServidor && e.status === 503) return 'DeepSeek no está disponible ahora. Sigue con el gratis.';
+  return error(e);
 }
 
 const Burbuja = memo(function Burbuja({ m }: { m: Mensaje }) {
@@ -112,6 +125,48 @@ export default function Lukia() {
   const mio = useRef(false);
   const [cajon, setCajon] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [modelo, setModelo] = useState<Modelo>(leerModelo);
+  const [hojaModelo, setHojaModelo] = useState(false);
+  const [pidiendoCodigo, setPidiendoCodigo] = useState(false);
+  const [codigo, setCodigo] = useState('');
+  const [abriendo, setAbriendo] = useState(false);
+  const [avisoCodigo, setAvisoCodigo] = useState<string | null>(null);
+
+  function cambiarModelo(m: Modelo) {
+    guardarModelo(m);
+    setModelo(m);
+  }
+
+  function cerrarHojaModelo() {
+    setHojaModelo(false);
+    setPidiendoCodigo(false);
+    setCodigo('');
+    setAvisoCodigo(null);
+  }
+
+  /** DeepSeek con el candado cerrado pide el código; si no, cambia de modelo. */
+  function elegirModelo(m: 'gratis' | 'deepseek') {
+    if (m === 'deepseek' && modelo === null) return setPidiendoCodigo(true);
+    if (modelo !== null) cambiarModelo(m);
+    cerrarHojaModelo();
+  }
+
+  /** El servidor revisa el código y pone el tope de intentos; aquí solo se guarda que ya abrió. */
+  async function abrirCandado() {
+    const c = codigo.trim();
+    if (!c || abriendo) return;
+    setAbriendo(true);
+    setAvisoCodigo(null);
+    try {
+      await api('POST', '/ia/desbloquear', { codigo: c });
+      cambiarModelo('deepseek');
+      cerrarHojaModelo();
+    } catch (e) {
+      setAvisoCodigo(errorDeCodigo(e));
+    } finally {
+      setAbriendo(false);
+    }
+  }
 
   function abrirCajon() {
     setChats(leerChats());
@@ -151,7 +206,7 @@ export default function Lukia() {
         'POST',
         '/ia/chat',
         // version 3: entiende plan mensual, balance, el gráfico mes a mes y olvidar (server/src/chat.rs)
-        { ...paraEnviar(conversacion), contexto: contextoDeHoy(inicio), version: 3 },
+        { ...paraEnviar(conversacion), contexto: contextoDeHoy(inicio), version: 3, ...(modelo === 'deepseek' && { modelo }) },
         35_000,
       );
       // fuera del setState: guarda perfil y planes una sola vez
@@ -159,7 +214,11 @@ export default function Lukia() {
       setMensajes(final);
       return r.texto;
     } catch (e) {
-      setAviso(error(e));
+      // el equipo cambió el código en el servidor: se vuelve a cerrar
+      if (modelo === 'deepseek' && e instanceof ErrorServidor && e.status === 403) {
+        cambiarModelo(null);
+        setAviso('El código de DeepSeek cambió. Pide el nuevo o sigue con el gratis.');
+      } else setAviso(error(e));
       return null;
     } finally {
       setPensando(false);
@@ -347,6 +406,22 @@ export default function Lukia() {
               {textos.arriba}
             </Texto>
           </View>
+          {!inicio && !conversando && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Modelo: ${modelo === 'deepseek' ? 'DeepSeek' : 'gratis'}. Cambiar`}
+              accessibilityState={{ disabled: ocupada }}
+              onPress={() => setHojaModelo(true)}
+              disabled={ocupada}
+              className="min-h-12 flex-row items-center gap-1 rounded-full bg-alta px-3"
+              style={ocupada && { opacity: 0.5 }}
+            >
+              <Texto peso="semi" className="text-[13px]">
+                {modelo === 'deepseek' ? 'DeepSeek' : 'Gratis'}
+              </Texto>
+              <ChevronDown size={16} color={c.suave} />
+            </Pressable>
+          )}
           {!conversando && (
             <Pressable
               accessibilityRole="button"
@@ -550,6 +625,56 @@ export default function Lukia() {
         onAbrir={abrirChat}
         onBorrar={borrar}
       />
+      <HojaInferior visible={hojaModelo} onCerrar={() => !abriendo && cerrarHojaModelo()}>
+        <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+          Modelo de Lukia
+        </Texto>
+        {MODELOS.map((m) => {
+          const elegido = (modelo ?? 'gratis') === m.id;
+          const cerrado = m.id === 'deepseek' && modelo === null;
+          return (
+            <Pressable
+              key={m.id}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: elegido }}
+              accessibilityHint={cerrado ? 'Pide un código de acceso' : undefined}
+              onPress={() => elegirModelo(m.id)}
+              className={`min-h-12 flex-row items-center gap-3 rounded-2xl border p-4 ${elegido ? 'border-principal' : 'border-borde'}`}
+            >
+              <View className="flex-1 gap-0.5">
+                <Texto peso="semi" className="text-base">
+                  {m.nombre}
+                </Texto>
+                <Texto tono="suave" className="text-sm leading-5">
+                  {m.detalle}
+                </Texto>
+              </View>
+              {cerrado ? <Lock size={20} color={c.suave} /> : elegido && <Check size={20} color={c.brillo} />}
+            </Pressable>
+          );
+        })}
+        {pidiendoCodigo && (
+          <View className="gap-2">
+            <Texto className="text-[15px]">Escribe el código de acceso que te dio el equipo de LukIA.</Texto>
+            <TextInput
+              accessibilityLabel="Código de acceso"
+              value={codigo}
+              onChangeText={setCodigo}
+              onSubmitEditing={abrirCandado}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              maxLength={64}
+              placeholder="Código"
+              placeholderTextColor={c.suave}
+              className="min-h-12 rounded-xl border border-borde bg-fondo px-3 font-texto text-base text-texto"
+            />
+            {avisoCodigo && <Aviso texto={avisoCodigo} />}
+            <Boton texto={abriendo ? 'Revisando…' : 'Desbloquear'} onPress={abrirCandado} desactivado={abriendo || !codigo.trim()} />
+          </View>
+        )}
+      </HojaInferior>
     </SafeAreaView>
   );
 }
