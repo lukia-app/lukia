@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Compila LukIA sin publicar nada. Uso: scripts/compilar.sh web|play
+# Compila LukIA sin publicar nada. Uso: scripts/compilar.sh web|play|demo
 #   web:  APK para GitHub, sin el lector de avisos (Play Protect bloquea el APK que lo trae). Para celulares de 32 y 64 bits.
 #   play: AAB para Google Play, con el lector de avisos y sin el actualizador propio (Play no lo permite).
+#   demo: APK igual a la versión de Play (con lector), solo para instalar por cable (adb) en el celular de
+#         demostración: Play Protect bloquea este APK si se descarga, así que nunca se publica.
 # El resultado sale con la llave de prueba: firmarlo con la llave real es otro paso.
 set -euo pipefail
 
 VARIANTE="${1:-}"
-[[ "$VARIANTE" == web || "$VARIANTE" == play ]] || { echo "Uso: $0 web|play"; exit 1; }
+[[ "$VARIANTE" =~ ^(web|play|demo)$ ]] || { echo "Uso: $0 web|play|demo"; exit 1; }
 APP="$(cd "$(dirname "$0")/.." && pwd)/app"
 # shellcheck source=entorno-android.sh
 source "$(dirname "$0")/entorno-android.sh"
 [[ -f "$APP/.env" ]] || { echo "Falta app/.env (ver app/.env.example): sin él la app no llega al servidor."; exit 1; }
 
-if [[ "$VARIANTE" == play ]]; then
+if [[ "$VARIANTE" != web ]]; then
   export EXPO_PUBLIC_TIENDA=play
   # carpeta temporal propia: Metro guarda ahí el código ya transformado, con el valor de EXPO_PUBLIC_TIENDA adentro
   TMPDIR="$(mktemp -d)"; export TMPDIR
@@ -49,7 +51,7 @@ NUCLEOS=$(( $(nproc) / 2 )); (( NUCLEOS < 2 )) && NUCLEOS=2
 # La versión web nunca debe llevar el lector: con él nadie la puede instalar
 FUSIONADO="$(find "$APP/android/app/build/intermediates/merged_manifests" -name AndroidManifest.xml | head -1)"
 if grep -q BIND_NOTIFICATION_LISTENER_SERVICE "$FUSIONADO"; then LECTOR=si; else LECTOR=no; fi
-if [[ "$VARIANTE" == web && "$LECTOR" == si ]] || [[ "$VARIANTE" == play && "$LECTOR" == no ]]; then
+if [[ "$VARIANTE" == web && "$LECTOR" == si ]] || [[ "$VARIANTE" != web && "$LECTOR" == no ]]; then
   echo "ERROR: en la versión $VARIANTE, lector de avisos = $LECTOR"; exit 1
 fi
 find "$APP/android/app/build/outputs" \( -name 'app-release.apk' -o -name 'app-release.aab' \) -exec ls -lh {} +

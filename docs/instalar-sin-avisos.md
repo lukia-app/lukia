@@ -28,6 +28,20 @@ Conclusiones:
 3. Se quitó `REQUEST_INSTALL_PACKAGES` (instalar APK desde la app): Google pide "solo los permisos mínimos" y es lo que usan las apps que bajan otras apps. La actualización ahora abre la descarga en el navegador.
 4. Se bloquearon los permisos que traían las librerías sin usarse (insignias, biometría, FCM, install referrer).
 
+## Las tres versiones y el lector de avisos de pago
+
+El lector de avisos (leer la notificación de Yape, Plin o del banco y anotar el pago solo) no se borró: el código sigue en `app/modules/lukia-notificaciones`. Lo que cambia es qué versión lo trae:
+
+| Versión | Comando | Lector | Para quién |
+|---|---|---|---|
+| Web (beta pública) | `scripts/compilar.sh web` | No | Cualquiera que baje el APK de GitHub. Anota compartiendo la constancia, con los correos del banco y con el botón + |
+| Play | `scripts/compilar.sh play` | Sí | Google Play (primero "Prueba interna"). Es la versión oficial cuando Google la apruebe |
+| Demo | `scripts/compilar.sh demo` | Sí | Solo el celular de demostración, instalado por cable: `adb install -r app/android/app/build/outputs/apk/release/app-release.apk` (firmado antes con la llave de subida) |
+
+- La demo es la misma app que irá a Play. Sirve para mostrar a un jurado o evaluador cómo se anota sola un pago de Yape. Play Protect la bloquea si se descarga, por eso nunca se publica.
+- Al abrir la demo por primera vez, Android pide dar el acceso a notificaciones en Ajustes. Instalada por cable no aparece "Ajustes restringidos".
+- `compilar.sh` falla si la versión web trae el lector o si la de Play o la demo no lo traen.
+
 ## Al publicar una versión
 
 1. `scripts/publicar-version.sh <versión> "<notas>"`.
