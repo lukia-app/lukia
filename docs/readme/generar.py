@@ -24,7 +24,7 @@ import numpy as np
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from scipy.optimize import linear_sum_assignment
 
-from lienzo import (AQUI, ESTRELLA, FUENTES, LOGO_PUNTOS, RAIZ, VAIVEN, Lienzo, ancho, caja, circulo, estrella, g, icono,
+from lienzo import (AQUI, ESTRELLA, FUENTES, LOGO_PUNTOS, PAUSA, RAIZ, VAIVEN, Lienzo, ancho, caja, circulo, estrella, g, icono,
                     imagen, linea, logo, marca, medio, n, parrafo, texto)
 
 SVG = AQUI / 'svg'
@@ -351,7 +351,8 @@ def fila(T, p, w):
 @panel('anota')
 def anota(tema, forma):
     chico = forma == 'angosto'
-    L = Lienzo(*((400, 688) if chico else (838, 420)), tema, 'Compartes la constancia, LukIA lee el monto en tu celular y queda anotado')
+    L = Lienzo(*((400, 688) if chico else (838, 420)), tema, 'Compartes la constancia, LukIA lee el monto en tu celular y queda anotado', inicio=1)
+    L.quieto = PAUSA
     T, ciclo, paso = L.T, 15, 3
     if chico:
         cola, sol, lista, lw = [(200, 8, .7, 0), (200, 66, .8, .45), (200, 164, 1, 1)], (200, 318), (48, 462), 304
@@ -563,6 +564,7 @@ def tarjeta(tema, titulo, sub, semilla, inicio=0):
 @panel('hace-alcanza', ('ancho',))
 def hace_alcanza(tema, forma):
     L = tarjeta(tema, '¿Me alcanza?', 'Te dice hasta qué día te dura la plata', 11)
+    L.quieto = PAUSA
     T = L.T
     (x0, y0), (x1, y1) = (30, 134), (288, 246)
     area = L.degradado((0, T['principal'], .5), (1, T['principal'], .02), hacia='x2="0" y2="1"')
@@ -581,6 +583,7 @@ def hace_alcanza(tema, forma):
 @panel('hace-tope', ('ancho',))
 def hace_tope(tema, forma):
     L = tarjeta(tema, 'Un tope para el mes', 'Te avisa al 80 %, cuando todavía puedes frenar', 12)
+    L.quieto = PAUSA
     T, ciclo = L.T, 12
     x, y, w, h = 26, 216, CW - 52, 22
     hitos = [(0, .18), (1.4, .18), (2.6, .42), (3.4, .42), (4.6, .63), (5.4, .63), (6.6, .8), (10, .8), (11.6, .18)]
@@ -672,6 +675,7 @@ DICHOS = [('Menú 8 lucas efectivo', 'S/ 8.00', 'Comida y menú', 'comida'), ('P
 @panel('hace-frase', ('ancho',))
 def hace_frase(tema, forma):
     L = tarjeta(tema, 'Efectivo con una frase', 'Lo escribes o lo dices, como hablas', 15, 2)
+    L.quieto = PAUSA
     T, ciclo, paso = L.T, 13, 6.5
     for i in range(2):
         L.pon(g(circulo(0, 0, 25, 'none', f'stroke="{T["lila"]}" stroke-width="1.500" class="{L.viaje([(i * 1.3, {"e": 1, "o": 0}), (i * 1.3 + .3, {"e": 1.08, "o": .7}, "cubic-bezier(.2,.6,.4,1)"), (i * 1.3 + 2.3, {"e": 1.7, "o": 0})], 2.6)}" opacity="0"'), 60, 130))
@@ -913,7 +917,8 @@ def privacidad(tema, forma):
 def terminal(tema, forma):
     chico = forma == 'angosto'
     W, H = (400, 420) if chico else (838, 356)
-    L = Lienzo(W, H, tema, 'Pruebas de LukIA: 284 de la app y 59 del servidor, todas aprobadas', semilla=51, inicio=3)
+    L = Lienzo(W, H, tema, 'Pruebas de LukIA: 284 de la app y 59 del servidor, todas aprobadas', semilla=51, inicio=11)
+    L.quieto = PAUSA
     T, ciclo = L.T, 16
     tam, x0 = (12, 30) if chico else (14, 50)
     L.pon(caja(14, 14, W - 28, H - 28, 18, T['fondo'], T['borde'], 'fill-opacity=".82"'), linea(f'M14 52H{W - 14}', T['borde'], 1))
@@ -987,6 +992,7 @@ def laminas(tema, forma):
     chico = forma == 'angosto'
     W, H, w = (400, 270, 300) if chico else (838, 392, 520)
     L = Lienzo(W, H, tema, 'Láminas de la presentación de LukIA', semilla=61)
+    L.quieto = PAUSA
     T, paso, h, k = L.T, 4, w * 9 / 16, .62
     ciclo, cy, sep = paso * len(LAMINAS), H / 2 - 10, w * (1 + k) / 2 + 14
     L.pon(L.halo(W / 2, cy, w * .62, fuerza=.45, clase=L.late(.55, 1, 8)))

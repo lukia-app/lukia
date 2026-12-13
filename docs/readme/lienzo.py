@@ -230,10 +230,14 @@ def imagen(ruta, x, y, w, h, extra=''):
 
 # ---------- el lienzo ----------
 
+PAUSA = '-play-state:paused'
+
+
 class Lienzo:
     def __init__(self, w, h, tema, titulo, radio=26, cielo=True, semilla=7, inicio=0):
         self.w, self.h, self.T, self.titulo, self.radio = w, h, TEMAS[tema], titulo, radio
         self.oscuro = tema == 'oscuro'
+        self.quieto = ':none'  # con movimiento reducido se ve el dibujo base; PAUSA congela el cuadro con que carga
         self.inicio = inicio  # segundo del ciclo en que carga: evita que un panel abra casi vacío
         self.azar = random.Random(semilla)
         self.defs, self.cuerpo, self._kf, self._cls = [], [], {}, {}
@@ -360,5 +364,5 @@ class Lienzo:
         estilo = ''.join(f'@keyframes {v}{{{k}}}' for k, v in self._kf.items()) + ''.join(f'.{v}{{{k}}}' for k, v in self._cls.items())
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
                 f'<title>{escape(self.titulo)}</title>'
-                f'<style>{estilo}@media(prefers-reduced-motion:reduce){{*{{animation:none!important}}}}</style>'
+                f'<style>{estilo}@media(prefers-reduced-motion:reduce){{*{{animation{self.quieto}!important}}}}</style>'
                 f'<defs>{"".join(self.defs)}</defs>{"".join(self.cuerpo)}{marco}</svg>')

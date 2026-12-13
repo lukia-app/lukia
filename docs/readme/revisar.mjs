@@ -74,11 +74,13 @@ for (const nombre of paneles) {
   problemas.push(...saltos);
   if (!cuantas) problemas.push('no tiene ninguna animación');
 
-  // 3. Con «reducir movimiento» no se mueve nada.
+  // 3. Con «reducir movimiento» no se mueve nada: sin animaciones o con todas en pausa.
   await pagina.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  const quietas = await pagina.evaluate(() => document.getAnimations().length);
+  // Se mira el CSS y no `playState`: los pasos de arriba ya pausaron las animaciones por script.
+  const siguen = await pagina.evaluate(() => document.getAnimations()
+    .filter((a) => getComputedStyle(a.effect.target).animationPlayState.includes('running')).length);
   await pagina.emulateMediaFeatures([]);
-  if (quietas) problemas.push(`${quietas} animaciones siguen con «reducir movimiento»`);
+  if (siguen) problemas.push(`${siguen} animaciones siguen con «reducir movimiento»`);
 
   console.log(`${problemas.length ? 'MAL ' : 'bien'} ${nombre} (${cuantas} animaciones)${problemas.map((p) => `\n       ${p}`).join('')}`);
   fallas += problemas.length > 0;
