@@ -126,8 +126,8 @@ export default function Inicio() {
         accessibilityRole="button"
         accessibilityHint="Abre el chat con Lukia"
         onPress={() => router.push('/lukia')}
-        className="flex-row items-center gap-3 rounded-2xl border border-borde bg-tarjeta p-4"
-        style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+        className="flex-row items-center gap-3 overflow-hidden rounded-2xl border border-borde bg-tarjeta p-4"
+        android_ripple={{ color: c.glow, foreground: true }}
       >
         <AvatarLukia tamano={44} />
         <View className="flex-1">

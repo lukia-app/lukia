@@ -84,6 +84,7 @@ export function Boton({
 export function Chip({
   texto, activo, onPress, revisar, rol = 'button',
 }: { texto: string; activo?: boolean; onPress?: () => void; revisar?: boolean; rol?: 'button' | 'radio' }) {
+  const { c } = useTema();
   const caja = activo
     ? 'border-principal bg-principal'
     : revisar
@@ -94,8 +95,8 @@ export function Chip({
       accessibilityRole={rol}
       accessibilityState={rol === 'radio' ? { checked: !!activo } : { selected: !!activo }}
       onPress={onPress}
-      className={`min-h-11 flex-row items-center gap-1.5 rounded-full border px-3.5 ${caja}`}
-      style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+      className={`min-h-11 flex-row items-center gap-1.5 overflow-hidden rounded-full border px-3.5 ${caja}`}
+      android_ripple={{ color: c.glow, foreground: true }}
     >
       <Texto tono={activo ? 'sobre-principal' : revisar ? 'aviso' : 'texto'} peso="semi" className="text-sm">
         {texto}

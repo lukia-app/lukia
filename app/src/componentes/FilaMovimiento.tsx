@@ -34,8 +34,8 @@ export function FilaMovimiento({
       accessibilityHint={pista}
       onPress={onPress}
       onLongPress={onLongPress}
-      className="flex-row items-center gap-3 rounded-2xl border border-borde bg-tarjeta px-3 py-2.5"
-      style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+      className="flex-row items-center gap-3 overflow-hidden rounded-2xl border border-borde bg-tarjeta px-3 py-2.5"
+      android_ripple={{ color: c.glow, foreground: true }}
     >
       {marcando ? (
         <View
