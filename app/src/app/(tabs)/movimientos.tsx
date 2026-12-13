@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
@@ -62,6 +62,15 @@ export default function Movimientos() {
     setSeguro(false);
     setCategoria(m.por_revisar ? '' : m.categoria);
   }
+
+  // desde Inicio, tocar un movimiento lo abre aquí directo (no solo la lista)
+  const { ver } = useLocalSearchParams<{ ver?: string }>();
+  useEffect(() => {
+    const m = ver ? listarMovimientos().find((x) => x.id === ver) : undefined;
+    if (!m) return;
+    abrir(m);
+    router.setParams({ ver: undefined }); // volver a la pestaña no lo reabre
+  }, [ver]);
 
   function guardar() {
     if (abierto && categoria) {

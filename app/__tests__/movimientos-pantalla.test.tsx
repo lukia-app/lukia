@@ -6,7 +6,12 @@ import type { Movimiento } from '../src/movimientos';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('../src/datos/db', () => ({ listarMovimientos: jest.fn(), cambiarCategoria: jest.fn(), listarPases: jest.fn(() => []), borrarMovimiento: jest.fn() }));
-jest.mock('expo-router', () => ({ useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
+const mockParams: { ver?: string } = {};
+jest.mock('expo-router', () => ({
+  useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]),
+  useLocalSearchParams: () => mockParams,
+  router: { setParams: jest.fn() },
+}));
 jest.mock('../src/datos/sync', () => ({
   sincronizar: jest.fn(),
   useRecargar: (fn: () => void) => require('react').useEffect(fn, [fn]),
@@ -105,4 +110,12 @@ test('cambiar de filtro deja de seleccionar, para no borrar lo que ya no se ve',
   expect(screen.queryByText(/^Borrar/)).toBeNull();
   await fireEvent.press(screen.getByText('Todo'));
   expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+test('desde Inicio, un movimiento tocado se abre directo', async () => {
+  jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
+  mockParams.ver = 'a';
+  await render(<Movimientos />);
+  expect(screen.getByText('Borrar este movimiento')).toBeTruthy();
+  delete mockParams.ver;
 });

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, ToastAndroid, View } from 'react-native';
 import { router } from 'expo-router';
 import { Mic, Sparkles, X } from 'lucide-react-native';
 import { Aviso, Boton, Campo, Pantalla } from '../componentes/base';
@@ -10,6 +10,7 @@ import { guardarMovimiento } from '../datos/db';
 import { sincronizar } from '../datos/sync';
 import { leerFrase, type Leido } from '../frase';
 import { METODOS, type Movimiento } from '../movimientos';
+import { formatearMonto } from '../montos';
 import { api } from '../sesion';
 import { useTema } from '../tema';
 
@@ -57,6 +58,8 @@ export default function AnotarEfectivo() {
     guardarMovimiento({ ...vista, origen: 'frase', comercio: null, contraparte: null });
     sincronizar();
     router.back();
+    // confirmación que no frena: se ve sobre la pantalla a la que se vuelve
+    ToastAndroid.show(`Anotado: ${vista.tipo === 'gasto' ? '−' : '+'} ${formatearMonto(vista.centimos)}`, ToastAndroid.SHORT);
   }
 
   return (
