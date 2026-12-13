@@ -37,7 +37,7 @@ async function textoCompartido(): Promise<string> {
   }
 }
 
-const VER_LISTO = 900; // ms con el visto bueno antes de volver
+const VER_LISTO = 1300; // ms con el visto bueno antes de volver
 const SIN_PARPADEO = 300; // ms: si leer tarda menos, no se muestra la carga
 
 /** El logo armándose mientras se lee. Si la lectura es casi instantánea no aparece: evita un parpadeo. */
@@ -80,6 +80,9 @@ function Listo() {
       </Animated.View>
       <Texto peso="negrita" className="text-xl">
         Anotado
+      </Texto>
+      <Texto tono="suave" className="text-sm">
+        Lo verás en tu inicio de LukIA
       </Texto>
     </View>
   );
@@ -172,7 +175,7 @@ function UnaConstancia() {
                 <Aviso
                   texto={
                     sinTexto
-                      ? 'No veo una constancia en esta imagen. Si fue un pago, escribe el monto y lo anoto igual.'
+                      ? 'No pude leer una constancia en esta imagen. Si fue un pago, escribe el monto y lo anoto igual.'
                       : 'No encontré el monto. Escríbelo tú y lo anoto igual.'
                   }
                 />
@@ -204,7 +207,7 @@ function UnaConstancia() {
           )}
           {repetida === 'constancia' && <Aviso texto="Esta constancia ya está anotada." />}
           {repetida === 'aviso' && (
-            <Aviso texto="Ya tengo anotado un pago igual a esa hora. Si guardas, esta constancia lo reemplaza: no se suma dos veces." />
+            <Aviso texto="Este pago ya estaba anotado. Si guardas, se actualiza con esta constancia: no se suma dos veces." />
           )}
           <View className="flex-row items-center gap-2">
             <Lock size={16} color={c.suave} />

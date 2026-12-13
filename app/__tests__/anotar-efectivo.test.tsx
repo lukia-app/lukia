@@ -16,7 +16,7 @@ beforeEach(() => jest.clearAllMocks());
 async function escribir(frase: string) {
   await render(<AnotarEfectivo />);
   await fireEvent.changeText(screen.getByLabelText('¿Qué pagaste o te dieron?'), frase);
-  await fireEvent.press(screen.getByText('Listo'));
+  await fireEvent.press(screen.getByText('Siguiente'));
 }
 
 test('frase segura: vista previa sin servidor y Guardar guarda y sincroniza', async () => {
@@ -80,6 +80,6 @@ test('Corregir vuelve a la frase sin guardar', async () => {
   await escribir('pasaje 2');
   await fireEvent.press(screen.getByText('Corregir'));
   expect(screen.queryByText('Guardar')).toBeNull();
-  expect(screen.getByText('Listo')).toBeTruthy();
+  expect(screen.getByText('Siguiente')).toBeTruthy();
   expect(guardarMovimiento).not.toHaveBeenCalled();
 });

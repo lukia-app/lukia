@@ -54,3 +54,12 @@ test('si Gmail falla en el análisis, vuelve al paso y lo dice en vez de decir "
   expect(await screen.findByText(/No pude leer tus correos/)).toBeTruthy();
   expect(screen.queryByText('¡Listo!')).toBeNull();
 });
+
+test('sin la casilla de Gmail (o si cancela) no queda en silencio: dice qué marcar', async () => {
+  jest.mocked(permitirCorreos).mockResolvedValue(false);
+  jest.mocked(leerCorreos).mockClear();
+  await irACorreos();
+  await fireEvent.press(screen.getByText('Leer mis correos del banco'));
+  expect(await screen.findByText(/No me diste permiso/)).toBeTruthy();
+  expect(leerCorreos).not.toHaveBeenCalled();
+});

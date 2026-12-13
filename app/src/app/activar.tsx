@@ -78,8 +78,8 @@ function PasoConstancias({ seguir }: { seguir: () => void }) {
             En la constancia:
           </Texto>
         </View>
-        <Paso n={1} texto="Toca “Compartir”. También sirve una captura o el PDF del banco." />
-        <Paso n={2} texto="Elige “Anotar en LukIA” o LukIA. La primera vez puede estar en “Más”." />
+        <Paso n={1} texto="Toca el botón “Compartir” de la constancia. Si no lo ves, toma una captura y compártela desde la Galería." />
+        <Paso n={2} texto="Elige “Anotar en LukIA” o LukIA. Si no sale, toca “Más”." />
         <Paso n={3} texto="Revisa el monto y toca “Guardar”." />
       </Tarjeta>
       <View className="flex-row gap-3 rounded-2xl border border-borde bg-hero px-4 py-3.5">
@@ -91,7 +91,7 @@ function PasoConstancias({ seguir }: { seguir: () => void }) {
       <View className="flex-row gap-3 px-1">
         <Plus size={22} color={c.brillo} />
         <Texto tono="suave" className="flex-1 text-sm">
-          ¿Pagaste en efectivo? Toca el botón + y escríbelo como hablas: “menú 8 soles”.
+          ¿Pagaste en efectivo? Toca el botón + de abajo en tu inicio y escríbelo como hablas: “menú 8 soles”.
         </Texto>
       </View>
       <View className="mt-auto gap-3 pt-4">
@@ -135,12 +135,13 @@ function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; se
 
 function PasoCorreos({ seguir }: { seguir: () => void }) {
   const { c } = useTema();
-  const [error, setError] = useState(false);
+  // 'permiso': no marcó la casilla de Gmail o canceló; 'red': falló la lectura
+  const [error, setError] = useState<'permiso' | 'red' | null>(null);
   const [analisis, setAnalisis] = useState<'leyendo' | number | null>(null);
   async function permitir() {
-    setError(false);
+    setError(null);
     try {
-      if (!(await permitirCorreos())) return;
+      if (!(await permitirCorreos())) return setError('permiso');
       setAnalisis('leyendo');
       await sincronizar(); // baja lo del servidor (y quizá ya lee los correos)
       // aquí y no solo dentro de sincronizar, que se traga los errores: si Gmail falla, se avisa
@@ -150,7 +151,7 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
     } catch (e) {
       console.warn(e);
       setAnalisis(null);
-      setError(true);
+      setError('red');
     }
   }
   if (analisis !== null) return <Analisis encontrados={analisis} seguir={seguir} />;
@@ -172,10 +173,19 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
           <Texto className="flex-1 text-[15px]">Los leo en tu celular. El correo no se sube a ningún lado: solo el monto y el comercio.</Texto>
         </View>
       </Tarjeta>
-      <Texto tono="suave" className="text-sm">
-        Google te dirá que LukIA no está verificada: es porque todavía está en prueba. Toca “Continuar”.
+      <Texto className="text-[15px]">
+        Google te avisará que LukIA no está verificada: es normal, todavía está en prueba. Toca “Continuar” (o
+        “Avanzado” y luego “Ir a LukIA”) y marca la casilla de Gmail.
       </Texto>
-      {error && <Aviso texto="No pude leer tus correos. Revisa tu internet y prueba otra vez." />}
+      {error && (
+        <Aviso
+          texto={
+            error === 'permiso'
+              ? 'No me diste permiso para leer Gmail. Si quieres, prueba otra vez y marca la casilla de Gmail.'
+              : 'No pude leer tus correos. Revisa tu internet y prueba otra vez.'
+          }
+        />
+      )}
       <View className="mt-auto gap-3 pt-4">
         <Boton texto="Leer mis correos del banco" onPress={permitir} />
         <Boton variante="secundario" texto="Ahora no" onPress={seguir} />

@@ -88,7 +88,7 @@ export default function AnotarEfectivo() {
         onSubmitEditing={interpretar}
         editable={!pensando}
         maxLength={200}
-        placeholder="menu 8 lucas"
+        placeholder="menú 8 soles"
         autoFocus // se llega aquí para escribir: el teclado sale solo, sin otro toque
         autoCorrect={false}
         returnKeyType="done"
@@ -128,7 +128,7 @@ export default function AnotarEfectivo() {
           </>
         ) : (
           <Boton
-            texto={pensando ? 'Pensando…' : 'Listo'}
+            texto={pensando ? 'Pensando…' : 'Siguiente'}
             icono={pensando && <ActivityIndicator color={c['sobre-principal']} />}
             onPress={interpretar}
             desactivado={pensando || !frase.trim()}

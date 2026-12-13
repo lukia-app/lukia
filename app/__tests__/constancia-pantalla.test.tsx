@@ -47,7 +47,7 @@ test('imagen compartida: muestra lo que leyó, guarda una vez y borra la copia',
   );
   expect(await screen.findByText('Anotado')).toBeTruthy();
   const volver = jest.spyOn(BackHandler, 'exitApp').mockImplementation(() => {});
-  await act(() => new Promise((r) => setTimeout(r, 1000)));
+  await act(() => new Promise((r) => setTimeout(r, 1400)));
   expect(router.replace).toHaveBeenCalledWith('/');
   expect(volver).toHaveBeenCalled(); // vuelve a la app desde la que se compartió
   volver.mockRestore();
@@ -66,7 +66,7 @@ test('si no se puede leer, deja escribir el monto y guardar', async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.mocked(LukiaConstancias!.leerTexto).mockRejectedValue(new Error('imagen dañada'));
   await render(<Constancia />);
-  expect(await screen.findByText(/No veo una constancia en esta imagen/)).toBeTruthy();
+  expect(await screen.findByText(/No pude leer una constancia en esta imagen/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Guardar'));
   expect(guardarConstancia).not.toHaveBeenCalled();
   await fireEvent.changeText(screen.getByLabelText('¿Cuánto fue?'), '7.5');
