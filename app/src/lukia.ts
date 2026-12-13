@@ -3,7 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { calcularAlcance, type Alcance } from './alcanza';
 import { agruparCategorias, mayorCategoria } from './categorias';
 import {
-  CLAVE_CHAT, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+  CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
   inicioDelMes, totalesDelMes, totalesPorMes,
 } from './datos/db';
 import { formatearMonto } from './montos';
@@ -59,6 +59,31 @@ export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, 'si');
 export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
 export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
+
+/** Un chat anterior. `titulo`: lo primero que escribió el usuario; `fecha`: cuándo se dejó. */
+export type Chat = { id: string; titulo: string; fecha: string; mensajes: Mensaje[] };
+const MAX_CHATS = 20;
+const MAX_TITULO = 60;
+export const leerChats = () => leer<Chat[]>(CLAVE_CHATS, []);
+
+/**
+ * Deja el chat abierto entre los anteriores (si el usuario escribió algo) y abre `siguiente`, o uno nuevo si es null.
+ * Devuelve los mensajes del chat que queda abierto.
+ */
+export function cambiarDeChat(siguiente: Chat | null, ahora = new Date()): Mensaje[] {
+  const anteriores = leerChats().filter((c) => c.id !== siguiente?.id);
+  const abierto = leerChat();
+  const primero = abierto.find((m) => m.rol === 'u');
+  if (primero) {
+    // por letras y no por unidades de texto: cortar un emoji a la mitad deja un símbolo roto
+    const titulo = Array.from(primero.texto).slice(0, MAX_TITULO).join('');
+    anteriores.unshift({ id: Crypto.randomUUID(), titulo, fecha: ahora.toISOString(), mensajes: abierto });
+  }
+  Storage.setItemSync(CLAVE_CHATS, JSON.stringify(anteriores.slice(0, MAX_CHATS)));
+  const mensajes = siguiente?.mensajes ?? [];
+  guardarChat(mensajes);
+  return mensajes;
+}
 
 export const nuevoMensaje = (rol: Mensaje['rol'], texto: string): Mensaje => ({ id: Crypto.randomUUID(), rol, texto });
 

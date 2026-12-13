@@ -86,6 +86,7 @@ export const CLAVE_ANALISIS = 'correos:analisis'; // 'si' tras leer los correos 
 export const CLAVE_PERFIL = 'lukia:perfil';
 export const CLAVE_PLANES = 'lukia:planes';
 export const CLAVE_CHAT = 'lukia:chat';
+export const CLAVE_CHATS = 'lukia:chats'; // los chats anteriores; el abierto va en CLAVE_CHAT
 export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
 
 /**
@@ -119,7 +120,7 @@ export function db(): SQLiteDatabase {
   return abierta;
 }
 
-const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar';
+const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar, huella';
 
 export function listarMovimientos(limite = 500): Movimiento[] {
   return db().getAllSync<Movimiento>(
@@ -439,6 +440,7 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_PERFIL);
   Storage.removeItemSync(CLAVE_PLANES);
   Storage.removeItemSync(CLAVE_CHAT);
+  Storage.removeItemSync(CLAVE_CHATS);
   Storage.removeItemSync(CLAVE_CONOCIDA);
   Storage.removeItemSync(CLAVE_USUARIO);
 }

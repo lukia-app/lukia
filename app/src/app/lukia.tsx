@@ -1,28 +1,31 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { ArrowLeft, ArrowUp, AudioLines, Mic, Paperclip, Square, X } from 'lucide-react-native';
+import { ArrowLeft, ArrowUp, AudioLines, History, Mic, Paperclip, Square, X } from 'lucide-react-native';
 import { Aviso, Boton, Chip } from '../componentes/base';
 import { Esperando } from '../componentes/Esperando';
+import { HojaInferior } from '../componentes/HojaInferior';
 import { TarjetaBalance } from '../componentes/TarjetaBalance';
 import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import {
-  contextoDeHoy, faltaContar, guardarChat, leerChat, leerPerfil, leerPlanes, marcarConocida, nuevoMensaje, paraEnviar,
-  pasosDeEspera, respuestaDeLukia,
-  type Accion, type Mensaje,
+  cambiarDeChat, contextoDeHoy, faltaContar, guardarChat, leerChat, leerChats, leerPerfil, leerPlanes, marcarConocida,
+  nuevoMensaje, paraEnviar, pasosDeEspera, respuestaDeLukia,
+  type Accion, type Chat, type Mensaje,
 } from '../lukia';
+import { FECHA_LARGA } from '../movimientos';
 import { leerSaldo } from '../datos/db';
 import { api, ErrorServidor } from '../sesion';
 import { useTema } from '../tema';
 
 const SALUDO =
   '¡Hola! Soy Lukia, tu amiga para la plata. Te hago unas preguntitas para ayudarte mejor. ¿Cuánta plata tienes hoy, más o menos? Súmale lo de Yape, tus tarjetas y el efectivo.';
+const OTRO_CHAT = '¡Hola de nuevo! ¿En qué te ayudo?';
 const MAX_MENSAJE = 600; // tope del servidor; el dictado no pasa por el maxLength de la caja
 const SUGERENCIAS = ['¿En qué gasto más?', '¿Llego a fin de mes?', 'Ármame un plan de ahorro', 'Dame mi balance del mes'];
 const MAX_ARCHIVO = 7_000_000; // bytes: en base64 crece un tercio y el servidor acepta 10 MB
@@ -106,6 +109,29 @@ export default function Lukia() {
   const voz = useRef<string | null | undefined>(undefined); // null: no hay voz de hombre
   const lista = useRef<FlatList<Mensaje>>(null);
   const dictado = useRef(''); // lo último que entendió el micrófono
+  const [chats, setChats] = useState<Chat[] | null>(null); // null: la hoja de chats está cerrada
+  const [borrando, setBorrando] = useState(false);
+
+  /** Abre un chat anterior, o uno nuevo si es null; el abierto queda guardado. */
+  function abrirChat(siguiente: Chat | null) {
+    const m = cambiarDeChat(siguiente);
+    setMensajes(m.length ? m : [nuevoMensaje('l', OTRO_CHAT)]);
+    setAviso(null);
+    setChats(null);
+  }
+
+  function borrarChat() {
+    guardarChat([]);
+    setMensajes([nuevoMensaje('l', OTRO_CHAT)]);
+    setAviso(null);
+    setBorrando(false);
+    setChats(null);
+  }
+
+  function cerrarChats() {
+    setChats(null);
+    setBorrando(false);
+  }
 
   /** Manda el mensaje y devuelve lo que respondió Lukia (null si falló). */
   async function enviar(escrito: string, archivo?: Mensaje['archivo']): Promise<string | null> {
@@ -304,6 +330,20 @@ export default function Lukia() {
               <AudioLines size={22} color={c.brillo} />
             </Pressable>
           )}
+          {!inicio && !conversando && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Chats: nuevo, borrar o ver los anteriores"
+              accessibilityState={{ disabled: ocupada }}
+              onPress={() => setChats(leerChats())}
+              // con una respuesta en camino, cambiar de chat la guardaría en el otro
+              disabled={ocupada}
+              className="h-12 w-12 items-center justify-center rounded-full bg-alta"
+              style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }, ocupada && { opacity: 0.5 }]}
+            >
+              <History size={22} color={c.brillo} />
+            </Pressable>
+          )}
           {inicio && (
             <Pressable accessibilityRole="button" onPress={irAlInicio} className="min-h-12 justify-center px-3">
               <Texto tono="brillo" peso="semi" className="text-[15px]">
@@ -464,6 +504,54 @@ export default function Lukia() {
           )}
         </View>
       </KeyboardAvoidingView>
+
+      <HojaInferior visible={chats !== null} onCerrar={cerrarChats}>
+        {borrando ? (
+          <>
+            <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+              ¿Borrar este chat?
+            </Texto>
+            <Texto tono="suave" className="text-sm leading-5">
+              Se borra la conversación. Tus planes y lo que Lukia sabe de ti se quedan. No se puede deshacer.
+            </Texto>
+            <Boton texto="Sí, borrar" onPress={borrarChat} />
+            <Boton variante="secundario" texto="Cancelar" onPress={() => setBorrando(false)} />
+          </>
+        ) : (
+          <>
+            <Texto peso="negrita" className="text-lg" accessibilityRole="header">
+              Chats
+            </Texto>
+            <Boton texto="Nuevo chat" onPress={() => abrirChat(null)} />
+            <Boton variante="secundario" texto="Borrar chat" onPress={() => setBorrando(true)} />
+            {!!chats?.length && (
+              <>
+                <Texto tono="suave" peso="semi" className="text-sm">
+                  Anteriores
+                </Texto>
+                <ScrollView style={{ maxHeight: 280 }} contentContainerClassName="gap-2">
+                  {chats.map((ch) => (
+                    <Pressable
+                      key={ch.id}
+                      accessibilityRole="button"
+                      accessibilityHint="Abre esta conversación"
+                      onPress={() => abrirChat(ch)}
+                      className="min-h-12 justify-center rounded-2xl border border-borde bg-tarjeta px-3 py-2"
+                    >
+                      <Texto peso="semi" className="text-[15px]" numberOfLines={1}>
+                        {ch.titulo}
+                      </Texto>
+                      <Texto tono="suave" className="text-[13px]">
+                        {FECHA_LARGA.format(new Date(ch.fecha))}
+                      </Texto>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+          </>
+        )}
+      </HojaInferior>
     </SafeAreaView>
   );
 }

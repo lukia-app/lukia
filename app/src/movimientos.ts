@@ -1,3 +1,5 @@
+import { APPS } from './avisos';
+
 // Mismos campos que en el servidor (mapa, sección 6), más los que solo viven en el celular.
 export type Movimiento = {
   id: string;
@@ -12,6 +14,8 @@ export type Movimiento = {
   contraparte: string | null;
   fecha: string; // ISO en UTC
   por_revisar: number; // 0 o 1, como lo guarda SQLite
+  /** `<app>:<hash>`; la app es el paquete del aviso o `gmail.<dominio>` del correo. */
+  huella?: string | null;
 };
 
 // Crear un Intl.DateTimeFormat es caro en Hermes: se crean una vez.
@@ -56,9 +60,8 @@ export function agruparPorDia(movimientos: Movimiento[], hoy = new Date()): Dia[
   return [...dias.values()];
 }
 
-/** Lo que se muestra en grande en la fila: comercio, persona o nota, en ese orden. */
+/** El detalle del movimiento: comercio, persona o nota, en ese orden. */
 export function nombreDeMovimiento(m: Movimiento): string {
-  if (m.por_revisar) return '¿En qué fue esto?';
   return m.comercio ?? m.contraparte ?? m.nota ?? m.categoria;
 }
 
@@ -66,7 +69,26 @@ export const METODOS: Record<Movimiento['metodo'], string> = {
   yape: 'Yape', plin: 'Plin', tarjeta: 'Tarjeta', efectivo: 'Efectivo', otro: 'Otro',
 };
 
+// los dominios de `DOMINIOS` en datos/correos.ts
+const BANCOS_DE_CORREO: [RegExp, string][] = [
+  [/(^|\.)yape\./, 'Yape'], [/bcp\./, 'BCP'], [/(^|\.)scotiabank\./, 'Scotiabank'],
+  [/(^|\.)interbank\./, 'Interbank'], [/(^|\.)bbva\./, 'BBVA'], [/(^|\.)banbif\./, 'BanBif'],
+  [/(^|\.)bn\.com\.pe$/, 'Banco de la Nación'],
+];
+
+/**
+ * El banco o la app de donde vino: sale de la huella. Los correos de antes del 12/12 (`gmail:`) no guardaban el
+ * banco, así que esos y lo anotado a mano muestran el método.
+ */
+export function origenDeMovimiento(m: Movimiento): string {
+  const app = m.huella?.split(':')[0] ?? '';
+  const dominio = app.startsWith('gmail.') ? app.slice(6) : null;
+  const nombre = dominio
+    ? BANCOS_DE_CORREO.find(([r]) => r.test(dominio))?.[1]
+    : APPS.find((a) => a.paquete === app)?.nombre;
+  return nombre ?? METODOS[m.metodo];
+}
+
 export function detalleDeMovimiento(m: Movimiento): string {
-  const hora = HORA.format(new Date(m.fecha));
-  return [m.por_revisar ? 'Por revisar' : m.categoria, METODOS[m.metodo], hora].join(' · ');
+  return `${nombreDeMovimiento(m)} · ${HORA.format(new Date(m.fecha))}`;
 }
