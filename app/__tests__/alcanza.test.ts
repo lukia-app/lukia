@@ -86,3 +86,10 @@ test('con saldo justo hasta fin de mes también va bien, igual que sin saldo', (
   const r = calcularAlcance(datos({ gastoReciente: 28_000, saldo: { centimos: 44_000, entradas: 0, salidas: 0 } }));
   expect(r.estado).toBe('bien');
 });
+
+test('sin saldo ni ingresos no alarma: pide el saldo', () => {
+  const r = calcularAlcance(datos({ gastoReciente: 1550, mes: { entradas: 0, salidas: 1550 } }));
+  expect(r.estado).toBe('empezando');
+  expect(r.sobrante).toBeNull();
+  expect(r.mensaje).toBe('Para saber si te alcanza, dime cuánta plata tienes hoy.');
+});

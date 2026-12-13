@@ -68,6 +68,10 @@ export function calcularAlcance({ hoy, gastoReciente, primerMovimiento, mes, sal
   if (!primerMovimiento) {
     return { ...base, estado: 'empezando', mensaje: 'Con tus primeros pagos anotados, aquí te digo si te alcanza hasta fin de mes.' };
   }
+  // sin saldo ni ingresos anotados no se sabe con qué plata cuenta: decir "te faltarían" sería inventar
+  if (mes.entradas === 0) {
+    return { ...base, estado: 'empezando', mensaje: 'Para saber si te alcanza, dime cuánta plata tienes hoy.' };
+  }
   const sobrante = mes.entradas - mes.salidas - ritmo * diasQueFaltan;
   return sobrante >= 0
     ? { ...base, sobrante, estado: 'bien', mensaje: `Vas bien: te sobrarían ${formatearMonto(sobrante)} a fin de mes.` }
