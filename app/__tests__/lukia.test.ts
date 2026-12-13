@@ -230,11 +230,11 @@ test('borrar un chat borra los planes que Lukia armó en él, y solo esos', () =
 test('olvidar borra solo lo que el usuario pidió', () => {
   const { borrarSaldo } = jest.requireMock('../src/datos/db');
   respuestaDeLukia('ok', [{ tipo: 'perfil', ingreso: 60_000, ahorro: 10_000, meta: 'laptop' }]);
-  respuestaDeLukia('ok', [{ tipo: 'plan', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: null }]);
+  respuestaDeLukia('ok', [{ tipo: 'plan', nombre: 'Laptop nueva', meta: 120_000, semanal: 4000, recorte: null }]);
   respuestaDeLukia('ok', [{ tipo: 'plan', nombre: 'Viaje', meta: 50_000, semanal: 2000, recorte: null }]);
   const m = respuestaDeLukia('Listo', [
     { tipo: 'olvidar', que: 'ingreso' },
-    { tipo: 'olvidar', que: 'plan', plan: 'laptop' },
+    { tipo: 'olvidar', que: 'plan', plan: 'laptop' }, // lo nombra a su modo
     { tipo: 'olvidar', que: 'saldo' },
   ]);
   expect(m.plan).toBeUndefined(); // olvidar no se dibuja como plan

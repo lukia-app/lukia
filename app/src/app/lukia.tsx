@@ -108,6 +108,8 @@ export default function Lukia() {
   const voz = useRef<string | null | undefined>(undefined); // null: no hay voz de hombre
   const lista = useRef<FlatList<Mensaje>>(null);
   const dictado = useRef(''); // lo último que entendió el micrófono
+  // los eventos del micrófono llegan a todas las pantallas abiertas: aquí solo los que empezó el chat
+  const mio = useRef(false);
   const [cajon, setCajon] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
 
@@ -249,19 +251,24 @@ export default function Lukia() {
       const permiso = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permiso.granted) return setAviso('Para hablarme, dale permiso al micrófono en los ajustes del celular.');
       dictado.current = '';
+      mio.current = true;
       ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true });
     } catch (e) {
+      mio.current = false;
       console.warn('lukia: micrófono', e);
       setAviso('No pude usar el micrófono. Escríbeme mejor.');
     }
   }
 
-  useSpeechRecognitionEvent('start', () => setEscuchando(true));
+  useSpeechRecognitionEvent('start', () => mio.current && setEscuchando(true));
   useSpeechRecognitionEvent('result', (e) => {
+    if (!mio.current) return;
     dictado.current = e.results[0]?.transcript ?? '';
     setTexto(dictado.current);
   });
   useSpeechRecognitionEvent('end', () => {
+    if (!mio.current) return;
+    mio.current = false;
     setEscuchando(false);
     // al terminar de hablar se manda solo; en modo conversación, Lukia responde en voz alta
     if (dictado.current)
@@ -271,7 +278,7 @@ export default function Lukia() {
     dictado.current = '';
   });
   useSpeechRecognitionEvent('error', (e) => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    if (!mio.current || e.error === 'no-speech' || e.error === 'aborted') return;
     setAviso('No pude escucharte. Prueba otra vez o escríbeme.');
   });
 
@@ -312,12 +319,12 @@ export default function Lukia() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Chats: historial y nuevo chat"
-              accessibilityState={{ disabled: ocupada }}
+              accessibilityState={{ disabled: ocupada || escuchando }}
               onPress={abrirCajon}
-              // con una respuesta en camino, cambiar de chat la guardaría en el otro
-              disabled={ocupada}
+              // con una respuesta en camino (o un dictado que la va a pedir), cambiar de chat la guardaría en el otro
+              disabled={ocupada || escuchando}
               className="-ml-2 h-12 w-12 items-center justify-center"
-              style={ocupada && { opacity: 0.5 }}
+              style={(ocupada || escuchando) && { opacity: 0.5 }}
             >
               <Menu size={24} color={c.texto} />
             </Pressable>

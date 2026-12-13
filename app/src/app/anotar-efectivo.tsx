@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
@@ -30,6 +30,15 @@ export default function AnotarEfectivo() {
   const guardado = useRef(false); // un doble toque en Guardar no debe anotarlo dos veces
   const [escuchando, setEscuchando] = useState(false);
   const dictado = useRef(''); // lo último que entendió el micrófono
+  // los eventos del micrófono llegan a todas las pantallas abiertas (el chat de Lukia también escucha):
+  // esta solo atiende lo que empezó ella, y deja de escuchar al cerrarse
+  const mio = useRef(false);
+  useEffect(
+    () => () => {
+      if (mio.current) ExpoSpeechRecognitionModule.abort();
+    },
+    [],
+  );
 
   // Un gasto por frase: primero el lector del celular; si duda, la IA; si la IA no responde, lo que se pudo leer.
   async function interpretar(escrito = frase) {
@@ -70,25 +79,30 @@ export default function AnotarEfectivo() {
       const permiso = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permiso.granted) return setError('Para dictarlo, dale permiso al micrófono en los ajustes del celular.');
       dictado.current = '';
+      mio.current = true;
       ExpoSpeechRecognitionModule.start({ lang: 'es-PE', interimResults: true });
     } catch (e) {
+      mio.current = false;
       console.warn('anotar: micrófono', e);
       setError('No pude usar el micrófono. Escríbelo mejor.');
     }
   }
 
-  useSpeechRecognitionEvent('start', () => setEscuchando(true));
+  useSpeechRecognitionEvent('start', () => mio.current && setEscuchando(true));
   useSpeechRecognitionEvent('result', (e) => {
+    if (!mio.current) return;
     dictado.current = e.results[0]?.transcript ?? '';
     cambiarFrase(dictado.current);
   });
   useSpeechRecognitionEvent('end', () => {
+    if (!mio.current) return;
+    mio.current = false;
     setEscuchando(false);
     if (dictado.current) interpretar(dictado.current);
     dictado.current = '';
   });
   useSpeechRecognitionEvent('error', (e) => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    if (!mio.current || e.error === 'no-speech' || e.error === 'aborted') return;
     setError('No pude escucharte. Prueba otra vez o escríbelo.');
   });
 

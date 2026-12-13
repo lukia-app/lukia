@@ -115,3 +115,14 @@ test('sin permiso del micrófono lo dice', async () => {
   expect(await screen.findByText(/dale permiso al micrófono/)).toBeTruthy();
   expect(ExpoSpeechRecognitionModule.start).not.toHaveBeenCalled();
 });
+
+test('no atiende un dictado que empezó otra pantalla (el chat de Lukia)', async () => {
+  await render(<AnotarEfectivo />);
+  await act(async () => {
+    mockOyentes.start({});
+    mockOyentes.result({ results: [{ transcript: 'hola lukia' }] });
+    mockOyentes.end({});
+  });
+  expect(screen.queryByDisplayValue('hola lukia')).toBeNull();
+  expect(screen.getByLabelText('Dictar con el micrófono')).toBeTruthy();
+});

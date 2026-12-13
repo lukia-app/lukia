@@ -68,8 +68,15 @@ function olvidar({ que, plan }: Extract<Accion, { tipo: 'olvidar' }>) {
   if (que === 'saldo') return borrarSaldo();
   if (que === 'planes') return guardarPlanes([]);
   if (que === 'plan') {
-    const nombre = plan?.toLowerCase();
-    return guardarPlanes(leerPlanes().filter((p) => p.nombre.toLowerCase() !== nombre));
+    // el usuario lo nombra a su modo: "laptop" es el plan "Laptop nueva"
+    const nombre = plan?.trim().toLowerCase();
+    if (!nombre) return;
+    return guardarPlanes(
+      leerPlanes().filter((p) => {
+        const suyo = p.nombre.toLowerCase();
+        return !suyo.includes(nombre) && !nombre.includes(suyo);
+      }),
+    );
   }
   const { [que]: _, ...resto } = leerPerfil();
   Storage.setItemSync(CLAVE_PERFIL, JSON.stringify(resto));

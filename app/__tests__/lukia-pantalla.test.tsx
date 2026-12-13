@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
@@ -162,7 +162,9 @@ test('modo conversación: Lukia responde en voz alta y vuelve a escuchar', async
 
 test('un dictado larguísimo se corta al tope del servidor', async () => {
   jest.mocked(api).mockResolvedValue({ texto: 'Ok', acciones: [] });
+  jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValue({ granted: true } as never);
   await render(<Lukia />);
+  await fireEvent.press(screen.getByLabelText('Hablarle a Lukia'));
   mockOyentes.result({ results: [{ transcript: 'a'.repeat(700) }] });
   mockOyentes.end({});
   await screen.findByText('Ok');
@@ -249,4 +251,12 @@ test('en la primera conversación no hay botón de chats', async () => {
   jest.mocked(useLocalSearchParams).mockReturnValue({ inicio: '1' });
   await render(<Lukia />);
   expect(screen.queryByLabelText(/^Chats/)).toBeNull();
+});
+
+test('mientras escucha, el menú de chats no se abre', async () => {
+  jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValue({ granted: true } as never);
+  await render(<Lukia />);
+  await fireEvent.press(screen.getByLabelText('Hablarle a Lukia'));
+  await act(async () => mockOyentes.start({}));
+  expect(screen.getByLabelText(/^Chats/)).toBeDisabled();
 });

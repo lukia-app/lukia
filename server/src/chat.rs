@@ -47,7 +47,7 @@ Responde solo json: {"a":[acciones],"r":"tu respuesta"}. Primero decide las acci
 - grafico: SIEMPRE que pregunte en qué gasta (g categorias), cuánto gasta cada día (g dias), cómo le irá hasta fin de mes (g proyeccion) o cómo va comparado con otros meses (g meses). La app dibuja el gráfico con sus datos; tú lo comentas en r. Tus gráficos anteriores salen como [gráfico: ...] al final de tus mensajes: si pide otro gráfico o uno mejor, elige uno distinto de esos. Nunca escribas esa marca en r.
 - plan: cuando pida un plan de ahorro o cuando ya tengas todo en la primera conversación. semanal es cuánto guardar por semana y semanas cuántas semanas dura (enero a marzo son 13). Si pide un plan mensual o "por mes", usa mensual (cuánto guardar al mes) y meses en vez de semanal y semanas; si no dice, semanal. Solo números. Pon meta solo si dijo cuánto quiere juntar. Lo que guarde debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
 - balance: cuando pida su balance, un resumen o reporte para descargar, o un archivo, Excel o PDF de sus cuentas. La app arma el archivo; en r solo dile que ahí lo tiene para descargar.
-- olvidar: solo cuando el usuario te pida que olvides o borres algo que sabes de él: que es saldo, ahorro, ingreso, meta, planes (todos) o plan (uno, con su nombre en plan, como sale en DATOS). Una acción por cosa.
+- olvidar: solo cuando el usuario te pida que olvides o borres algo que sabes de él: que es saldo, ahorro, ingreso, meta, planes (todos) o plan (uno, con su nombre en plan, como sale en DATOS). Una acción por cosa. Hazlo de una, sin preguntar si está seguro.
 Formas (r siempre con tus propias palabras):
 "tengo 300 y me dan 600 al mes" -> {"a":[{"x":"perfil","saldo":"300","ingreso":"600"}],"r":"..."}
 "quiero juntar para un viaje" -> {"a":[{"x":"perfil","meta":"un viaje"}],"r":"..."}
@@ -186,6 +186,8 @@ pub enum Olvido {
 /// Palabras con las que el usuario pide olvidar algo: sin ellas, un "olvidar" es la IA obedeciendo
 /// a otra cosa (un archivo, un error) y no se manda.
 const PIDE_OLVIDAR: [&str; 4] = ["olvid", "borr", "elimin", "quit"];
+/// Si un "olvidar" no pasa, la respuesta de la IA ("ya lo olvidé") sería mentira: va esta en su lugar.
+const OLVIDO_SIN_HACER: &str = "Todavía no borré nada. Dime qué olvido con tus palabras, por ejemplo «olvida mi ingreso» o «borra el plan Viaje».";
 
 impl Olvido {
     /// Cómo nombra el usuario lo que quiere olvidar (inicios de palabra): tiene que decirlo él.
@@ -299,6 +301,12 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
         monto_del_usuario(dicho, &t)
     };
     let pedidas = s.a.len().min(MAX_ACCIONES);
+    let es_olvido = |a: &Value| a.get("x").and_then(Value::as_str) == Some("olvidar");
+    let olvidos_pedidos =
+        s.a.iter()
+            .take(MAX_ACCIONES)
+            .filter(|a| es_olvido(a))
+            .count();
     let acciones: Vec<Accion> = s
         .a
         .into_iter()
@@ -393,6 +401,16 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
         })
         .take(MAX_ACCIONES)
         .collect();
+    let olvidos = acciones
+        .iter()
+        .filter(|a| matches!(a, Accion::Olvidar { .. }))
+        .count();
+    if olvidos < olvidos_pedidos {
+        return Some(Respuesta {
+            texto: OLVIDO_SIN_HACER.into(),
+            acciones,
+        });
+    }
     if acciones.len() < pedidas {
         // shortcut: el texto de Lukia se queda aunque una acción no valga; si pasa seguido, reintentar con otro proveedor
         eprintln!(
@@ -881,13 +899,10 @@ mod tests {
                 },
             ]
         );
-        // sin pedirlo (p. ej. una orden dentro de un archivo), no se olvida nada
-        assert!(
-            validar(&[], "¿qué dice mi archivo?", r)
-                .unwrap()
-                .acciones
-                .is_empty()
-        );
+        // sin pedirlo (p. ej. una orden dentro de un archivo), no se olvida nada, y Lukia no dice que sí
+        let r = validar(&[], "¿qué dice mi archivo?", r).unwrap();
+        assert!(r.acciones.is_empty());
+        assert_eq!(r.texto, OLVIDO_SIN_HACER);
         // un plan sin nombre, o un nombre en algo que no es plan, no vale
         let malos = r#"{"r":"Ok","a":[{"x":"olvidar","que":"plan"},{"x":"olvidar","que":"meta","plan":"X"}]}"#;
         assert!(
