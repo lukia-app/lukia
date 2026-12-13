@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
-import { BatteryMedium, Check, Lock, Mail, Share2, X } from 'lucide-react-native';
+import { BatteryMedium, Check, Lock, Mail, Plus, Share2, X } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Etiqueta, Pantalla, Tarjeta, Titulo } from '../componentes/base';
 import { Esperando } from '../componentes/Esperando';
@@ -78,14 +78,20 @@ function PasoConstancias({ seguir }: { seguir: () => void }) {
             En la constancia:
           </Texto>
         </View>
-        <Paso n={1} texto="Toca “Compartir”. También sirve una captura de pantalla." />
-        <Paso n={2} texto="Elige LukIA en la lista de apps." />
+        <Paso n={1} texto="Toca “Compartir”. También sirve una captura o el PDF del banco." />
+        <Paso n={2} texto="Elige “Anotar en LukIA” o LukIA en la lista." />
         <Paso n={3} texto="Revisa el monto y toca “Guardar”." />
       </Tarjeta>
       <View className="flex-row gap-3 rounded-2xl border border-borde bg-hero px-4 py-3.5">
         <Lock size={24} color={c.brillo} />
         <Texto className="flex-1 text-sm">
           La imagen se lee en tu celular, sin internet. Ni ella ni los nombres de personas se suben.
+        </Texto>
+      </View>
+      <View className="flex-row gap-3 px-1">
+        <Plus size={22} color={c.brillo} />
+        <Texto tono="suave" className="flex-1 text-sm">
+          ¿Pagaste en efectivo? Toca el botón + y escríbelo como hablas: “menú 8 soles”.
         </Texto>
       </View>
       <View className="mt-auto gap-3 pt-4">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { Bell, Share2, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
@@ -8,6 +8,8 @@ import { Logo } from '../componentes/LogoLukia';
 import { Texto } from '../componentes/Texto';
 import { entrarConGoogle, SinGooglePlay } from '../sesion';
 import { useTema } from '../tema';
+
+const POLITICA = 'https://lukia-app.github.io/lukia/privacidad.html';
 
 const PUNTOS: [LucideIcon, string][] = [
   LukiaNotificaciones
@@ -79,7 +81,16 @@ export default function Bienvenida() {
           }
         />
         <Texto tono="suave" className="text-center text-[13px]">
-          Al continuar aceptas la política de privacidad.
+          Al continuar aceptas la{' '}
+          <Texto
+            tono="brillo"
+            className="text-[13px] underline"
+            accessibilityRole="link"
+            onPress={() => Linking.openURL(POLITICA)}
+          >
+            política de privacidad
+          </Texto>
+          .
         </Texto>
       </View>
     </Pantalla>

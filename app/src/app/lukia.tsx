@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -278,6 +278,13 @@ export default function Lukia() {
     marcarConocida(); // terminó o saltó la primera conversación: no se abre sola otra vez
     router.replace('/(tabs)');
   }
+
+  // en la primera conversación, el botón atrás es "Saltar": si no, salía de LukIA y la conversación volvía a abrirse sola
+  useEffect(() => {
+    if (!inicio) return;
+    const s = BackHandler.addEventListener('hardwareBackPress', () => (irAlInicio(), true));
+    return () => s.remove();
+  }, [inicio]);
 
   // la primera conversación termina cuando Lukia ya tiene todo (y arma el plan);
   // perfil, saldo y planes solo cambian con una respuesta, que también cambia `mensajes`

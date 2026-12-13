@@ -1,6 +1,6 @@
 import '../../global.css';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -43,6 +43,14 @@ export default function Raiz() {
   useEffect(() => {
     if (lista) SplashScreen.hideAsync();
   }, [lista]);
+
+  // Android vuelve a crear la pantalla al reabrir LukIA tras el botón atrás y React olvida el tema elegido:
+  // con el celular en modo noche se veía la app oscura con la barra de abajo clara. Se reaplica al montar y al volver.
+  useEffect(() => {
+    aplicarTemaGuardado();
+    const s = AppState.addEventListener('change', (estado) => estado === 'active' && aplicarTemaGuardado());
+    return () => s.remove();
+  }, []);
 
   if (!lista) return null;
   return (
