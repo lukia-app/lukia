@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
@@ -63,14 +63,19 @@ export default function Movimientos() {
     setCategoria(m.por_revisar ? '' : m.categoria);
   }
 
-  // desde Inicio, tocar un movimiento lo abre aquí directo (no solo la lista)
+  // desde Inicio, tocar un movimiento lo abre aquí directo (no solo la lista).
+  // Se ajusta al cambiar el parámetro, durante el render (patrón de React, sin efecto).
   const { ver } = useLocalSearchParams<{ ver?: string }>();
-  useEffect(() => {
+  const [visto, setVisto] = useState<string>();
+  if (ver !== visto) {
+    setVisto(ver);
     const m = ver ? listarMovimientos().find((x) => x.id === ver) : undefined;
-    if (!m) return;
-    abrir(m);
-    router.setParams({ ver: undefined }); // volver a la pestaña no lo reabre
-  }, [ver]);
+    if (m) abrir(m);
+  }
+  function cerrar() {
+    setAbierto(null);
+    if (ver) router.setParams({ ver: undefined }); // así, tocar el mismo otra vez desde Inicio lo vuelve a abrir
+  }
 
   function guardar() {
     if (abierto && categoria) {
@@ -78,7 +83,7 @@ export default function Movimientos() {
       setTodos((lista) => lista.map((m) => (m.id === abierto.id ? { ...m, categoria, por_revisar: 0 } : m)));
       sincronizar();
     }
-    setAbierto(null);
+    cerrar();
   }
 
   // para lo que la lectura automática leyó mal (publicidad, pagos de otra cuenta)
@@ -89,7 +94,7 @@ export default function Movimientos() {
       setTodos((lista) => lista.filter((m) => m.id !== abierto.id));
       sincronizar();
     }
-    setAbierto(null);
+    cerrar();
   }
 
   // al cambiar de filtro se deja de seleccionar: no se borra lo que ya no se ve
@@ -198,7 +203,7 @@ export default function Movimientos() {
         </View>
       ))}
 
-      <HojaInferior visible={!!abierto} onCerrar={() => setAbierto(null)}>
+      <HojaInferior visible={!!abierto} onCerrar={cerrar}>
         {abierto && (
           <>
             <View className="flex-row items-center gap-3">
