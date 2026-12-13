@@ -1,0 +1,1055 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fonttools", "brotli", "uharfbuzz", "scipy", "numpy"]
+# ///
+"""Genera los paneles animados del README.
+
+    uv run docs/readme/generar.py            # todos
+    uv run docs/readme/generar.py portada    # solo los que empiezan así
+    node docs/readme/revisar.mjs             # comprueba que ningún bucle salte
+
+Cada función dibuja un panel para un tema y un ancho. `ancho` va a 838 px, lo que mide la columna del
+README en una computadora; `angosto` es la versión de celular.
+
+Licencias: Plus Jakarta Sans y JetBrains Mono, OFL (fuentes/OFL.txt); logos de Simple Icons, CC0; íconos de Lucide, ISC.
+Las marcas son de sus dueños.
+"""
+import math
+import random
+import sys
+import xml.dom.minidom
+from functools import cache
+
+import numpy as np
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from scipy.optimize import linear_sum_assignment
+
+from lienzo import (AQUI, ESTRELLA, FUENTES, LOGO_PUNTOS, RAIZ, VAIVEN, Lienzo, ancho, caja, circulo, estrella, g, icono,
+                    imagen, linea, logo, marca, medio, n, parrafo, texto)
+
+SVG = AQUI / 'svg'
+PANELES = {}
+
+
+def panel(nombre, anchos=('ancho', 'angosto'), temas=('oscuro', 'claro')):
+    def guardar(f):
+        PANELES[nombre] = (f, anchos, temas)
+        return f
+    return guardar
+
+
+# ---------- piezas que se repiten ----------
+
+def telefono(T, x, y, w, h, dentro, r=34):
+    """Celular con marco fino. `dentro` se dibuja desde la esquina de la pantalla."""
+    return (caja(x - 7, y - 7, w + 14, h + 14, r + 7, T['cuerpo'], T['borde'])
+            + caja(x, y, w, h, r, T['fondo']) + g(dentro, x, y) + caja(x + w / 2 - 22, y + 9, 44, 12, 6, T['cuerpo']))
+
+
+def pastilla(T, t, x, y, tam=12.5, color=None, fondo=None, peso=700, alto=26, ico=None, borde=True, ancla='i'):
+    """Etiqueta redondeada. Devuelve (dibujo, ancho)."""
+    w = ancho(t, tam, peso) + 24 + (tam + 6 if ico else 0)
+    x -= {'i': 0, 'c': w / 2, 'd': w}[ancla]
+    color = color or T['suave']
+    d = caja(x, y, w, alto, alto / 2, fondo or T['alta'], T['borde'] if borde else None)
+    if ico:
+        d += icono(ico, x + 12 + tam / 2, y + alto / 2, tam + 2, color, 2.2)
+    return d + texto(t, x + 12 + (tam + 6 if ico else 0), y + alto / 2 + tam * .36, tam, color, peso), w
+
+
+# ---------- 1. portada ----------
+
+def _poligonos(glifo, fuente):
+    """Contornos del glifo como listas de puntos (las curvas se parten en ocho)."""
+    pluma = DecomposingRecordingPen(fuente.glifos)
+    fuente.glifos[glifo].draw(pluma)
+    formas, p = [], None
+    for orden, a in pluma.value:
+        if orden == 'moveTo':
+            formas.append([a[0]])
+        elif orden == 'lineTo':
+            formas[-1].append(a[0])
+        elif orden == 'qCurveTo':
+            puntos = list(a)
+            for i in range(len(puntos) - 1):
+                c = puntos[i]
+                f = puntos[i + 1] if i == len(puntos) - 2 else tuple((u + v) / 2 for u, v in zip(puntos[i], puntos[i + 1]))
+                for k in range(1, 9):
+                    t = k / 8
+                    formas[-1].append(tuple((1 - t) ** 2 * u + 2 * t * (1 - t) * v + t * t * w for u, v, w in zip(p, c, f)))
+                p = f
+        p = formas[-1][-1]
+    return formas
+
+
+def _adentro(x, y, formas):
+    dentro = False
+    for f in formas:
+        for (x1, y1), (x2, y2) in zip(f, f[1:] + f[:1]):
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                dentro = not dentro
+    return dentro
+
+
+def _rellenar(formas, cuantos, azar):
+    """`cuantos` puntos parejos, en panal, dentro de las formas."""
+    xs, ys = [p[0] for f in formas for p in f], [p[1] for f in formas for p in f]
+    paso = math.sqrt((max(xs) - min(xs)) * (max(ys) - min(ys)) / cuantos)
+    while True:
+        puntos, fila, y = [], 0, min(ys)
+        while y <= max(ys):
+            x = min(xs) + (paso / 2 if fila % 2 else 0)
+            while x <= max(xs):
+                if _adentro(x, y, formas):
+                    puntos.append((x, y))
+                x += paso
+            y += paso * .866
+            fila += 1
+        if len(puntos) >= cuantos:
+            return azar.sample(puntos, cuantos)
+        paso *= .985
+
+
+def _recorrer(tramos, cuantos):
+    """`cuantos` puntos a la misma distancia a lo largo de varias líneas."""
+    segmentos = [(a, b) for t in tramos for a, b in zip(t, t[1:])]
+    largos = [math.dist(a, b) for a, b in segmentos]
+    puntos, i, pasado = [], 0, 0
+    for k in range(cuantos):
+        d = (k + .5) * sum(largos) / cuantos
+        while d > pasado + largos[i]:
+            pasado += largos[i]
+            i += 1
+        t = (d - pasado) / largos[i]
+        (x1, y1), (x2, y2) = segmentos[i]
+        puntos.append((x1 + (x2 - x1) * t, y1 + (y2 - y1) * t))
+    return puntos
+
+
+def _marco(w, h, r):
+    """Rectángulo redondeado centrado en 0, 0, como línea."""
+    p = []
+    for cx, cy, desde in ((w / 2 - r, -h / 2 + r, -90), (w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180)):
+        p += [(cx + r * math.cos(math.radians(desde + a)), cy + r * math.sin(math.radians(desde + a))) for a in range(0, 91, 10)]
+    return p + p[:1]
+
+
+TEL_W, TEL_H = 178, 336
+LOGO_K = 3.9  # escala del logo en la portada
+
+
+def _logo_xy(x, y):
+    return (x - 46) * LOGO_K, (y - 45.5) * LOGO_K
+
+
+@cache
+def _constelacion():
+    """Tres dibujos hechos con las mismas estrellas: «S/», un celular y el logo. Devuelve [(a, b, c)] por estrella."""
+    azar, N = random.Random(4), 330
+    f = FUENTES[800]
+    k = .29
+    signo = []
+    ese, barra = f.cmap[ord('S')], f.cmap[ord('/')]
+    for glifo, corre in ((ese, -560), (barra, 40)):
+        signo += [[((x + corre) * k, (350 - y) * k) for x, y in c] for c in _poligonos(glifo, f)]
+    A = _rellenar(signo, N, azar)
+    B = _recorrer([_marco(TEL_W, TEL_H, 30)], 150)
+    for y in (-78, -58, -38):
+        B += _recorrer([[(-70, y), (70, y)]], 18)
+    for i in range(4):
+        y = 14 + i * 36
+        B += [(a - 62, b + y) for a, b in _recorrer([_marco(22, 22, 7)], 10)]
+        B += _recorrer([[(-40, y - 4), (24, y - 4)]], 10) + _recorrer([[(48, y), (72, y)]], 6)
+    B += [(azar.uniform(-70, 70), azar.uniform(-140, -100)) for _ in range(N - len(B))]
+    e = [(0, -12), (2.5, -2.5), (12, 0), (2.5, 2.5), (0, 12), (-2.5, 2.5), (-12, 0), (-2.5, -2.5)]
+    punta = [_logo_xy(34 + x, 27 + y) for x, y in e]
+    C = _rellenar([punta], 70, azar)
+    for x, y in LOGO_PUNTOS:
+        aro = [_logo_xy(x + 4.5 * math.cos(t / 16 * math.tau), y + 4.5 * math.sin(t / 16 * math.tau)) for t in range(16)]
+        C += _rellenar([aro], 24, azar)
+    lineas = [[_logo_xy(*p) for p in t] for t in ([(34, 40), (34, 67)], [(39, 72), (66, 72)], [(66.500, 70), (50, 62.500)], [(43.500, 56), (36.500, 36)], [(42, 64), (37.500, 69)])]
+    C += _recorrer(lineas, N - len(C))
+    A, B, C = map(np.array, (A, B, C))
+    costo = lambda p, q: ((p[:, None] - q[None]) ** 2).sum(-1)  # noqa: E731
+    B = B[linear_sum_assignment(costo(A, B))[1]]
+    C = C[linear_sum_assignment(costo(B, C) + costo(A, C))[1]]  # también cuenta el regreso, que cierra el bucle
+    return list(zip(A.tolist(), B.tolist(), C.tolist()))
+
+
+def _estrellas_vivas(L, cx, cy, escala=1):
+    """Las estrellas de la portada y lo que se enciende cuando terminan de acomodarse."""
+    T, ciclo = L.T, 18
+    # x e y van con ritmos distintos: por eso cada estrella dibuja una curva y no una recta
+    tiempos = '0%%,21%%{%s}33.3%%,54.3%%{%s}66.6%%,87.6%%{%s}to{%s}'
+    en_x = tiempos % tuple(f'translate:var(--{v}) 0' for v in 'acea')
+    en_y = tiempos % tuple(f'transform:translateY(var(--{v}))' for v in 'bdfb')
+    nx, ny = L._kf.setdefault(en_x, 'sx'), L._kf.setdefault(en_y, 'sy')
+    regla = f'animation:{nx} {ciclo}s cubic-bezier(.6,0,.2,1) infinite,{ny} {ciclo}s cubic-bezier(.35,0,.35,1) infinite;animation-delay:inherit'
+    c = L._cls.setdefault(regla, 'st')
+    grupos = [[], [], [], []]
+    colores = [T['lila'], T['brillo'], T['lila'], T['estrella']] if L.oscuro else [T['principal'], T['lila'], '#A78BFA', T['principal']]
+    for i, (a, b, d) in enumerate(_constelacion()):
+        retraso = -ciclo + (a[0] + 130) / 260 * .9 + (i * 37 % 100) / 100 * .5  # la ola va de izquierda a derecha
+        v = ';'.join(f'--{k}:{n(round(z * escala, 1))}px' for k, z in zip('abcdef', (*a, *b, *d)))
+        pos = f'transform="translate({n(d[0] * escala)} {n(d[1] * escala)})"'
+        estilo = f'style="{v};animation-delay:{n(retraso)}s"'
+        r = (1.75 + (i * 7 % 10) / 9) * (.8 + .2 * escala)
+        if i % 9 == 0:
+            grupos[i % 4].append(f'<g class="{c}" {pos} {estilo}><path d="{ESTRELLA}" transform="scale({r * 2.1 / 12:.3f})"/></g>')
+        else:
+            grupos[i % 4].append(f'<circle r="{n(r)}" class="{c}" {pos} {estilo}/>')
+    partes = [f'<g fill="{colores[i]}" class="{L.late(.62, 1, 3 + i * .7, -i)}">{"".join(e)}</g>' for i, e in enumerate(grupos)]
+
+    # logo encendido mientras las estrellas lo dibujan (12,9 s a 15,7 s)
+    k = LOGO_K * escala
+    trazo = linea('M34 27V72H70.7L45.5 60.5 34 27M45.5 60.5 34 72', T['lila'], 1.6, 'opacity=".55"')
+    nudos = ''.join(circulo(x, y, 4.5, T['punto'], f'stroke="{T["lila"]}" stroke-width="1"') for x, y in LOGO_PUNTOS)
+    lucero = f'<path transform="translate(34 27)" fill="{T["lila"]}" d="{ESTRELLA}"/>'
+    cara = f'<g transform="scale({k:.3f}) translate(-46 -45.5)">{trazo}{nudos}{lucero}</g>'
+    partes.insert(0, g(cara, clase=L.viaje([(13.2, {'o': 0}), (14.2, {'o': 1}), (15.5, {'o': 1}), (16.3, {'o': 0})], ciclo), extra='opacity=".9"'))
+
+    # pantalla del celular encendida mientras dibujan el celular (7 s a 10 s)
+    w, h = TEL_W, TEL_H
+    p = caja(0, 0, w, h, 30, T['fondo'], T['borde'])
+    p += texto('¿Me alcanza?', 18, 42, 15, T['texto'], 800)
+    p += caja(12, 56, w - 24, 88, 16, T['hero'])
+    p += texto('Te quedan', 24, 78, 10.5, T['suave'], 500) + texto('S/ 276.00', 24, 104, 23, T['texto'], 800)
+    p += texto('Te alcanza 12 días', 24, 128, 11, T['entra'], 700)
+    for i, (m, quien, det, monto) in enumerate((('yape', 'Rosa Q.', 'Comida', '23.00'), ('efectivo', 'Pasaje', 'Pasajes', '2.50'), ('plin', 'Fotocopias', 'Universidad', '3.50'), ('efectivo', 'Menú', 'Comida', '8.00'))):
+        y = 160 + i * 38
+        p += medio(m, 14, y, 26) + texto(quien, 48, y + 11, 11, T['texto'], 700) + texto(det, 48, y + 24, 9, T['suave']) + texto(f'− {monto}', w - 14, y + 17, 11, T['sale'], 700, 'd')
+    pantalla = g(p, -w / 2 * escala, -h / 2 * escala, escala=escala)
+    partes.append(g(pantalla, clase=L.viaje([(6.9, {'o': 0, 'e': .985}), (7.9, {'o': 1, 'e': 1}), (9.7, {'o': 1, 'e': 1}), (10.5, {'o': 0, 'e': .985})], ciclo), extra='opacity="0"'))
+    return g(g(''.join(partes), clase=L.flota(6, 7, 1.2)), cx, cy)
+
+
+def _portada(L, angosto):
+    T = L.T
+
+    def entrada(i):
+        # Única animación que corre una sola vez: al abrir la página
+        return L._cls.setdefault(f'animation:{L._kf.setdefault("from{opacity:0;transform:translateY(16px)}", "en")} .9s cubic-bezier(.2,.7,.2,1) {n(.08 * i)}s backwards', f'e{i}')
+
+    cx, cy, k = (200, 516, .88) if angosto else (634, 236, 1)
+    x0 = 28 if angosto else 48
+    L.pon(L.halo(cx, cy, 210 * k + 20, fuerza=.34 if L.oscuro else .16, clase=L.late(.6, 1, 8)))
+    # órbitas: giran completas, así que la vuelta no tiene principio ni final
+    for r, dur, sentido, tam in ((196, 46, 1, 6), (226, 64, -1, 4.500)):
+        if angosto and r > 200:
+            continue
+        giro = L.clase(f'to{{transform:rotate({360 * sentido}deg)}}', dur, 'linear')
+        L.pon(g(g(f'<circle r="{n(r * k)}" fill="none" stroke="{T["lila"]}" stroke-opacity=".28" stroke-dasharray="1 9" stroke-linecap="round"/>'
+                  + estrella(r * k, 0, tam, T['brillo']) + circulo(-r * k, 0, 2.2, T['lila']), clase=giro), cx, cy))
+    L.pon(_estrellas_vivas(L, cx, cy, k))
+
+    # estrella fugaz
+    cola = L.degradado((0, T['brillo'], 0), (1, T['brillo'], .9), hacia='x2="1" y2="0"')
+    fugaz = g(caja(-90, -.8, 90, 1.6, .8, cola) + circulo(0, 0, 1.800, T['brillo']), extra='transform="rotate(24)"')
+    fx, fy = (40, 330) if angosto else (430, 40)
+    L.pon(g(g(fugaz, clase=L.viaje([(4, {'x': 0, 'y': 0, 'o': 0}, 'cubic-bezier(.3,0,.8,.6)'), (4.35, {'x': 70, 'y': 31, 'o': .9}, 'linear'), (5.1, {'x': 260, 'y': 116, 'o': 0})], 9), extra='opacity="0"'), fx, fy))
+
+    L.pon(g(logo(x0, 34, 40, T) + texto('LukIA', x0 + 44, 65, 27, T['texto'], 800), clase=entrada(0)))
+    tam, alto, y = (39, 45, 138) if angosto else (48, 54, 150)
+    titular = ['Lleva la cuenta', 'de tu plata casi', 'sin anotar nada']
+    for i, t in enumerate(titular):
+        if i < 2:
+            L.pon(g(texto(t, x0, y + i * alto, tam, T['texto'], 800), clase=entrada(1 + i)))
+        else:
+            # brillo que cruza la última línea: el degradado se repite cada 600 px y avanza justo 600
+            f = FUENTES[800]
+            d, _ = f.componer(t, -.036)
+            m = tam / f.em
+            corte = L.recorte(f'<path transform="matrix({m:.4f} 0 0 -{m:.4f} {x0} {y + i * alto})" d="{d}"/>')
+            a, b = ('#A78BFA', '#F4F2FF') if L.oscuro else ('#6D28D9', '#4F46E5')
+            luz = L.id()
+            L.defs.append(f'<linearGradient id="{luz}" gradientUnits="userSpaceOnUse" x1="0" x2="600" spreadMethod="repeat"><stop stop-color="{a}"/><stop offset=".36" stop-color="{a}"/><stop offset=".5" stop-color="{b}"/><stop offset=".64" stop-color="{a}"/><stop offset="1" stop-color="{a}"/></linearGradient>')
+            L.pon(g(f'<g {corte}>' + caja(-600, y + i * alto - 60, 1300, 90, 0, f'url(#{luz})', extra=f'class="{L.clase("to{transform:translateX(600px)}", 7, "linear")}"') + '</g>', clase=entrada(3)))
+    sub = (['Pagas con Yape, compartes la constancia y', 'LukIA la anota. Después te dice si la plata', 'te alcanza hasta fin de mes.'])
+    y += alto * 2 + (40 if angosto else 44)
+    L.pon(g(parrafo(sub, x0, y, 16 if angosto else 17, 25, T['suave']), clase=entrada(4)))
+    if not angosto:
+        x, y, fila = x0, y + 78, ''
+        for ico, t in (('celular', 'Android 7 o más nuevo'), ('lock', 'Lee la constancia en tu celular')):
+            d, w = pastilla(T, t, x, y, 12.5, T['brillo'], ico=ico, alto=30)
+            fila += d
+            x += w + 8
+        L.pon(g(fila, clase=entrada(5)))
+
+
+@panel('portada')
+def portada(tema, forma):
+    angosto = forma == 'angosto'
+    L = Lienzo(*((400, 724) if angosto else (838, 470)), tema, 'LukIA: lleva la cuenta de tu plata casi sin anotar nada')
+    _portada(L, angosto)
+    return L
+
+
+# ---------- 2. botones y menú ----------
+
+def boton(t, w, ico, color, fondo, sub=None, dur=5):
+    L = Lienzo(w, 60, 'oscuro', t, cielo=False)
+    L.pon(caja(1, 1, w - 2, 58, 29, L.degradado(*fondo, hacia='x2="1" y2=".6"'), '#A78BFA', 'stroke-opacity=".55"'))
+    corte = L.recorte(f'<rect x="1" y="1" width="{w - 2}" height="58" rx="29"/>')
+    brillo = L.degradado((0, '#fff', 0), (.5, '#fff', .34), (1, '#fff', 0), hacia='x2="1" y2="0"')
+    L.pon(f'<g {corte}>' + g(f'<path d="M0 0H70L46 60H-24z" fill="{brillo}"/>', -80, 0,
+                              L.viaje([(0, {'x': 0, 'o': 0}), (.4, {'o': 1}, 'cubic-bezier(.4,0,.4,1)'), (2.9, {'x': w + 180}), (3.3, {'o': 0})], dur)) + '</g>')
+    L.pon(g(icono(ico, 32, 30, 23, color, 2.2), clase=L.flota(2.2, 2.4)))
+    L.pon(texto(t, 54, 27 if sub else 36, 16.5, '#fff', 700))
+    if sub:
+        L.pon(texto(sub, 54, 44, 11, '#E4DAFF', 500))
+    return L
+
+
+@panel('boton-descargar', ('ancho',), ('oscuro',))
+def boton_descargar(tema, forma):
+    return boton('Descargar para Android', 262, 'bajar', '#fff', ((0, '#5B21B6', 1), (.55, '#7C3AED', 1), (1, '#8B5CF6', 1)), 'Versión directa, pesa unos 35 MB')
+
+
+@panel('boton-pagina', ('ancho',), ('oscuro',))
+def boton_pagina(tema, forma):
+    return boton('Ver la página', 182, 'globo', '#C4B5FD', ((0, '#15172E', 1), (1, '#241B52', 1)), 'Con guía en video', 6)
+
+
+MENU = {'anota': ('Cómo anota', 'share'), 'hace': ('Lo que hace', 'chispas'), 'instalar': ('Instalarla', 'celular'), 'privacidad': ('Privacidad', 'lock'),
+        'arquitectura': ('Por dentro', 'codigo'), 'camino': ('Camino a Play', 'cohete')}
+
+
+def _opcion(i, t, ico):
+    def f(tema, forma):
+        w = math.ceil(ancho(t, 14, 700)) + 54
+        L = Lienzo(w, 42, 'oscuro', t, cielo=False)
+        # sin fondo propio: estos tonos se leen igual sobre GitHub claro y oscuro
+        L.pon(caja(1.5, 1.5, w - 3, 39, 19.5, '#8B5CF6', '#8B5CF6', 'fill-opacity=".12" stroke-opacity=".4"'))
+        vuelta = f'M21 1.5H{w - 21}A19.5 19.5 0 0 1 {w - 21} 40.5H21A19.5 19.5 0 0 1 21 1.500z'
+        L.pon(L.pulso(vuelta, '#A78BFA', 6, i, largo=14, grosor=2))
+        L.pon(g(icono(ico, 24, 21, 16, '#8B5CF6', 2.2), clase=L.flota(1.4, 2.6 + i * .2, 4)), texto(t, 40, 26, 14, '#8B5CF6', 700))
+        return L
+    return f
+
+
+for _i, (_n, (_t, _ico)) in enumerate(MENU.items()):
+    panel(f'menu-{_n}', ('ancho',), ('oscuro',))(_opcion(_i, _t, _ico))
+
+
+# ---------- 3. comparte y listo ----------
+
+PAGOS = [  # medio, de dónde viene, lo que se ve, y cómo queda anotado: quién, categoría, monto, ícono
+    ('yape', 'Constancia de Yape', 'S/ 23.00', 'Rosa Q.', 'Comida y menú', '23.00', 'comida'),
+    ('efectivo', 'Lo escribes o lo dices', '“Menú 8 lucas efectivo”', 'Menú', 'Comida y menú', '8.00', 'comida'),
+    ('plin', 'Constancia de Plin', 'S/ 3.50', 'Fotocopias', 'Universidad', '3.50', 'libro'),
+    ('correo', 'Correo de tu banco', 'S/ 18.90', 'Farmacia', 'Salud', '18.90', 'salud'),
+    ('efectivo', 'Lo escribes o lo dices', '“Pasaje 2.50 efectivo”', 'Pasaje', 'Pasajes', '2.50', 'bus'),
+]
+
+
+def fila(T, p, w):
+    m, _, _, quien, categoria, monto, ico = p
+    return (caja(0, 0, w, 50, 15, T['tarjeta'], T['borde']) + medio(m, 9, 9, 32) + texto(quien, 50, 22, 12.5, T['texto'], 700)
+            + texto(categoria, 50, 38, 10.5, T['suave']) + texto(f'− S/ {monto}' if w > 250 else f'− {monto}', w - 12, 30, 12.5, T['sale'], 700, 'd'))
+
+
+@panel('anota')
+def anota(tema, forma):
+    chico = forma == 'angosto'
+    L = Lienzo(*((400, 688) if chico else (838, 420)), tema, 'Compartes la constancia, LukIA lee el monto en tu celular y queda anotado')
+    T, ciclo, paso = L.T, 15, 3
+    if chico:
+        cola, sol, lista, lw = [(200, 8, .7, 0), (200, 66, .8, .45), (200, 164, 1, 1)], (200, 318), (48, 462), 304
+        ida, vuelta = 'M200 214V268', 'M200 368V420'
+    else:
+        cola, sol, lista, lw = [(156, 62, .7, .3), (162, 142, .84, .62), (170, 242, 1, 1)], (440, 196), (592, 104), 206
+        ida, vuelta = 'M296 242C340 242 340 196 388 196', 'M492 196C530 196 530 132 574 132'
+    sx, sy = sol
+    L.pon(L.halo(sx, sy, 150, fuerza=.4 if L.oscuro else .2, clase=L.late(.6, 1, 6)))
+    for d in (ida, vuelta):
+        L.pon(linea(d, T['lila'], 1.6, 'stroke-dasharray="1 7" stroke-opacity=".6"'))
+    L.pon(L.pulso(ida, T['brillo'], 3, .9, largo=16), L.pulso(vuelta, T['brillo'], 3, 2.2, largo=16))
+
+    # lista de movimientos: cada fila nueva empuja a las demás hacia abajo
+    if chico:
+        L.pon(caja(lista[0] - 16, lista[1] - 38, lw + 32, 236, 24, T['fondo'], T['borde'], 'fill-opacity=".72"'), texto('Lo último', lista[0], lista[1] - 12, 14, T['texto'], 800))
+    else:
+        L.pon(g(telefono(T, 0, 0, 230, 322, texto('Lo último', 14, 46, 16, T['texto'], 800) + texto('hoy', 214, 46, 12, T['suave'], 500, 'd'), 32), 580, 49))
+    ventana = L.recorte(f'<rect x="{lista[0] - 8}" y="{lista[1]}" width="{lw + 16}" height="{178 if chico else 240}" rx="14"/>')
+    caben = 3 if chico else 4
+    filas = []
+    for i, p in enumerate(PAGOS):
+        t = 3 * i + 10.5
+        pasos = [(t, {'x': 0, 'y': -56, 'e': .96, 'o': 0}), (t + .8, {'y': 4, 'e': 1, 'o': 1})]
+        for k in range(1, caben):
+            if k * paso + .8 > ciclo - .9:
+                break
+            pasos += [(t + k * paso, {}), (t + k * paso + .8, {'y': 4 + k * 58})]
+        ultimo = len(pasos) // 2
+        fin = t + min(ultimo * paso, ciclo - .8)
+        pasos += [(fin, {}), (fin + .8, {'y': 4 + ultimo * 58, 'o': 0})]
+        filas.append(g(fila(T, p, lw), clase=L.viaje(pasos, ciclo)))
+    L.pon(f'<g {ventana}>{g("".join(filas), *lista)}</g>')
+
+    # constancias en cola: al frente, la próxima en leerse
+    w, h = 244, 92
+    for i, p in reversed(list(enumerate(PAGOS))):
+        m, origen, visto = p[:3]
+        c = caja(-w / 2, -h / 2, w, h, 20, T['tarjeta'], T['borde']) + medio(m, -w / 2 + 14, -h / 2 + 14, 30)
+        c += texto(origen, -w / 2 + 54, -h / 2 + 34, 12.5, T['suave'], 500)
+        frase = visto.startswith('“')
+        c += texto(visto, -w / 2 + 16, h / 2 - 17, 16.5 if frase else 23, T['texto'], 700 if frase else 800)
+        if not frase:
+            c += texto(p[3], w / 2 - 14, h / 2 - 18, 11, T['suave'], 500, 'd')
+        (x0, y0, e0, o0), (x1, y1, e1, o1), (x2, y2, e2, o2) = cola
+        t = 3 * i
+        viaje = L.viaje([(t, {'x': x0, 'y': y0 - 26, 'e': e0 - .08, 'o': 0}), (t + .8, {'y': y0, 'e': e0, 'o': o0}), (t + paso, {}),
+                         (t + paso + .8, {'x': x1, 'y': y1, 'e': e1, 'o': o1}), (t + 2 * paso, {}), (t + 2 * paso + .8, {'x': x2, 'y': y2, 'e': e2, 'o': o2}),
+                         (t + 3 * paso, {}, 'cubic-bezier(.6,0,.6,1)'), (t + 3 * paso + 1, {'x': sx, 'y': sy, 'e': .12, 'o': 0})], ciclo)
+        L.pon(g(c, clase=viaje))
+
+    # lo que LukIA saca de cada una
+    for i, p in enumerate(PAGOS):
+        t = 3 * i + 9.7
+        d, pw = pastilla(T, f'S/ {p[5]}', 0, -15, 13.5, '#fff', T['principal'], 800, 30, p[6], False, 'c')
+        fx, fy = (200, lista[1] - 6) if chico else (lista[0] + 30, lista[1] + 28)
+        L.pon(g(d, clase=L.viaje([(t, {'x': sx, 'y': sy, 'e': .3, 'o': 0}), (t + .55, {'x': sx + (fx - sx) * .56, 'y': sy + (fy - sy) * .5, 'e': 1, 'o': 1}, 'cubic-bezier(.5,0,.6,1)'),
+                                  (t + 1.25, {'x': fx, 'y': fy, 'e': .7, 'o': 0})], ciclo)))
+
+    # estrella: respira cada vez que lee una
+    for i in range(2):
+        L.pon(g(circulo(0, 0, 46, 'none', f'stroke="{T["lila"]}" stroke-width="1.5" class="{L.viaje([(.7 + i * .5, {"e": .7, "o": 0}), (1 + i * .5, {"e": .9, "o": .7}, "cubic-bezier(.2,.6,.4,1)"), (2.7 + i * .5, {"e": 1.75, "o": 0})], paso)}" opacity="0"'), sx, sy))
+    L.pon(g(circulo(0, 0, 45, T['hero'], f'stroke="{T["lila"]}" stroke-opacity=".6"')
+            + g(estrella(0, 0, 27, T['brillo']), clase=L.viaje([(.5, {'e': 1, 'r': 0}), (1, {'e': 1.22, 'r': 12}), (2.2, {'e': 1, 'r': 0})], paso, ritmo=VAIVEN)), sx, sy))
+
+    rotulos = [('1', 'Comparte la constancia', 'de Yape, Plin o tu banco'), ('2', 'LukIA lee el monto', 'dentro de tu celular')]
+    if chico:
+        L.pon(parrafo(['Lee el monto', 'en tu celular'], 292, 314, 13, 18, T['suave']))
+    else:
+        for (num, t, sub), x in zip(rotulos, (170, 440)):
+            wt = ancho(t, 15, 800)
+            L.pon(circulo(x - wt / 2 - 6, 350, 11, T['principal']), texto(num, x - wt / 2 - 6, 354.2, 12, '#fff', 800, 'c'),
+                  texto(t, x + 12, 355, 15, T['texto'], 800, 'c'), texto(sub, x, 376, 12.5, T['suave'], 500, 'c'))
+    return L
+
+
+# ---------- 4. tarjetas de lo que hace ----------
+
+CW, CH = 412, 306
+
+
+def tarjeta(tema, titulo, sub, semilla):
+    L = Lienzo(CW, CH, tema, f'{titulo}: {sub}', 24, semilla=semilla)
+    L.pon(texto(titulo, 26, 46, 21, L.T['texto'], 800), texto(sub, 26, 69, 13, L.T['suave'], 500))
+    return L
+
+
+@panel('hace-alcanza', ('ancho',))
+def hace_alcanza(tema, forma):
+    L = tarjeta(tema, '¿Me alcanza?', 'Te dice hasta qué día te dura la plata', 11)
+    T = L.T
+    (x0, y0), (x1, y1) = (30, 134), (288, 246)
+    area = L.degradado((0, T['principal'], .5), (1, T['principal'], .02), hacia='x2="0" y2="1"')
+    L.pon(f'<path d="M{x0} {y0}L{x1} {y1}H{x0}z" fill="{area}" class="{L.late(.65, 1, 7)}"/>', linea(f'M{x0} {y1}H{CW - 30}', T['borde'], 1.5))
+    for k in range(13):
+        L.pon(circulo(x0 + (x1 - x0) * k / 12, y1, 1.8, T['suave'], 'opacity=".6"'))
+    L.pon(linea(f'M{x0} {y0}L{x1} {y1}', T['lila'], 3), L.pulso(f'M{x0} {y0}L{x1} {y1}', T['texto'], 3.5, 0, 9, 3))
+    L.pon(texto('14 dic', x0, y1 + 22, 11.5, T['suave'], 500), texto('26 dic', x1, y1 + 22, 11.5, T['entra'], 700, 'c'), texto('fin de mes', CW - 30, y1 + 22, 11.5, T['suave'], 500, 'd'))
+    L.pon(circulo(x1, y1, 6, T['entra']), circulo(x1, y1, 6, 'none', f'stroke="{T["entra"]}" stroke-width="1.5" style="transform-origin:{x1}px {y1}px" class="{L.viaje([(0, {"e": 1, "o": .8}, "cubic-bezier(.2,.6,.4,1)"), (2.3, {"e": 3, "o": 0}), (2.35, {"e": 1, "o": 0}), (2.8, {"o": .8})], 3.2)}"'))
+    viaje = L.clase(f'from{{transform:translate({x0}px,{y0}px)}}to{{transform:translate({x1}px,{y1}px)}}', 5, VAIVEN, 0, 'alternate')
+    L.pon(g(L.halo(0, 0, 26, T['brillo'], .5) + estrella(0, 0, 13, T['brillo'], f'stroke="{T["fondo"]}" stroke-width="1.500"'), clase=viaje))
+    L.pon(g(texto('12 días', CW - 28, 124, 34, T['texto'], 800, 'd') + texto('S/ 276 ÷ S/ 23 por día', CW - 28, 147, 12.5, T['suave'], 500, 'd'), clase=L.flota(2.5, 6)))
+    return L
+
+
+@panel('hace-tope', ('ancho',))
+def hace_tope(tema, forma):
+    L = tarjeta(tema, 'Un tope para el mes', 'Te avisa al 80 %, cuando todavía puedes frenar', 12)
+    T, ciclo = L.T, 12
+    x, y, w, h = 26, 216, CW - 52, 22
+    hitos = [(0, .18), (1.4, .18), (2.6, .42), (3.4, .42), (4.6, .63), (5.4, .63), (6.6, .8), (10, .8), (11.6, .18)]
+    corte = L.recorte(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="11"/>')
+    lleno = L.degradado((0, T['principal'], 1), (.6, T['lila'], 1), (.8, T['aviso'], 1), hacia='x2="1" y2="0"')
+    L.pon(caja(x, y, w, h, 11, T['alta'], T['borde']))
+    corre = L.viaje([(t, {'x': w * (v - 1)}) for t, v in hitos], ciclo, ritmo=VAIVEN)
+    quieto = L.viaje([(t, {'x': w * v}) for t, v in hitos], ciclo, ritmo=VAIVEN)
+    # el color está quieto y lo que avanza es la ventana: el ámbar aparece recién cerca del 80 %
+    avance = L.recorte(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="11" class="{corre}"/>')
+    L.pon(f'<g {corte}><g {avance}>{caja(x, y, w, h, 11, lleno)}</g></g>')
+    L.pon(linea(f'M{x + w * .8} {y - 7}V{y + h + 7}', T['aviso'], 2, 'stroke-dasharray="2 5"'))
+    for v, t in ((0, 'S/ 0'), (.8, '80 %'), (1, 'S/ 400')):
+        L.pon(texto(t, x + w * v, y + h + 27, 11.5, T['aviso'] if v == .8 else T['suave'], 700 if v == .8 else 500, {0: 'i', .8: 'c', 1: 'd'}[v]))
+    # burbuja que viaja con la barra y un cuentavueltas que rueda sin saltar
+    valores = [('S/ 72', .18), ('S/ 168', .42), ('S/ 252', .63), ('S/ 320', .8)]
+    rueda = {v: -i * 26 for i, (_, v) in enumerate(valores)}
+    cinta = ''.join(texto(t, 0, i * 26, 14, '#fff', 800, 'c') for i, (t, _) in enumerate(valores))
+    hueco = L.recorte(f'<rect x="-37" y="-15" width="74" height="26" rx="13"/>')
+    rodando = g(cinta, clase=L.viaje([(t, {'y': rueda[v]}) for t, v in hitos], ciclo, ritmo=VAIVEN))
+    burbuja = f'<path d="M-6 12 0 19 6 12z" fill="{T["principal"]}"/>' + caja(-37, -17, 74, 30, 15, T['principal']) + f'<g {hueco}>{g(rodando, 0, 3)}</g>'
+    L.pon(g(g(burbuja, clase=quieto), x, y - 24))
+    # el aviso baja como una notificación
+    aw = CW - 52
+    aviso = caja(x, 96, aw, 54, 17, T['tarjeta'], T['aviso'], 'stroke-opacity=".55"') + circulo(x + 28, 123, 15, T['aviso'], 'fill-opacity=".18"')
+    aviso += g(linea('M-5.500 3.500C-4 2-4.500-1-4.500-2A4.500 4.500 0 0 1 4.500-2C4.500-1 4 2 5.500 3.500zM-1.500 6.500H1.500', T['aviso'], 1.8), x + 28, 123)
+    aviso += texto('Ya usaste el 80 % de tu tope', x + 54, 119, 13.5, T['texto'], 700) + texto('Te quedan S/ 80.00 para este mes', x + 54, 137, 11.5, T['suave'], 500)
+    L.pon(g(aviso, clase=L.ventana(6.4, 10.6, ciclo, -16, .8, escala=.96)))
+    L.pon(g(texto('Vas bien', x, 112, 13, T['entra'], 700) + texto('Tu mes, en una barra', x, 132, 12, T['suave'], 500), clase=L.ventana(11, 6.6, ciclo, 10, .8)))
+    return L
+
+
+CHARLA = [('¿En qué gasto más?', ['En Comida y menú: el 41 %', 'de lo que salió este mes.']),
+          ('¿Llego a fin de mes?', ['Sí. A este ritmo te', 'quedarían S/ 85.00.']),
+          ('Ármame un plan de ahorro', ['Para tu laptop de S/ 1500, aparta', 'S/ 54 por semana: 28 semanas.'])]
+
+
+@panel('hace-lukia', ('ancho',))
+def hace_lukia(tema, forma):
+    L = tarjeta(tema, 'Pregúntale a Lukia', 'Responde con tus números, por escrito o en voz alta', 13)
+    T, ciclo, paso = L.T, 16.5, 5.5
+    for i, (q, r) in enumerate(CHARLA):
+        t = i * paso
+        wq = ancho(q, 14, 700) + 32
+        L.pon(g(f'<path d="M{CW - 28 - wq} 110a18 18 0 0 1 18-18H{CW - 46}a18 18 0 0 1 18 18v12a6 6 0 0 1-6 6H{CW - 10 - wq}a18 18 0 0 1-18-18z" fill="{T["principal"]}"/>'
+                + texto(q, CW - 28 - wq / 2, 115, 14, '#fff', 700, 'c'), clase=L.ventana(t + .1, t + paso + .1, ciclo, 12, .7)))
+        # piensa: tres estrellas que laten
+        L.pon(g(caja(70, 150, 76, 36, 18, T['tarjeta'], T['borde']) + ''.join(
+            g(estrella(0, 0, 6.500, T['lila'], f'class="{L.late(.35, 1, 1.1, -j * .18)}"'), 90 + j * 18, 168) for j in range(3)), clase=L.ventana(t + .8, t + 2.1, ciclo, 8, .4)))
+        wr = max(ancho(x, 14, 500) for x in r) + 32
+        L.pon(g(f'<path d="M70 168a18 18 0 0 1 18-18H{70 + wr - 18}a18 18 0 0 1 18 18v28a18 18 0 0 1-18 18H76a6 6 0 0 1-6-6z" fill="{T["tarjeta"]}" stroke="{T["borde"]}"/>'
+                + parrafo(r, 86, 177, 14, 21, T['texto'], 500), clase=L.ventana(t + 1.8, t + paso + .3, ciclo, 14, .7)))
+    L.pon(g(circulo(0, 0, 19, T['hero'], f'stroke="{T["lila"]}" stroke-opacity=".6"') + g(estrella(0, 0, 11, T['brillo']), clase=L.late(.82, 1.12, 2.75, propiedad='transform')), 44, 190))
+    # barra de escribir
+    L.pon(caja(26, 238, CW - 52, 42, 21, T['tarjeta'], T['borde']), texto('Escribe o habla…', 46, 264, 13, T['suave'], 500))
+    for j in range(7):
+        L.pon(g(f'<rect x="-1.500" y="-9" width="3" height="18" rx="1.500" fill="{T["lila"]}" style="transform:scaleY(.5)" class="{L.clase("from{transform:scaleY(.25)}to{transform:scaleY(1)}", .55 + j % 3 * .17, VAIVEN, -j * .21, "alternate")}"/>', CW - 122 + j * 7, 259))
+    L.pon(circulo(CW - 48, 259, 15, T['principal']), icono('mic', CW - 48, 259, 15, '#fff', 2.2))
+    return L
+
+
+GASTOS = [('Comida y menú', 96, 'S/ 96.00', '41 %'), ('Pasajes', 52.5, 'S/ 52.50', '23 %'), ('Salidas', 45, 'S/ 45.00', '19 %'), ('Celular e internet', 30, 'S/ 30.00', '13 %'), ('Otros', 8, 'S/ 8.00', '3 %')]
+
+
+@panel('hace-reportes', ('ancho',))
+def hace_reportes(tema, forma):
+    L = tarjeta(tema, '¿En qué se fue la plata?', 'Por categoría y día por día', 14)
+    T, ciclo, paso, R = L.T, 15, 3, 66
+    cx, cy, total, giro = 116, 186, sum(x[1] for x in GASTOS), 0
+    colores = T['torta'][:4] + [T['torta'][6]]
+    L.pon(L.halo(cx, cy, 110, fuerza=.3 if L.oscuro else .14, clase=L.late(.5, 1, 6)))
+    for i, (nombre, v, soles, pct) in enumerate(GASTOS):
+        largo = v / total * 360
+        a, b = math.radians(giro - 90 + 3.5), math.radians(giro + largo - 90 - 3.5)
+        d = f'M{n(R * math.cos(a))} {n(R * math.sin(a))}A{R} {R} 0 {int(largo > 180)} 1 {n(R * math.cos(b))} {n(R * math.sin(b))}'
+        giro += largo
+        t = i * paso
+        L.pon(g(linea(d, colores[i], 17, 'stroke-opacity=".32"') + g(linea(d, colores[i], 17), clase=L.ventana(t, t + paso + .6, ciclo, 0, .6, escala=.97)), cx, cy))
+        L.pon(g(texto(soles, cx, cy + 3, 19, T['texto'], 800, 'c') + texto(pct, cx, cy + 22, 13, T['suave'], 700, 'c'), clase=L.ventana(t + .15, t + paso + .45, ciclo, 9, .5), extra='' if i == 0 else 'opacity="0"'))
+        y = 124 + i * 31
+        L.pon(g(caja(218, y - 18, CW - 218 - 22, 28, 14, colores[i], extra='fill-opacity=".2"'), clase=L.ventana(t, t + paso + .6, ciclo, 0, .6), extra='' if i == 0 else 'opacity="0"'))
+        L.pon(circulo(232, y - 4, 4.5, colores[i]), texto(nombre, 244, y, 12.5, T['texto'], 500), texto(pct, CW - 32, y, 12.5, T['suave'], 700, 'd'))
+    return L
+
+
+DICHOS = [('Menú 8 lucas efectivo', 'S/ 8.00', 'Comida y menú', 'comida'), ('Pasaje 2.50 efectivo', 'S/ 2.50', 'Pasajes', 'bus')]
+
+
+@panel('hace-frase', ('ancho',))
+def hace_frase(tema, forma):
+    L = tarjeta(tema, 'Efectivo con una frase', 'Lo escribes o lo dices, como hablas', 15)
+    T, ciclo, paso = L.T, 13, 6.5
+    for i in range(2):
+        L.pon(g(circulo(0, 0, 25, 'none', f'stroke="{T["lila"]}" stroke-width="1.500" class="{L.viaje([(i * 1.3, {"e": 1, "o": 0}), (i * 1.3 + .3, {"e": 1.08, "o": .7}, "cubic-bezier(.2,.6,.4,1)"), (i * 1.3 + 2.3, {"e": 1.7, "o": 0})], 2.6)}" opacity="0"'), 60, 130))
+    L.pon(circulo(60, 130, 25, T['principal']), icono('mic', 60, 130, 23, '#fff', 2))
+    azar = random.Random(3)
+    for j in range(38):
+        alto = 10 + 34 * abs(math.sin(j * .55) * math.cos(j * .21)) + azar.random() * 8
+        c = L.clase('from{transform:scaleY(.22)}to{transform:scaleY(1)}', .7 + azar.randrange(5) * .13, VAIVEN, -azar.random() * 2, 'alternate')
+        L.pon(g(f'<rect x="-1.600" y="{n(-alto / 2)}" width="3.200" height="{n(alto)}" rx="1.600" fill="{T["lila"]}" opacity="{n(.45 + .55 * alto / 52)}" class="{c}"/>', 106 + j * 7.4, 130))
+    for i, (frase, soles, cat, ico) in enumerate(DICHOS):
+        t, w = i * paso, ancho('“' + frase + '”', 21, 800)
+        # la frase se descubre con una ventana que se abre, y el cursor va pegado al borde
+        corte = L.recorte(f'<rect x="{26 - w - 8}" y="170" width="{n(w + 8)}" height="40" class="{L.viaje([(t + .4, {"x": 0}, VAIVEN), (t + 2.2, {"x": w + 10}), (t + paso + .4, {}, "linear"), (t + paso + .5, {"x": w + 10}), (t + paso + .9, {"x": 0})], ciclo)}"/>')
+        visible = L.ventana(t, t + paso + .2, ciclo, 0, .5)
+        L.pon(g(f'<g {corte}>' + texto('“' + frase + '”', 26, 198, 21, T['texto'], 800) + '</g>', clase=visible, extra='' if i == 0 else 'opacity="0"'))
+        L.pon(g(caja(29, 180, 2.5, 24, 1.2, T['brillo']), clase=L.viaje([(t, {'x': 0, 'o': 0}), (t + .4, {'o': 1}, VAIVEN), (t + 2.2, {'x': w + 10}), (t + 2.6, {}), (t + 3.1, {'o': 0})], ciclo), extra='opacity="0"'))
+        x = 26
+        for j, (tt, ic, col) in enumerate(((soles, None, T['entra']), (cat, ico, T['texto']), ('Efectivo', None, T['texto']))):
+            d, pw = pastilla(T, tt, 0, 0, 13, col, alto=34, ico=ic)
+            if tt == 'Efectivo':
+                d, pw = caja(0, 0, 104, 34, 17, T['alta'], T['borde']) + medio('efectivo', 7, 6, 22) + texto(tt, 37, 22, 13, T['texto'], 700), 104
+            s = t + 2.3 + j * .22
+            L.pon(g(g(d, clase=L.ventana(s, t + paso + j * .1, ciclo, 16, .65, escala=.9), extra='' if i == 0 else 'opacity="0"'), x, 234))
+            x += pw + 8
+    return L
+
+
+@panel('hace-sin-senal', ('ancho',))
+def hace_sin_senal(tema, forma):
+    L = tarjeta(tema, 'Sin señal también funciona', 'Anotas igual y se sincroniza después', 16)
+    T, ciclo = L.T, 12
+    px, py, nx, ny = 74, 112, 318, 178
+    ruta = f'M{px + 108} {ny}C{px + 150} {ny} {nx - 100} {ny} {nx - 56} {ny}'
+    L.pon(linea(ruta, T['borde'], 2, 'stroke-dasharray="2 8"'))
+    L.pon(g(L.pulso(ruta, T['entra'], 1.5, 0, 14, 3), clase=L.ventana(6, 11.2, ciclo, 0, .7), extra='opacity="0"'))
+    L.pon(g(L.halo(0, 0, 74, T['entra'], .35), nx, ny, L.ventana(6.4, 11.6, ciclo, 0, .9)))
+    nube = 'M-22 24A21 21 0 0 1-24-18 27 27 0 0 1 27-13 19 19 0 0 1 27 24z'
+    L.pon(g(g(f'<path d="{nube}" fill="{T["tarjeta"]}" stroke="{T["lila"]}" stroke-width="2"/>' + g(linea('M-9 4-2 11 11-5', T['entra'], 3.5), clase=L.ventana(8.2, 11.6, ciclo, 6, .6, escala=.6), extra='opacity="0"'), clase=L.flota(4, 5)), nx, ny, escala=1.25))
+    pantalla = caja(0, 0, 108, 166, 20, T['fondo'], T['borde']) + caja(0, 0, 108, 166, 20, 'none', T['lila'], 'stroke-opacity=".7" stroke-width="2"')
+    L.pon(g(pantalla, px, py), caja(px + 40, py + 8, 28, 6, 3, T['borde']))
+    for i, p in enumerate((PAGOS[0], PAGOS[4], PAGOS[2])):
+        f = caja(0, 0, 88, 34, 11, T['tarjeta'], T['borde']) + medio(p[0], 6, 6, 22) + texto(f'S/ {p[5]}', 34, 22, 12, T['texto'], 700)
+        y, s = py + 26 + i * 42, .4 + i * 1.3
+        sale = 6.6 + i * .55
+        L.pon(g(g(f, clase=L.viaje([(s, {'x': 0, 'y': 14, 'e': .94, 'o': 0}), (s + .7, {'y': 0, 'e': 1, 'o': 1}), (sale, {}, 'cubic-bezier(.6,0,.5,1)'),
+                                    (sale + 1.4, {'x': nx - px - 60, 'y': ny - y - 12, 'e': .25, 'o': 0})], ciclo)), px + 10, y))
+    L.pon(g(icono('check', px + 54, py + 78, 26, T['entra'], 2.6) + texto('Todo al día', px + 54, py + 108, 12, T['texto'], 700, 'c'), clase=L.ventana(8.7, 12.3, ciclo, 8, .6), extra='opacity="0"'))
+    for t, col, a, b in (('Sin señal', T['aviso'], 11.4, 6), ('Con señal', T['entra'], 5.6, 11.8)):
+        d, _ = pastilla(T, t, nx, 88, 12.5, col, ancla='c', alto=28)
+        L.pon(g(d, clase=L.ventana(a, b, ciclo, 8, .6), extra='opacity="0"' if a < 10 else ''))
+    L.pon(texto('En otro celular', nx, 256, 12, T['suave'], 500, 'c'), texto('recuperas todo', nx, 272, 12, T['suave'], 500, 'c'))
+    return L
+
+
+# ---------- 5. por dentro ----------
+
+NODO_W, NODO_H = 158, 62
+
+
+def nodo(L, x, y, logo_, color, t, sub, turno, ciclo, w=NODO_W, h=NODO_H):
+    """Pieza de la arquitectura. Se enciende cuando le toca su turno en el recorrido."""
+    T = L.T
+    d = caja(x, y, w, h, 17, T['tarjeta'], T['borde'])
+    d += g(caja(x, y, w, h, 17, T['lila'], T['lila'], 'fill-opacity=".12" stroke-width="1.6"'), clase=L.ventana(turno, turno + 2.4, ciclo, 0, .8), extra='opacity="0"')
+    apilado = w < 130
+    cx, cy = (x + w / 2, y + 24) if apilado else (x + 27, y + h / 2)
+    if logo_ == 'estrella':
+        d += g(estrella(0, 0, 12, color), cx, cy, L.late(.82, 1.12, 3, propiedad='transform'))
+    elif logo_ == 'zai':
+        d += texto('Z.ai', cx, cy + 6, 17, color, 800, 'c')
+    else:
+        d += marca(logo_, cx, cy, 22, color)
+    if apilado:
+        return d + texto(t, x + w / 2, y + 52, 11.5, T['texto'], 700, 'c') + texto(sub, x + w / 2, y + 67, 10, T['suave'], 500, 'c')
+    return d + texto(t, x + 48, y + 28, 13, T['texto'], 700) + texto(sub, x + 48, y + 44, 10.5, T['suave'])
+
+
+@panel('arquitectura')
+def arquitectura(tema, forma):
+    chico = forma == 'angosto'
+    L = Lienzo(*((400, 972) if chico else (838, 542)), tema, 'Cómo está hecha LukIA: el celular captura y calcula, el servidor en Rust guarda y la IA ayuda', semilla=21)
+    T, ciclo, W = L.T, 12, 368
+    neutro = T['texto']
+    c = lambda oscuro, claro: oscuro if L.oscuro else claro  # noqa: E731
+    (ax, ay), (bx, by), (ix, iy), (dx, dy) = ((16, 18), (16, 388), (16, 566), (16, 762)) if chico else ((28, 28), (442, 28), (442, 206), (28, 408))
+    dw, dh = (W, 192) if chico else (782, 106)
+
+    def region(x, y, w, h, t, sub, ico):
+        return (caja(x, y, w, h, 24, T['fondo'], T['borde'], 'fill-opacity=".6"') + icono(ico, x + 27, y + 24, 16, T['lila'])
+                + texto(t, x + 42, y + 29, 13.5, T['texto'], 800) + texto(sub, x + w - 18, y + 29, 11, T['suave'], 500, 'd'))
+
+    L.pon(region(ax, ay, W, 344, 'En tu celular', 'funciona sin señal', 'celular'), region(bx, by, W, 152, 'En el servidor', 'para no perder nada', 'nube'),
+          region(ix, iy, W, 166, 'La IA, si hace falta', 'por turnos, de izquierda a derecha', 'chispas'), region(dx, dy, dw, dh, 'Cada cambio', 'pasa las pruebas antes de publicarse', 'codigo'))
+    x1, x2 = ax + 16, ax + W - 16 - NODO_W
+    f1, f2, f3 = ay + 46, ay + 144, ay + 242
+    my = NODO_H / 2
+    caminos = [(f'M{x1 + NODO_W} {f1 + my}H{x2}', .3), (f'M{x1 + NODO_W} {f2 + my}C{x1 + NODO_W + 18} {f2 + my} {x2 - 18} {f1 + my + 12} {x2} {f1 + my + 12}', .9), (f'M{x2 + 79} {f1 + NODO_H}V{f2}', 1.8),
+               (f'M{x2 + 79} {f2 + NODO_H}V{f3}', 2.6), (f'M{x2} {f3 + my}H{x1 + NODO_W}', 3.4)]
+    b1, b2, bf = bx + 16, bx + W - 16 - NODO_W, by + 46
+    if chico:
+        caminos += [(f'M{x2 + 79} {f2 + NODO_H}C{x2 + 79} {f2 + 92} 200 {f2 + 92} 200 {f2 + 110}V{by + 24}C200 {by + 40} {b1 + 79} {by + 30} {b1 + 79} {bf}', 4.4), (f'M{bx + W / 2} {by + 152}V{iy}', 6.2)]
+    else:
+        caminos += [(f'M{x2 + NODO_W} {f2 + my}C{x2 + NODO_W + 36} {f2 + my} {b1 - 36} {bf + my} {b1} {bf + my}', 4.4), (f'M{bx + W / 2} {by + 152}V{iy}', 6.2)]
+    caminos += [(f'M{b1 + NODO_W} {bf + my}H{b2}', 5.4)]
+    ai = [ix + 16 + k * 115 for k in range(3)]
+    caminos += [(f'M{ai[k] + 106} {iy + 86}H{ai[k + 1]}', 7 + k * .8) for k in range(2)]
+    for d, turno in caminos:
+        L.pon(linea(d, T['lila'], 1.6, 'stroke-opacity=".38"'), L.pulso(d, T['brillo'], 3, turno, 22, 2.6))
+
+    L.pon(nodo(L, x1, f1, 'kotlin', c('#B79BFF', '#7F52FF'), 'Captura', 'Kotlin y ML Kit', 0, ciclo), nodo(L, x2, f1, 'typescript', c('#5AA2F0', '#3178C6'), 'Reglas', 'unas 150 marcas', 1.2, ciclo),
+          nodo(L, x1, f2, 'gmail', '#EA4335', 'Correos', 'si le das permiso', .4, ciclo), nodo(L, x2, f2, 'sqlite', c('#6FC3EE', '#0F80CC'), 'SQLite', 'tus movimientos', 2.4, ciclo),
+          nodo(L, x2, f3, 'estrella', T['brillo'], '¿Me alcanza?', 'la cuenta, sin IA', 3.6, ciclo), nodo(L, x1, f3, 'react', c('#61DAFB', '#087EA4'), 'Pantallas', 'Expo, React Native', 4.8, ciclo),
+          nodo(L, b1, bf, 'rust', c('#F0A37A', '#A8421C'), 'API', 'Rust y Axum', 6, ciclo), nodo(L, b2, bf, 'postgresql', c('#86B6E8', '#336791'), 'PostgreSQL', 'en Supabase', 7.2, ciclo))
+    L.pon(marca('docker', b1 + 8, bf + 82, 15, c('#5AA9F5', '#1D63ED')), marca('render', b1 + 32, bf + 82, 12, neutro), texto('Corre en Render, dentro de un contenedor', b1 + 46, bf + 86, 11, T['suave']))
+    for k, (lg, col, t, sub) in enumerate((('zai', neutro, 'GLM-4.7-Flash', 'primera opción'), ('cloudflare', '#F6821F', 'Workers AI', 'si la otra falla'), ('deepseek', c('#8CA0FF', '#4D6BFE'), 'DeepSeek', 'solo con código'))):
+        L.pon(nodo(L, ai[k], iy + 46, lg, col, t, sub, 8.2 + k * .9, ciclo, 106, 78))
+    L.pon(texto('La IA conversa. Las cuentas las hace tu celular.', ix + W / 2, iy + 146, 11.5, T['suave'], 500, 'c'))
+
+    pasos = [('github', neutro, 'Pull request', 'hacia dev'), ('githubactions', c('#79B8FF', '#2088FF'), 'Pruebas', 'app y servidor'), ('android', c('#3DDC84', '#0B8043'), 'APK firmado', 'en Releases'), ('vite', c('#B794FF', '#646CFF'), 'Página', 'GitHub Pages')]
+    for k, (lg, col, t, sub) in enumerate(pasos):
+        x, y = (dx + 16 + k % 2 * 178, dy + 42 + k // 2 * 72) if chico else (dx + 16 + k * 198, dy + 36)
+        if k < 3:
+            d = [f'M{x + 158} {y + 28}H{x + 178}', f'M{x + 79} {y + 56}C{x + 79} {y + 66} {x - 99} {y + 62} {x - 99} {y + 72}', f'M{x + 158} {y + 28}H{x + 178}'][k] if chico else f'M{x + 156} {y + 28}H{x + 198}'
+            L.pon(linea(d, T['lila'], 1.6, 'stroke-opacity=".38"'), L.pulso(d, T['brillo'], 3, k * .8, 34, 2.6))
+        L.pon(nodo(L, x, y, lg, col, t, sub, k * 3, ciclo, 156, 56))
+    return L
+
+
+TECNO = [('expo', 'Expo'), ('react', 'React Native'), ('typescript', 'TypeScript'), ('kotlin', 'Kotlin'), ('sqlite', 'SQLite'), ('rust', 'Rust'), ('tokio', 'Tokio'), ('postgresql', 'PostgreSQL'), ('supabase', 'Supabase'),
+         ('docker', 'Docker'), ('render', 'Render'), ('cloudflare', 'Cloudflare'), ('deepseek', 'DeepSeek'), ('githubactions', 'GitHub Actions'), ('vite', 'Vite'), ('tailwindcss', 'Tailwind'), ('gsap', 'GSAP'), ('threedotjs', 'Three.js')]
+
+
+@panel('cinta', ('ancho', 'angosto'), ('oscuro',))
+def cinta(tema, forma):
+    w = 400 if forma == 'angosto' else 838
+    L = Lienzo(w, 52, 'oscuro', 'Tecnologías: ' + ', '.join(t for _, t in TECNO), cielo=False)
+    x, d = 0, ''
+    for lg, t in TECNO:
+        d += marca(lg, x + 11, 26, 20, '#8B5CF6') + texto(t, x + 30, 31.5, 15, '#8B5CF6', 700)
+        x += 30 + ancho(t, 15, 700) + 34
+    # dos copias iguales: cuando la primera termina de salir, la segunda está justo en su lugar
+    i, m = L.id(), L.degradado((0, '#fff', 0), (.12, '#fff', 1), (.88, '#fff', 1), (1, '#fff', 0), hacia='x2="1" y2="0"')
+    L.defs.append(f'<mask id="{i}"><rect width="{w}" height="52" fill="{m}"/></mask><g id="t">{d}</g>')
+    L.pon(f'<g mask="url(#{i})">' + g(f'<use href="#t"/><use href="#t" x="{n(x)}"/>', clase=L.clase(f'to{{transform:translateX({n(-x)}px)}}', 42, 'linear')) + '</g>')
+    return L
+
+
+# ---------- 6. quién pone la categoría ----------
+
+ESTACIONES = [('filtro', 'Reglas', 'en tu celular', 'Menú 8 lucas', 'Comida y menú'), ('nube', 'Memoria', 'compartida', 'Librería El Sol', 'Universidad'),
+              ('chispas', 'IA', 'si nadie lo sabe', 'Inversiones J&L', 'Compras'), ('persona', 'Tú', 'por revisar', 'Transferencia', 'Tú eliges')]
+
+
+@panel('categoria')
+def categoria(tema, forma):
+    chico = forma == 'angosto'
+    L = Lienzo(*((400, 560) if chico else (838, 268)), tema, 'Quién pone la categoría: primero las reglas, después la memoria compartida, después la IA y al final tú', semilla=31)
+    T, paso = L.T, 4
+    ciclo = 16
+    sitios = [(70, 92 + k * 118) for k in range(4)] if chico else [(150 + k * 192, 112) for k in range(4)]
+    ini = (70, -10) if chico else (-20, 112)
+    via = f'M70 0V{sitios[3][1]}' if chico else f'M0 112H{sitios[3][0]}'
+    L.pon(linea(via, T['lila'], 2, 'stroke-opacity=".35" stroke-dasharray="1 8"'), L.pulso(via, T['brillo'], 4, 0, 8, 2.5))
+    for k, ((x, y), (ico, t, sub, _, _)) in enumerate(zip(sitios, ESTACIONES)):
+        turno = k * paso + .9 + k * .35
+        L.pon(g(circulo(0, 0, 34, 'none', f'stroke="{T["entra"]}" stroke-width="2"'), x, y, L.viaje([(turno, {'e': .9, 'o': 0}), (turno + .5, {'e': 1, 'o': .9}, 'cubic-bezier(.2,.6,.4,1)'), (turno + 1.8, {'e': 1.55, 'o': 0})], ciclo), extra='opacity="0"'))
+        L.pon(circulo(x, y, 30, T['tarjeta'], f'stroke="{T["lila"]}" stroke-opacity=".7" stroke-width="1.6"'), icono(ico, x, y, 25, T['brillo'], 1.9))
+        L.pon(circulo(x + 23, y - 22, 10, T['principal']), texto(str(k + 1), x + 23, y - 18, 11, '#fff', 800, 'c'))
+        if chico:
+            L.pon(texto(t, 120, y - 2, 17, T['texto'], 800), texto(sub, 120, y + 18, 12.5, T['suave']))
+        else:
+            L.pon(texto(t, x, y + 60, 17, T['texto'], 800, 'c'), texto(sub, x, y + 79, 12.5, T['suave'], 500, 'c'))
+    for k, ((x, y), (_, _, _, dato, resultado)) in enumerate(zip(sitios, ESTACIONES)):
+        t = k * paso
+        llega = t + 1.1 + k * .35
+        d, _ = pastilla(T, dato, 0, -15, 12.5, '#fff', T['principal'], 700, 30, None, False, 'c')
+        ex, ey = ini
+        # frena un poco en cada estación que no lo conoce y sigue
+        pasos = [(t, {'x': ex + (0 if not chico else 130), 'y': ey - (54 if not chico else 0), 'o': 0}, 'linear'), (t + .3, {'o': 1})]
+        for j in range(k + 1):
+            px, py = sitios[j]
+            pasos.append((t + .3 + (llega - t - .3) * (j + 1) / (k + 1), {'x': px + (130 if chico else 0), 'y': py - (0 if chico else 54)}))
+        px, py = sitios[k]
+        if chico:
+            pasos = [(a, {**b, **({'x': 300} if 'x' in b else {})}, *c_) for a, b, *c_ in pasos]
+        pasos += [(llega + .5, {}), (llega + 1, {'o': 0})]
+        L.pon(g(d, clase=L.viaje(pasos, ciclo), extra='opacity="0"'))
+        d, _ = pastilla(T, resultado, 0, -15, 12.5, T['entra'] if k < 3 else T['aviso'], T['tarjeta'], 700, 30, 'check' if k < 3 else 'persona', True, 'c')
+        L.pon(g(d, 300 if chico else px, py if chico else py + 112, L.ventana(llega + .6, llega + 3.4, ciclo, 8 if chico else -12, .5), extra='opacity="0"'))
+    return L
+
+
+# ---------- 7. privacidad ----------
+
+@panel('privacidad')
+def privacidad(tema, forma):
+    chico = forma == 'angosto'
+    L = Lienzo(*((400, 640) if chico else (838, 346)), tema, 'Qué sale de tu celular y qué no', semilla=41)
+    T = L.T
+    if chico:
+        a, b, cx, cy = (20, 20, 360, 276), (20, 366, 360, 254), 200, 331
+    else:
+        a, b, cx, cy = (28, 28, 364, 290), (460, 28, 350, 290), 426, 173
+    verde = T['entra']
+    L.pon(L.halo(a[0] + a[2] / 2, a[1] + a[3] / 2, 190, verde, .16, L.late(.5, 1, 7)))
+    L.pon(caja(*a, 26, T['fondo'], verde, 'fill-opacity=".55" stroke-opacity=".5"'), caja(*b, 26, T['fondo'], T['borde'], 'fill-opacity=".55"'))
+    L.pon(icono('lock', a[0] + 32, a[1] + 34, 19, verde, 2.2), texto('Se queda en tu celular', a[0] + 50, a[1] + 40, 17, T['texto'], 800))
+    L.pon(icono('nube', b[0] + 32, b[1] + 34, 19, T['brillo'], 2.2), texto('Sale, y para qué', b[0] + 50, b[1] + 40, 17, T['texto'], 800))
+    # lo que se queda flota adentro, sin cruzar nunca el borde
+    quedan = [('imagen', 'La imagen de la constancia', 24, 72), ('persona', 'Los nombres de personas', 132, 122), ('lock', 'Los códigos de verificación', 36, 172), ('correo', 'El texto de los correos del banco', 84, 222)]
+    for k, (ico, t, x, y) in enumerate(quedan):
+        d, _ = pastilla(T, t, 0, 0, 13, T['texto'], T['tarjeta'], 700, 34, ico)
+        L.pon(g(d, a[0] + x, a[1] + y, L.flota(3, 5 + k * .9, .5, -k * 1.9, 7)))
+    # lo que sale cruza la puerta en fila
+    datos = [('Monto', 'S/ 23.00'), ('Comercio', 'Bodega'), ('Categoría', 'Comida'), ('Fecha', '12 dic')]
+    ciclo, paso = 10, 2.5
+    for k, (t, v) in enumerate(datos):
+        wt = ancho(t, 12, 500) + ancho(v, 12.5, 700) + 32
+        d = caja(-wt / 2, -14, wt, 28, 14, T['principal']) + texto(t, -wt / 2 + 12, 4.5, 12, '#E4DAFF', 500) + texto(v, wt / 2 - 12, 4.5, 12.5, '#fff', 700, 'd')
+        s = k * paso
+        if chico:
+            v_ = [(s, {'x': 200, 'y': cy - 40, 'e': .7, 'o': 0}, 'linear'), (s + .6, {'y': cy - 14, 'e': .9, 'o': 1}, 'linear'), (s + 1.5, {'x': 290, 'y': b[1] + 34, 'e': .95}, 'linear'), (s + 3, {'y': b[1] + 84, 'e': 1}, 'cubic-bezier(.2,.5,.4,1)'), (s + 4, {'y': b[1] + 104, 'e': .8, 'o': 0})]
+        else:
+            v_ = [(s, {'x': a[0] + a[2] - 6, 'y': cy - 49, 'e': .6, 'o': 0}, 'linear'), (s + .8, {'x': cx + 8, 'e': .85, 'o': 1}, 'linear'), (s + 4.6, {'x': b[0] + 226, 'e': 1}, 'cubic-bezier(.2,.5,.4,1)'), (s + 5.6, {'x': b[0] + 262, 'e': .8, 'o': 0})]
+        L.pon(g(d, clase=L.viaje(v_, ciclo), extra='opacity="0"'))
+    filas = [('nube', 'Monto, comercio, categoría y fecha', 'al servidor, para no perderlos'), ('mensaje', 'Lo que escribes o subes al chat', 'a la IA, para responderte'), ('correo', 'Tu correo de Google', 'para entrar a tu cuenta')]
+    for k, (ico, t, sub) in enumerate(filas):
+        y = b[1] + (134 if chico else 152) + k * (42 if chico else 46)
+        L.pon(circulo(b[0] + 34, y, 15, T['alta']), icono(ico, b[0] + 34, y, 15, T['brillo'], 2), texto(t, b[0] + 60, y - 2, 12.5, T['texto'], 700), texto(sub, b[0] + 60, y + 14, 11.5, T['suave']))
+    L.pon(circulo(cx, cy, 27, T['hero'], f'stroke="{verde}" stroke-width="1.6"'), g(icono('lock', 0, 0, 24, verde, 2.2), cx, cy, L.late(.9, 1.1, 2.5, propiedad='transform')))
+    for k in range(2):
+        L.pon(g(circulo(0, 0, 28, 'none', f'stroke="{verde}" stroke-width="1.4"'), cx, cy, L.viaje([(k * 1.25, {'e': .95, 'o': 0}), (k * 1.25 + .3, {'e': 1.02, 'o': .7}, 'cubic-bezier(.2,.6,.4,1)'), (k * 1.25 + 2.2, {'e': 1.7, 'o': 0})], 2.5), extra='opacity="0"'))
+    return L
+
+
+# ---------- 8. terminal ----------
+
+@panel('terminal')
+def terminal(tema, forma):
+    chico = forma == 'angosto'
+    W, H = (400, 420) if chico else (838, 356)
+    L = Lienzo(W, H, tema, 'Pruebas de LukIA: 284 de la app y 59 del servidor, todas aprobadas', semilla=51)
+    T, ciclo = L.T, 16
+    tam, x0 = (12, 30) if chico else (14, 50)
+    L.pon(caja(14, 14, W - 28, H - 28, 18, T['fondo'], T['borde'], 'fill-opacity=".82"'), linea(f'M14 52H{W - 14}', T['borde'], 1))
+    for k, col in enumerate(('#FB7185', '#FBBF24', '#34D399')):
+        L.pon(circulo(36 + k * 19, 33, 5.5, col))
+    L.pon(texto('lukia, rama dev', W / 2, 37.5, 12, T['suave'], 'mono', 'c'))
+
+    def orden(y, t, desde, hasta, fijo=False):
+        """Se escribe con una ventana que se abre de forma pareja; el cursor va pegado.
+
+        Con `fijo`, el símbolo no se va y el cursor espera ahí: la terminal nunca queda vacía.
+        """
+        w = ancho(t, tam, 'mono')
+        px = x0 + tam * 1.3
+        corte = L.recorte(f'<rect x="{n(px - w - 12)}" y="{y - tam - 4}" width="{n(w + 10)}" height="{tam + 12}" class="{L.viaje([(desde, {"x": 0}, VAIVEN), (desde + 1.5, {"x": w + 10}), (hasta - .1, {}, "linear"), (hasta + .1, {"x": 0})], ciclo)}"/>')
+        todo = L.ventana(desde - .5, hasta, ciclo, 8, .5)
+        simbolo = texto('❯', x0, y, tam, T['lila'], 'mono')
+        if fijo:
+            L.pon(simbolo)
+            simbolo = ''
+        L.pon(g(simbolo + f'<g {corte}>' + texto(t, px, y, tam, T['texto'], 'mono') + '</g>', clase=todo))
+        cursor = [(desde, {'x': 0, 'o': .85}, VAIVEN), (desde + 1.5, {'x': w + 3}), (desde + 1.9, {}), (desde + 2.4, {'o': 0})]
+        if fijo:
+            cursor = [(0, {'x': 0, 'o': .85}), *cursor, (hasta, {'x': 0}), (hasta + .5, {'o': .85})]
+        else:
+            cursor = [(desde - .5, {'x': 0, 'o': 0}), (desde - .1, {'o': .85}), *cursor]
+        L.pon(g(caja(px, y - tam + 1, tam * .55, tam + 3, 1.5, T['brillo']), clase=L.viaje(cursor, ciclo), extra='opacity="0"'))
+
+    def salida(y, partes, desde, hasta):
+        x, d = x0, ''
+        for t, col in partes:
+            d += texto(t, x, y, tam, col, 'mono')
+            x += ancho(t, tam, 'mono')
+        L.pon(g(d, clase=L.ventana(desde, hasta, ciclo, 9, .55)))
+
+    def siembra(y, cuantas, desde, dura, hasta, col, orden_):
+        """Una estrella por prueba. Se encienden en diagonal, sin parpadeos."""
+        por = 48 if chico else 96
+        dx = (W - 2 * x0) / por
+        filas = math.ceil(cuantas / por)
+        puntos = ''.join(estrella(x0 + dx * (k % por + .5), y + k // por * 11, 3.3, '#000').replace(' fill="#000"', '') for k in range(cuantas))
+        L.pon(g(f'<g fill="{T["borde"]}">{puntos}</g>', clase=L.ventana(orden_, hasta + 1.3, ciclo, 0, .8)))
+        ancho_ = W - 2 * x0 + 30
+        corte = L.recorte(f'<path d="M{x0 - ancho_ - 30} {y - 8}H{x0 - 6}L{x0 - 26} {y + filas * 11}H{x0 - ancho_ - 30}z" class="{L.viaje([(desde, {"x": 0}, VAIVEN), (desde + dura, {"x": ancho_ + 20}), (hasta, {}, VAIVEN), (hasta + 1.2, {"x": 0})], ciclo)}"/>')
+        L.pon(f'<g {corte}><g fill="{col}">{puntos}</g></g>')
+        return filas * 11
+
+    ok, dim, hasta = T['entra'], T['suave'], 14.2
+    a = 84
+    orden(a, 'cd app && npm test', .4, hasta, fijo=True)
+    alto = siembra(a + 24, 284, 1.9, 2.6, hasta, ok, .6)
+    y = a + 24 + alto + 16
+    salida(y, [('Test Suites: ', dim), ('30 passed', ok), (', 30 total', dim)], 4.6, hasta + .1)
+    salida(y + tam * 1.6, [('Tests:       ', dim), ('284 passed', ok), (', 284 total', dim)], 4.8, hasta + .2)
+    b = y + tam * 1.6 + 46
+    orden(b, 'cd server && cargo test', 6.4, hasta + .3)
+    alto = siembra(b + 24, 59, 8, 1.6, hasta + .3, ok, 6.6)
+    y = b + 24 + alto + 16
+    salida(y, [('test result: ', dim), ('ok', ok), ('. 59 passed; 0 failed' + ('' if chico else '; 5 ignored'), dim)], 9.4, hasta + .4)
+    salida(y + tam * 2.2, [('✓ ', ok), ('Lista para el pull request' if not chico else 'Lista para el pull request', T['texto'])], 10, hasta + .5)
+    return L
+
+
+# ---------- 9. láminas ----------
+
+LAMINAS = ('01', '10', '12', '13', '14', '15')
+
+
+@panel('laminas', ('ancho', 'angosto'), ('oscuro',))
+def laminas(tema, forma):
+    chico = forma == 'angosto'
+    W, H, w = (400, 270, 300) if chico else (838, 392, 520)
+    L = Lienzo(W, H, tema, 'Láminas de la presentación de LukIA', semilla=61)
+    T, paso, h, k = L.T, 4, w * 9 / 16, .62
+    ciclo, cy, sep = paso * len(LAMINAS), H / 2 - 10, w * (1 + k) / 2 + 14
+    L.pon(L.halo(W / 2, cy, w * .62, fuerza=.45, clase=L.late(.55, 1, 8)))
+    corte = L.recorte(f'<rect x="{n(-w / 2)}" y="{n(-h / 2)}" width="{w}" height="{n(h)}" rx="16"/>')
+    afuera = L.recorte(f'<rect width="{W}" height="{H}" rx="26"/>')
+    d = ''
+    for i, nombre in enumerate(LAMINAS):
+        foto = f'<g {corte}>' + imagen(AQUI / f'laminas/l-{nombre}.webp', -w / 2, -h / 2, w, h) + '</g>' + caja(-w / 2, -h / 2, w, h, 16, 'none', T['lila'], 'stroke-opacity=".45" stroke-width="1.500"')
+        t, lejos = i * paso, sep + w * k + 14
+        puntos = [(lejos, k, 0), (sep, k, .5), (0, 1, 1), (-sep, k, .5), (-lejos, k, 0)]
+        pasos = []
+        for j, (x, e, o) in enumerate(puntos):
+            s = t + j * paso
+            pasos.append((s, {'x': x, 'e': e, 'o': o}))
+            if j < len(puntos) - 1:
+                pasos.append((s + paso - 1.3, {}))
+        d += g(foto, W / 2, cy, L.viaje(pasos, ciclo, retraso=-paso * 2 + 1.3, ritmo='cubic-bezier(.5,0,.2,1)'))
+        # marcador de cuál se está viendo
+        x = W / 2 + (i - 2.5) * 20
+        d += circulo(x, H - 22, 3, T['suave'], 'opacity=".5"') + g(estrella(0, 0, 8, T['brillo']), x, H - 22, L.ventana(t, t + paso + .6, ciclo, 0, .6, escala=.4), extra='' if i == 0 else 'opacity="0"')
+    L.pon(f'<g {afuera}>{d}</g>')
+    return L
+
+
+# ---------- 10. cifras ----------
+
+@panel('cifras-articulo', ('ancho',))
+def cifras_articulo(tema, forma):
+    L = tarjeta(tema, 'Lo que encontró el artículo', 'Quienes probaron ese software dijeron que era…', 71)
+    T, ciclo = L.T, 12
+    for i, (t, v) in enumerate((('Fácil de usar', 81), ('Intuitivo', 80.9), ('Útil', 71.4), ('Organizado', 42.9), ('Atractivo', 33.4))):
+        y, x, w = 104 + i * 36, 150, 178
+        bajo = v < 50
+        col = T['aviso'] if bajo else T['lila']
+        fin = w * v / 100
+        L.pon(texto(t, 26, y + 4.5, 13, T['texto'], 500), caja(x, y - 6, w, 12, 6, T['alta']))
+        # la barra está siempre completa, para no mostrar nunca un largo falso; lo que se mueve es un brillo
+        corte = L.recorte(f'<rect x="{x}" y="{y - 6}" width="{n(fin)}" height="12" rx="6"/>')
+        brillo = L.degradado((0, '#fff', 0), (.5, '#fff', .6), (1, '#fff', 0), hacia='x2="1" y2="0"')
+        paso = L.viaje([(i * .25, {'x': -70, 'o': 0}), (.4 + i * .25, {'o': 1}, VAIVEN), (2.8 + i * .25, {'x': fin}), (3.2 + i * .25, {'o': 0})], 5)
+        L.pon(f'<g {corte}>' + caja(x, y - 6, fin, 12, 0, col) + g(caja(0, -6, 70, 12, 0, brillo), x, y, paso) + '</g>')
+        L.pon(texto(f'{v:.1f} %'.replace('.0 ', ' '), CW - 26, y + 5, 14, col if bajo else T['texto'], 800, 'd'))
+    L.pon(texto('Ahí empieza LukIA: en el diseño y en ordenar por ti.', 26, 284, 12, T['suave'], 500))
+    return L
+
+
+@panel('cifras-riesgo', ('ancho',))
+def cifras_riesgo(tema, forma):
+    L = tarjeta(tema, '39 de cada 100', 'sintieron que la plata ponía en riesgo su carrera', 72)
+    T = L.T
+    apagadas, vivas = '', ['' for _ in range(10)]
+    for k in range(100):
+        col, fil = k % 20, k // 20
+        x, y = 38 + col * 17.7, 108 + fil * 26
+        # se llena por columnas: 39 estrellas son las primeras 39
+        if col * 5 + fil < 39:
+            vivas[(col + fil) % 10] += estrella(x, y, 9, T['aviso'])
+        else:
+            apagadas += estrella(x, y, 7, T['borde'])
+    L.pon(g(apagadas, clase=L.late(.6, 1, 8)))
+    for k, v in enumerate(vivas):
+        L.pon(f'<g class="{L.late(.55, 1, 4, -k * .4)}">{v}</g>')
+    L.pon(parrafo(['Encuesta a 379 estudiantes de universidades privadas', 'de Lima (Habla Latam y UTEC, en Gestión, julio de 2026)'], 26, 258, 12, 18, T['suave']))
+    return L
+
+
+# ---------- 11. camino a Google Play ----------
+
+HITOS = [('App creada', 'en Play Console', 'noviembre'), ('Google aprueba', 'la versión 1.0.0', '28 de noviembre'), ('Descarga directa', 'versión 2.0.0', '11 de diciembre'), ('Versión 2.2.0', 'la actual', '13 de diciembre'),
+         ('Prueba de Google', '12 personas, 14 días', 'lo que sigue'), ('Pedir el pase', 'a producción', 'al terminar'), ('Google revisa', 'la app', 'hasta 7 días'), ('En Google Play', 'con un toque', 'la meta')]
+AHORA = 4
+
+
+@panel('camino')
+def camino(tema, forma):
+    chico = forma == 'angosto'
+    L = Lienzo(*((400, 700) if chico else (838, 330)), tema, 'Camino a Google Play: cuatro pasos hechos, la prueba cerrada en curso y tres pendientes', semilla=81)
+    T = L.T
+    if chico:
+        pts = [(64 + (14 if k % 2 else -6), 56 + k * 84) for k in range(8)]
+        curva = lambda a, b: f'C{a[0]} {a[1] + 42} {b[0]} {b[1] - 42} {b[0]} {b[1]}'  # noqa: E731
+    else:
+        pts = [(66 + k * 101, 178 if k % 2 else 152) for k in range(8)]
+        curva = lambda a, b: f'C{a[0] + 50} {a[1]} {b[0] - 50} {b[1]} {b[0]} {b[1]}'  # noqa: E731
+    via = lambda ps: f'M{ps[0][0]} {ps[0][1]}' + ''.join(curva(a, b) for a, b in zip(ps, ps[1:]))  # noqa: E731
+    hecho, falta = via(pts[:AHORA + 1]), via(pts[AHORA:])
+    L.pon(linea(falta, T['suave'], 2, 'stroke-dasharray="1 8" stroke-opacity=".8"'), linea(hecho, T['principal'], 4), L.pulso(hecho, T['brillo'], 4, 0, 10, 4))
+    ax, ay = pts[AHORA]
+    L.pon(L.halo(ax, ay, 84, T['aviso'], .4 if L.oscuro else .2, L.late(.45, 1, 3)))
+    for k, ((x, y), (t, sub, cuando)) in enumerate(zip(pts, HITOS)):
+        if k < AHORA:
+            L.pon(circulo(x, y, 15, T['principal'], f'stroke="{T["fondo"]}" stroke-width="3"'), icono('check', x, y, 15, '#fff', 3))
+        elif k == AHORA:
+            giro = L.clase('to{transform:rotate(360deg)}', 21, 'linear')
+            dias = ''.join(circulo(27 * math.cos(j / 14 * math.tau), 27 * math.sin(j / 14 * math.tau), 2.6, T['aviso']) for j in range(14))
+            L.pon(circulo(x, y, 18, T['hero'], f'stroke="{T["aviso"]}" stroke-width="2"'), g(dias, x, y, giro), g(estrella(0, 0, 11, T['aviso']), x, y, L.late(.8, 1.15, 2, propiedad='transform')))
+        elif k < 7:
+            L.pon(circulo(x, y, 12, T['tarjeta'], f'stroke="{T["suave"]}" stroke-width="1.500"'), g(circulo(0, 0, 3.5, T['suave']), x, y, L.late(.4, 1, 3, -k)))
+        else:
+            L.pon(L.halo(x, y, 60, T['entra'], .3, L.late(.4, 1, 4)), circulo(x, y, 24, T['tarjeta'], f'stroke="{T["entra"]}" stroke-width="1.800"'), g(marca('googleplay', 1.500, 0, 22, T['entra']), x, y, L.flota(1.8, 3)))
+        col = T['aviso'] if k == AHORA else T['texto']
+        c3 = T['aviso'] if k == AHORA else T['brillo'] if k < AHORA else T['suave']
+        if chico:
+            L.pon(texto(t, 124, y - 8, 15.5, col, 800), texto(sub, 124, y + 10, 12.5, T['suave']), texto(cuando, 124, y + 27, 11.5, c3, 700))
+        else:
+            arriba = k % 2 == 0
+            ys = (y - 84, y - 66, y - 48) if arriba else (y + 52, y + 70, y + 88)
+            L.pon(texto(t, x, ys[0], 14.5, col, 800, 'c'), texto(sub, x, ys[1], 12, T['suave'], 500, 'c'), texto(cuando, x, ys[2], 11.5, c3, 700, 'c'))
+    return L
+
+
+# ---------- 12. equipo y cierre ----------
+
+def _persona(nombre, rol, usuario, foto, semilla):
+    def f(tema, forma):
+        L = Lienzo(CW, 150, tema, f'{nombre}, {rol}', 24, semilla=semilla)
+        T, (x, y) = L.T, (80, 75)
+        corte = L.recorte(f'<circle cx="{x}" cy="{y}" r="44"/>')
+        L.pon(L.halo(x, y, 88, fuerza=.5 if L.oscuro else .25, clase=L.late(.5, 1, 5, -semilla % 5)))
+        L.pon(f'<g {corte}>' + imagen(RAIZ / f'pagina/public/img/{foto}', x - 44, y - 44, 88, 88) + '</g>', circulo(x, y, 44, 'none', f'stroke="{T["lila"]}" stroke-width="2"'))
+        giro = L.clase(f'to{{transform:rotate({360 if semilla % 2 else -360}deg)}}', 18, 'linear')
+        L.pon(g(f'<circle r="55" fill="none" stroke="{T["lila"]}" stroke-opacity=".5" stroke-dasharray="1 8" stroke-linecap="round"/>' + estrella(55, 0, 8, T['brillo']) + circulo(-55, 0, 2.5, T['lila']), x, y, giro))
+        L.pon(texto(nombre, 158, 62, 19.5, T['texto'], 800), texto(rol, 158, 84, 13, T['suave']))
+        L.pon(marca('github', 166, 107, 15, T['brillo']), texto('@' + usuario, 180, 112, 13, T['brillo'], 700))
+        return L
+    return f
+
+
+panel('equipo-sebastian', ('ancho',))(_persona('Sebastian Rabanal', 'Full-stack e IA', 'CoreCodev', 'dev-corecodev.jpg', 91))
+panel('equipo-alex', ('ancho',))(_persona('Alex Ynocencio', 'Backend, datos e IA', 'LimitCodev', 'dev-limitcodev.jpg', 92))
+
+
+@panel('cierre')
+def cierre(tema, forma):
+    chico = forma == 'angosto'
+    W, H = (400, 330) if chico else (838, 250)
+    L = Lienzo(W, H, tema, 'Empieza con tu próximo yapeo: descarga LukIA para Android', semilla=101)
+    T = L.T
+    cx = W / 2
+    L.pon(L.halo(cx, H + 40, W * .5, fuerza=.55 if L.oscuro else .25, clase=L.late(.6, 1, 7)))
+    corte = L.recorte(f'<rect width="{W}" height="{H}" rx="26"/>')
+    # estrellas que suben: cada una recorre todo el alto y vuelve a empezar afuera
+    azar, d = random.Random(9), ''
+    for i in range(26 if chico else 44):
+        x, r, dur = azar.uniform(14, W - 14), azar.uniform(2, 6), azar.choice((9, 12, 15, 18))
+        c = L.viaje([(0, {'x': -6, 'y': H + 10, 'r': 0, 'o': 0}, 'linear'), (dur * .15, {'x': 0, 'y': H * .85, 'r': 14, 'o': .9}, 'linear'), (dur * .75, {'x': 6, 'y': H * .25, 'r': 68, 'o': .55}, 'linear'), (dur, {'x': 8, 'y': -12, 'r': 90, 'o': 0})],
+                    dur, retraso=round(azar.uniform(0, dur), 1))
+        d += g(estrella(0, 0, r, T['estrella']), x, 0, c, extra='opacity="0"')
+    L.pon(f'<g {corte}>{d}</g>')
+    L.pon(g(logo(cx - 25, 30, 54, T), clase=L.flota(4, 6)))
+    if chico:
+        L.pon(texto('Empieza con', cx, 142, 33, T['texto'], 800, 'c'), texto('tu próximo yapeo', cx, 180, 33, T['texto'], 800, 'c'))
+    else:
+        L.pon(texto('Empieza con tu próximo yapeo', cx, 138, 37, T['texto'], 800, 'c'))
+    y = H - 88 if chico else H - 84
+    luz = L.degradado((0, '#5B21B6', 1), (.55, '#7C3AED', 1), (1, '#8B5CF6', 1))
+    L.pon(g(caja(-131, 0, 262, 52, 26, luz, '#A78BFA', 'stroke-opacity=".6"') + g(icono('bajar', -96, 26, 22, '#fff', 2.2), clase=L.flota(2, 2.4)) + texto('Descargar para Android', -76, 32, 16.5, '#fff', 700), cx, y, L.late(1, 1.025, 3.6, propiedad='transform')))
+    return L
+
+
+# ---------- escribir y revisar ----------
+
+TOPE = 420_000  # bytes por archivo: GitHub los sirve comprimidos, pero el navegador los dibuja enteros
+
+
+def main(filtros):
+    SVG.mkdir(exist_ok=True)
+    total = 0
+    for nombre, (f, anchos, temas) in PANELES.items():
+        if filtros and not any(nombre.startswith(x) for x in filtros):
+            continue
+        for forma in anchos:
+            for tema in temas:
+                svg = f(tema, forma).svg()
+                archivo = nombre + ('-angosto' if forma == 'angosto' else '') + ('-claro' if tema == 'claro' else '') + '.svg'
+                xml.dom.minidom.parseString(svg)
+                afuera = [x for x in ('<text', 'font-family', 'href="http', '@import', '<script') if x in svg]
+                assert not afuera, f'{archivo} depende de algo externo: {afuera}'
+                assert len(svg) < TOPE, f'{archivo} pesa {len(svg)} bytes'
+                (SVG / archivo).write_text(svg)
+                total += len(svg)
+                print(f'{len(svg) / 1024:7.1f} KB  {archivo}')
+    print(f'{total / 1024:7.1f} KB  en total')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
