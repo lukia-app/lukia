@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="es-PE" class="cargando">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LukIA: lleva la cuenta de tu plata casi sin anotar nada</title>
+<meta name="description" content="Pagas con Yape, compartes la constancia y LukIA la anota. Después te dice si la plata te alcanza hasta fin de mes. App para Android.">
+<meta name="theme-color" content="#0C0D22">
+<meta property="og:title" content="LukIA: lleva la cuenta de tu plata casi sin anotar nada">
+<meta property="og:description" content="Pagas con Yape, compartes la constancia y LukIA la anota.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_PE">
+<meta property="og:url" content="__SITIO__/">
+<meta property="og:image" content="__SITIO__/img/compartir.jpg">
+<meta property="og:image:alt" content="LukIA: lleva la cuenta de tu plata casi sin anotar nada">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/img/icono.png">
+<link rel="preload" href="/fuentes/PlusJakartaSans_800ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fuentes/PlusJakartaSans_500Medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/src/estilos.css">
+<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+
+<!-- Íconos de lucide (licencia ISC), los mismos que usa la app -->
+<svg hidden>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+  <symbol id="i-comida" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
+  <symbol id="i-bus" viewBox="0 0 24 24"><path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></symbol>
+  <symbol id="i-persona" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-chispas" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+  <symbol id="i-casa" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/></symbol>
+  <symbol id="i-torta" viewBox="0 0 24 24"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1zM21.21 15.89A10 10 0 1 1 8 2.83"/></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-imagen" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-entra" viewBox="0 0 24 24"><path d="M17 7 7 17M17 17H7V7"/></symbol>
+  <symbol id="i-sale" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+  <symbol id="i-seguir" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+  <symbol id="i-mensaje" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v3M12 15h.01"/></symbol>
+  <symbol id="logo" viewBox="17 10 64 72">
+    <path d="M34 27V72H70.7L45.5 60.5 34 27M45.5 60.5 34 72" fill="none" stroke="#A78BFA" stroke-width="2.5" stroke-linejoin="round"/>
+    <g fill="#EDE9FE" stroke="#8B5CF6" stroke-width="2.5"><circle cx="34" cy="72" r="4.5"/><circle cx="45.5" cy="60.5" r="4.5"/><circle cx="70.7" cy="72" r="4.5"/></g>
+    <path d="M34 15 36.5 24.5 46 27 36.5 29.5 34 39 31.5 29.5 22 27 31.5 24.5z" fill="#A78BFA" stroke="none"/>
+  </symbol>
+  <symbol id="estrella" viewBox="0 0 24 24"><path d="M12 0 14.5 9.5 24 12 14.5 14.5 12 24 9.5 14.5 0 12 9.5 9.5z"/></symbol>
+</svg>
+
+<a class="fixed -top-20 left-4 z-20 rounded-xl bg-principal px-4 py-3 text-white focus:top-4" href="#contenido">Ir al contenido</a>
+
+<header class="fixed inset-x-0 top-0 z-10 bg-linear-to-b from-fondo from-70% to-transparent">
+  <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 flex h-17 items-center gap-4 lg:gap-7">
+    <a class="mr-auto flex items-center gap-2 text-xl font-extrabold text-texto no-underline" href="#inicio"><svg class="h-8 w-7" aria-hidden="true"><use href="#logo"/></svg>LukIA</a>
+    <nav class="hidden gap-7 text-base lg:flex" aria-label="Secciones">
+      <a href="#comparte">Cómo anota</a><a href="#alcanza">¿Me alcanza?</a><a href="#lukia">Lukia</a><a href="#guias">Guías</a><a href="#avance">Avance</a><a href="#preguntas">Preguntas</a>
+    </nav>
+    <a class="rounded-full border border-principal bg-principal/20 px-5 py-2 text-base font-bold text-texto no-underline transition-colors hover:bg-principal" href="https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk">Descargar</a>
+    <button class="pausa grid size-11 place-items-center rounded-full border border-borde bg-tarjeta text-sm text-brillo" type="button" aria-label="Pausar las animaciones"><svg class="i" aria-hidden="true"><use href="#i-pausa"/></svg></button>
+  </div>
+</header>
+
+<main id="contenido">
+
+<section id="inicio" class="alta lg:h-[260svh]">
+  <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 top-0 grid items-center gap-x-8 lg:sticky lg:pt-12 lg:h-svh lg:grid-cols-[1.12fr_1fr]">
+    <div class="order-2 lg:order-1">
+      <h1 class="text-[clamp(2.65rem,5.9vw,5.4rem)] lg:text-[clamp(2.65rem,min(5.9vw,10svh),5.4rem)] leading-[1.01] font-extrabold tracking-[-0.05em] text-balance">Lleva la cuenta de tu plata casi sin anotar nada</h1>
+      <div class="tras-h1">
+      <p class="sigue-h1 mt-6 max-w-[33rem] text-lg text-[#D5D1EE] lg:mt-8 lg:text-[1.375rem] lg:leading-relaxed">Pagas con Yape, compartes la constancia y LukIA la anota. Después te dice si te alcanza hasta fin de mes.</p>
+      <div class="sigue-h1 mt-8 lg:mt-10"><a class="boton" href="https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk"><svg class="i" aria-hidden="true"><use href="#i-bajar"/></svg>Descargar para Android</a></div>
+      <p class="sigue-h1 mt-5 text-[0.9375rem] text-suave">Pesa unos 38 MB. Todavía no está en Google Play: <a href="#avance">mira cuánto falta</a>.</p>
+      </div>
+    </div>
+    <div class="order-1 mt-20 grid h-[40svh] place-items-center lg:relative lg:order-2 lg:mt-0 lg:h-[82svh]">
+      <div data-forma="logo" class="size-[min(80vw,38svh)] lg:size-[min(38vw,70svh)]" role="img" aria-label="Estrellas moradas que se juntan y forman el logo de LukIA"></div>
+      <div data-telefono="inicio" class="ancla absolute hidden h-[min(82svh,46rem)] lg:block"></div>
+    </div>
+  </div>
+  <div class="mt-16 grid place-items-center lg:hidden"><div data-telefono="inicio" class="ancla h-[min(78svh,41rem)]"></div></div>
+</section>
+
+<section id="comparte">
+  <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 grid min-h-[80svh] place-items-center py-24 lg:min-h-[105svh]">
+    <h2 class="gigante text-center text-[clamp(3.2rem,17vw,14.5rem)] leading-[0.86] font-extrabold tracking-[-0.065em]">Comparte<br>y listo</h2>
+  </div>
+  <div class="alta h-[480svh]">
+    <div class="sticky top-0 h-svh overflow-x-clip">
+      <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 relative h-full">
+        <ol class="pasos">
+          <li class="paso"><h3 class="text-[clamp(1.75rem,3.2vw,2.9rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-balance">Comparte la constancia</h3><p class="mt-3 text-suave lg:mt-5 lg:text-xl lg:leading-relaxed">La de Yape, Plin o tu banco. Si no ves el botón, sirve una captura.</p></li>
+          <li class="paso"><h3 class="text-[clamp(1.75rem,3.2vw,2.9rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-balance">LukIA lee el monto</h3><p class="mt-3 text-suave lg:mt-5 lg:text-xl lg:leading-relaxed">Lo lee en tu celular. La imagen y los nombres no se suben a internet.</p></li>
+          <li class="paso"><h3 class="text-[clamp(1.75rem,3.2vw,2.9rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-balance">Queda anotada</h3><p class="mt-3 text-suave lg:mt-5 lg:text-xl lg:leading-relaxed">Tocas Guardar y ya está en tu inicio, con su categoría.</p></li>
+        </ol>
+        <div data-telefono="comparte" class="ancla absolute top-[15.5rem] left-1/2 h-[min(41rem,calc(100svh-16.5rem))] -translate-x-1/2 lg:top-1/2 lg:h-[min(48rem,80svh)] lg:-translate-y-[47%]"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="alcanza">
+  <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 grid min-h-[80svh] place-items-center py-24 lg:min-h-[105svh]">
+    <h2 class="gigante text-center text-[clamp(3.4rem,19vw,7rem)] lg:text-[clamp(7rem,13vw,11.5rem)] leading-[0.88] font-extrabold tracking-[-0.065em]">¿Me <br class="lg:hidden">alcanza?</h2>
+  </div>
+  <div class="alta h-[400svh]">
+    <div class="sticky top-0 h-svh">
+      <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 grid h-full content-start gap-x-12 pt-20 lg:grid-cols-[1fr_1.15fr] lg:content-center lg:pt-16">
+        <div class="order-2 mt-4 grid place-items-center lg:order-1 lg:mt-0"><div data-telefono="alcanza" class="ancla h-[min(41rem,calc(100svh-20rem))] lg:h-[min(48rem,80svh)]"></div></div>
+        <div class="order-1 lg:order-2 lg:self-center">
+          <div data-forma="alza" class="mb-6 hidden h-[26svh] w-full max-w-[26rem] lg:block" role="img" aria-label="Las estrellas forman una curva de gasto que sube"></div>
+          <p class="cifra text-[clamp(4.2rem,11vw,10.5rem)] leading-[0.9] font-extrabold tracking-[-0.045em] tabular-nums" data-v="cifra">S/ 476</p>
+          <p class="mt-1 text-suave lg:mt-3 lg:text-xl" data-v="dia">te quedan, al 4 de diciembre</p>
+          <ul class="estados mt-4 lg:mt-9">
+            <li class="estado"><h3 class="text-2xl font-bold tracking-tight lg:text-3xl">Pones un tope</h3><p class="mt-2 max-w-[26rem] text-suave lg:text-xl lg:leading-relaxed">Eliges cuánto quieres gastar en el mes y la barra se llena con cada gasto.</p></li>
+            <li class="estado"><h3 class="text-2xl font-bold tracking-tight lg:text-3xl">Te avisa a tiempo</h3><p class="mt-2 max-w-[26rem] text-suave lg:text-xl lg:leading-relaxed">Al llegar al 80&nbsp;% te manda un aviso, cuando todavía puedes frenar.</p></li>
+            <li class="estado"><h3 class="text-2xl font-bold tracking-tight lg:text-3xl">Te dice la verdad</h3><p class="mt-2 max-w-[26rem] text-suave lg:text-xl lg:leading-relaxed">Por cuánto te pasaste y hasta qué día te dura la plata.</p></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="lukia" class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 mt-[35svh] grid min-h-svh items-center gap-12 py-24 lg:grid-cols-[1.15fr_1fr]">
+  <div>
+    <h2 class="text-[clamp(2.4rem,5.2vw,4.5rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance">Pregúntale a Lukia</h2>
+    <p class="mt-6 max-w-[32rem] lg:text-xl lg:leading-relaxed">Es la amiga que sí revisó tus cuentas. Responde con tus propios números, por escrito o en voz alta.</p>
+    <div class="preguntas mt-9 grid justify-items-start gap-3" role="group" aria-label="Elige una pregunta de ejemplo">
+      <div><button type="button" data-charla="gasto" aria-pressed="true">¿En qué gasto más?</button></div>
+      <div><button type="button" data-charla="llego" aria-pressed="false">¿Llego a fin de mes?</button></div>
+      <div><button type="button" data-charla="plan" aria-pressed="false">Ármame un plan de ahorro</button></div>
+    </div>
+    <p class="mt-6 text-[0.9375rem] text-suave">Toca una y mira el celular. Son ejemplos, con montos inventados.</p>
+    <p class="sr-only" id="respuesta" role="status"></p>
+  </div>
+  <div class="grid place-items-center"><div data-telefono="lukia" class="ancla h-[min(41rem,84svh)] lg:mt-8 lg:h-[min(48rem,78svh)]"></div></div>
+</section>
+
+<section id="guias" class="mt-[25svh]">
+  <div class="alta">
+    <div class="sticky">
+      <div class="mx-auto grid h-full w-full max-w-[80rem] content-start gap-x-12 px-5 sm:px-8 *:min-w-0 lg:grid-cols-[1fr_1.25fr] lg:content-center lg:pt-14">
+        <div class="order-2 lg:order-1 lg:self-center">
+          <div class="grid place-items-center"><div data-telefono="guias" class="ancla h-[min(41rem,calc(100svh-20.4rem))] lg:h-[min(48rem,76svh)]"></div></div>
+          <p class="mt-3 text-center text-[0.8125rem] text-suave lg:mt-5 lg:text-[0.9375rem]">Recreación de la app, con datos inventados.</p>
+        </div>
+        <div class="order-1 lg:order-2 lg:self-center">
+          <h2 class="text-[clamp(2.4rem,min(5.2vw,8.5svh),4.5rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance">Aprende a usarla en un minuto</h2>
+          <div class="pestanas" role="tablist" aria-label="Guías">
+            <button role="tab" id="t-instalar" data-video="instalar" aria-controls="g-instalar" aria-selected="true">Instalarla</button>
+            <button role="tab" id="t-compartir" data-video="compartir" aria-controls="g-compartir" aria-selected="false" tabindex=-1>Compartir una constancia</button>
+            <button role="tab" id="t-efectivo" data-video="efectivo" aria-controls="g-efectivo" aria-selected="false" tabindex=-1>Anotar efectivo</button>
+            <button role="tab" id="t-hablar" data-video="hablar" aria-controls="g-hablar" aria-selected="false" tabindex=-1>Hablar con Lukia</button>
+          </div>
+          <ol class="guia" role="tabpanel" id="g-instalar" aria-labelledby="t-instalar" tabindex="0">
+            <li data-t="0"><h3>Descarga con Chrome</h3><p>Comprueba que la dirección sea de <strong>github.com</strong>.</p></li>
+            <li data-t="3"><h3>Da permiso a Chrome</h3><p>La primera vez, Android te pide permitir “Instalar apps desconocidas”.</p></li>
+            <li data-t="6"><h3>Toca “Analizar app”</h3><p>Google Play Protect la revisa y responde “Esta app parece segura”.</p></li>
+            <li data-t="9"><h3>Toca “Instalar”</h3><p>Ábrela y entra con tu cuenta de Google.</p></li>
+          </ol>
+          <ol class="guia" role="tabpanel" id="g-compartir" aria-labelledby="t-compartir" tabindex="0" hidden>
+            <li data-t="0"><h3>Toca “Compartir” en la constancia</h3><p>Si no hay botón, toma una captura y compártela desde la Galería. También lee el PDF del banco.</p></li>
+            <li data-t="3"><h3>Elige “Anotar en LukIA”</h3><p>Si no aparece, toca “Más”.</p></li>
+            <li data-t="6"><h3>Revisa y toca “Guardar”</h3><p>Puedes cambiar la categoría o corregir el monto.</p></li>
+            <li data-t="9"><h3>¿La compartiste dos veces?</h3><p>LukIA se da cuenta y no la anota de nuevo.</p></li>
+          </ol>
+          <ol class="guia" role="tabpanel" id="g-efectivo" aria-labelledby="t-efectivo" tabindex="0" hidden>
+            <li data-t="0"><h3>Toca el botón +</h3><p>Está abajo, al centro de tu inicio.</p></li>
+            <li data-t="3"><h3>Escríbelo o dilo como hablas</h3><p>“Menú 8 lucas efectivo” funciona. Con el micrófono, también.</p></li>
+            <li data-t="7.5"><h3>Revisa y toca “Guardar”</h3><p>LukIA ya puso el monto y la categoría.</p></li>
+          </ol>
+          <ol class="guia" role="tabpanel" id="g-hablar" aria-labelledby="t-hablar" tabindex="0" hidden>
+            <li data-t="0"><h3>Toca “Pregúntale a Lukia”</h3><p>La tarjeta está en tu inicio.</p></li>
+            <li data-t="3"><h3>Cuéntale cuánto tienes hoy</h3><p>Suma Yape, tus tarjetas y el efectivo. Así sus cuentas salen bien.</p></li>
+            <li data-t="6"><h3>Escribe o toca el micrófono</h3><p>Si le hablas, te responde en voz alta.</p></li>
+            <li data-t="9"><h3>Pídele tu balance del mes</h3><p>Te lo llevas como imagen, página o Excel.</p></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="porque" class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 grid min-h-svh items-center gap-12 py-32 lg:grid-cols-[1.15fr_1fr]">
+  <div class="max-w-[38rem] lg:text-xl lg:leading-relaxed">
+    <h2 class="text-[clamp(2.4rem,5.2vw,4.5rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance">Lucas e IA</h2>
+    <p class="mt-7">Lucas es como le decimos a la plata. La IA es la que ordena tus gastos y te los explica en simple.</p>
+    <p class="mt-5">LukIA es para quien estudia y no recibe lo mismo todos los meses: un mes hay cachuelo, otro no, y casi todo se va en yapeos chiquitos que nadie apunta.</p>
+    <p class="mt-5">Parte de una <a href="https://doi.org/10.14445/22315381/IJETT-V73I2P109">investigación de Grados-Espinoza y Velasquez-Jimenez</a> (2025). Quienes probaron ese software lo encontraron fácil (cerca del 81&nbsp;%) y útil (cerca del 71&nbsp;%), pero el diseño convenció solo a un 33&nbsp;%. Ahí empieza nuestro trabajo.</p>
+  </div>
+  <div data-forma="soles" class="order-first mx-auto size-[min(74vw,38svh)] lg:order-none lg:size-[min(36vw,62svh)]" role="img" aria-label="Las mismas estrellas forman el símbolo del sol, S y barra"></div>
+</section>
+
+<section id="avance" class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 py-28">
+  <h2 class="text-[clamp(2.4rem,5.2vw,4.5rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance">Camino a Google Play</h2>
+  <p class="mt-5 text-suave lg:text-xl">Esto es lo que ya pasó y lo que falta, al 13 de diciembre de 2026.</p>
+  <div class="ruta">
+    <svg class="trazo" aria-hidden="true"><path class="falta"/><path class="luz" pathLength="1"/></svg>
+    <ol>
+      <li class="hecho"><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>App creada en Play Console</h3><p><strong>Listo,</strong> noviembre de 2026. Con su ficha, su política de privacidad y la prueba interna.</p></div></li>
+      <li class="hecho"><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>Google aprueba la versión 1.0.0</h3><p><strong>Listo,</strong> 28 de noviembre. Queda activa en prueba cerrada.</p></div></li>
+      <li class="hecho"><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>Descarga directa, versión 2.0.0</h3><p><strong>Listo,</strong> 11 de diciembre. Se puede instalar sin esperar a Google Play.</p></div></li>
+      <li class="hecho"><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>Versión 2.1.0</h3><p><strong>Listo,</strong> 13 de diciembre. Es la que descargas en esta página.</p></div></li>
+      <li class="ahora"><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>12 personas probándola 14 días seguidos</h3><p><strong>En esto estamos.</strong> Google lo pide antes de dejar publicar.</p></div></li>
+      <li><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>Pedir el pase a producción</h3><p><strong>Falta.</strong> Se pide al completar la prueba.</p></div></li>
+      <li><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>Revisión de Google</h3><p><strong>Falta.</strong> Puede tomar hasta 7 días.</p></div></li>
+      <li><svg class="astro" aria-hidden="true"><use href="#estrella"/></svg><div><h3>LukIA en Google Play</h3><p><strong>Falta.</strong> Se instalará con un toque.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<section id="preguntas" class="mx-auto grid w-full max-w-[80rem] items-start gap-x-20 gap-y-16 px-5 py-28 sm:px-8 lg:grid-cols-[1.4fr_1fr]">
+  <div>
+    <h2 class="text-[clamp(2.4rem,5.2vw,4.5rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance">Antes de instalarla</h2>
+    <div class="dudas mt-10">
+      <details class="duda" name="duda"><summary>Mi celular me advierte al instalarla, ¿es normal?</summary><p>Sí. Android avisa con toda app que no viene de Google Play. Toca “Analizar app” y espera a que diga “Esta app parece segura”. Si dice otra cosa, no la instales y escríbenos.</p></details>
+      <details class="duda" name="duda"><summary>¿Entra a mi Yape o lee mis notificaciones?</summary><p>No. Esta versión anota lo que tú le compartes y lo que escribes o dictas. Si le das permiso, también lee los correos que tu banco te manda a Gmail.</p></details>
+      <details class="duda" name="duda"><summary>¿Necesito internet?</summary><p>Para leer una constancia, no: lo hace tu celular. Para conversar con Lukia, sí.</p></details>
+      <details class="duda" name="duda"><summary>¿Por qué todavía no está en Google Play?</summary><p>Google pide que 12 personas la prueben 14 días seguidos antes de publicarla. <a href="#avance">En eso estamos</a>.</p></details>
+      <details class="duda" name="duda"><summary>¿Funciona en iPhone?</summary><p>Por ahora no. Necesitas un celular con Android 7 o más nuevo.</p></details>
+      <details class="duda" name="duda"><summary>¿Quién la hace?</summary><p>Es un proyecto universitario hecho en Perú. El código es público y puedes <a href="https://github.com/lukia-app/lukia">revisarlo en GitHub</a>.</p></details>
+    </div>
+  </div>
+  <div id="aporta" class="lg:sticky lg:top-28">
+    <h2 class="text-[clamp(1.75rem,3.2vw,2.6rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-balance">¿Algo falló o tienes una idea?</h2>
+    <p class="mt-5 text-suave lg:text-lg lg:leading-relaxed">Cuéntanos qué celular usas y qué estabas haciendo. Si mandas una captura, tapa antes los nombres y los montos.</p>
+    <ul class="vias mt-7">
+      <li><a href="https://github.com/lukia-app/lukia/issues/new"><svg class="i" aria-hidden="true"><use href="#i-mensaje"/></svg><span><strong>Reporta un error o propón un cambio</strong><small>En GitHub, a la vista de todos</small></span></a></li>
+      <li><button type="button" id="compartir"><svg class="i" aria-hidden="true"><use href="#i-share"/></svg><span><strong>Pásale LukIA a alguien</strong><small>Comparte el enlace de esta página</small></span></button></li>
+    </ul>
+  </div>
+</section>
+
+<section id="descargar" class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 grid min-h-svh items-center gap-12 py-24 lg:grid-cols-[1.25fr_1fr]">
+  <div class="text-center lg:text-left">
+    <div data-forma="logo" class="mx-auto mb-8 size-[min(60vw,34svh)] lg:hidden" role="img" aria-label="Las estrellas vuelven a formar el logo de LukIA"></div>
+    <h2 class="text-[clamp(3rem,7.4vw,6.9rem)] leading-[0.96] font-extrabold tracking-[-0.055em] text-balance">Empieza con tu próximo yapeo</h2>
+    <div class="mt-10"><a class="boton" href="https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk"><svg class="i" aria-hidden="true"><use href="#i-bajar"/></svg>Descargar para Android</a></div>
+    <p class="mt-5 text-[0.9375rem] text-suave">¿Primera vez que instalas fuera de Play? <a href="#guias">Sigue la guía</a>.</p>
+  </div>
+  <div class="hidden place-items-center lg:grid"><div data-telefono="descargar" class="ancla h-[min(46rem,80svh)]" role="img" aria-label="Código QR para descargar LukIA desde el celular"></div></div>
+</section>
+</main>
+
+<footer class="border-t border-borde bg-fondo text-[0.9375rem] text-suave">
+  <div class="mx-auto w-full max-w-[80rem] px-5 sm:px-8 grid gap-3 py-10 *:max-w-[46rem]">
+    <p>Basada en “Design and Implementation of Personal Finance Software for Controlling Financial Efficiency”, de Grados-Espinoza y Velasquez-Jimenez, <cite>International Journal of Engineering Trends and Technology</cite>, 2025. <a href="https://doi.org/10.14445/22315381/IJETT-V73I2P109">Leer el artículo</a></p>
+    <p>LukIA no pertenece a Yape, Plin ni a ningún banco. Las marcas son de sus dueños.</p>
+    <p class="flex flex-wrap gap-6"><a href="https://lukia-app.github.io/lukia/privacidad.html">Política de privacidad</a> <a href="https://github.com/lukia-app/lukia">Código en GitHub</a> <a href="#preguntas">Preguntas</a> <a href="#aporta">Reporta un error</a></p>
+  </div>
+</footer>
+<div id="aviso" role="status"></div>
+</body>
+</html>
