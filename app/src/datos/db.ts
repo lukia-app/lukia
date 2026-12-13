@@ -221,6 +221,8 @@ export function guardarSaldo(centimos: number): void {
   Storage.setItemSync(CLAVE_SALDO, JSON.stringify({ centimos, fecha: new Date().toISOString() }));
 }
 
+export const borrarSaldo = () => Storage.removeItemSync(CLAVE_SALDO);
+
 /** Guarda un movimiento nuevo (de hoy si no trae fecha), pendiente de subir. Devuelve su id. */
 export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'> & { fecha?: string; huella?: string }): string {
   const id = Crypto.randomUUID();
