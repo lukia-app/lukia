@@ -4,6 +4,8 @@ import Storage from 'expo-sqlite/kv-store';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { categoriaDeAviso, type Aviso, type AvisoLeido } from '../avisos';
 import type { DatosAlcanza } from '../alcanza';
+import { CLAVE_TOPE, CLAVE_TOPE_AVISADO } from '../tope';
+import { CLAVE_FIJOS, esPagoDe, estadoFijos } from '../fijos';
 import type { Movimiento } from '../movimientos';
 
 // Cada texto es una versión; nunca se edita una ya publicada, se agrega otra al final.
@@ -87,6 +89,7 @@ export const CLAVE_PERFIL = 'lukia:perfil';
 export const CLAVE_PLANES = 'lukia:planes';
 export const CLAVE_CHAT = 'lukia:chat';
 export const CLAVE_CHATS = 'lukia:chats'; // los chats anteriores; el abierto va en CLAVE_CHAT
+export const CLAVE_CONSTANCIAS = 'constancias:vistas'; // 'si' tras ver cómo se comparten (versión sin lector de avisos)
 export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
 
 /**
@@ -137,7 +140,9 @@ export function movimientosEntre(desde: Date, hasta: Date): Movimiento[] {
   );
 }
 
-const SIN_FIN = new Date(8.64e15); // la fecha más lejana que existe
+// SQLite compara las fechas como texto: tiene que ser una fecha ISO normal. new Date(8.64e15) da "+275760-…",
+// que queda antes que "2026-…" y dejaba en cero el gasto reciente y el saldo de "¿Me alcanza?".
+const SIN_FIN = new Date('9999-12-31T23:59:59.999Z');
 
 /** Entradas y salidas desde `desde` (y antes de `hasta`, si viene). */
 export function totalesDesde(desde: Date, hasta?: Date): { entradas: number; salidas: number } {
@@ -208,10 +213,17 @@ export function leerSaldo(): { centimos: number; fecha: string } | null {
 /** Lo que necesita "¿Me alcanza?" (src/alcanza.ts), leído de la base. */
 export function datosAlcanza(hoy = new Date()): DatosAlcanza {
   const saldo = leerSaldo();
+  const desde14 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13);
+  const movimientos = movimientosEntre(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 75), SIN_FIN);
+  const fijos = estadoFijos(movimientos, hoy);
+  const fijosRecientes = movimientos
+    .filter((m) => m.fecha >= desde14.toISOString() && fijos.lista.some(({ fijo }) => esPagoDe(fijo, m)))
+    .reduce((s, m) => s + m.centimos, 0);
   return {
     hoy,
     mes: totalesDelMes(hoy),
-    gastoReciente: totalesDesde(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13)).salidas,
+    gastoReciente: totalesDesde(desde14).salidas - fijosRecientes,
+    fijos,
     primerMovimiento: primerMovimiento(),
     saldo: saldo && { centimos: saldo.centimos, ...totalesDesde(new Date(saldo.fecha)) },
   };
@@ -239,6 +251,38 @@ export function guardarMovimiento(m: Omit<Movimiento, 'id' | 'fecha'> & { fecha?
 
 const TRES_MINUTOS = 3 * 60_000;
 
+/** La categoría que el usuario eligió antes para esa persona. */
+export function categoriaRecordada(nombre: string | null): string | null {
+  return nombre
+    ? (db().getFirstSync<{ categoria_preferida: string }>(
+        'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', nombre,
+      )?.categoria_preferida ?? null)
+    : null;
+}
+
+const APP_CONSTANCIA = 'constancia:';
+
+/** Si el pago de una constancia ya está: por la misma constancia o por un aviso o correo a ± 3 minutos. */
+export function constanciaRepetida(huella: string, tipo: Movimiento['tipo'], centimos: number, fecha: Date): 'constancia' | 'aviso' | null {
+  if (db().getFirstSync('SELECT 1 FROM movimientos WHERE borrado = 0 AND huella = ?', APP_CONSTANCIA + huella)) return 'constancia';
+  return db().getFirstSync(
+    `SELECT 1 FROM movimientos WHERE borrado = 0 AND origen = 'notificacion' AND tipo = ? AND centimos = ? AND fecha BETWEEN ? AND ?`,
+    tipo, centimos, new Date(fecha.getTime() - TRES_MINUTOS).toISOString(), new Date(fecha.getTime() + TRES_MINUTOS).toISOString(),
+  )
+    ? 'aviso'
+    : null;
+}
+
+/** Guarda una constancia confirmada por el usuario. Si el pago ya estaba por un aviso o correo, lo reemplaza. */
+export function guardarConstancia(m: Omit<Movimiento, 'id' | 'fecha' | 'origen'> & { fecha: Date; huella: string }): void {
+  const base = db();
+  base.withTransactionSync(() => {
+    const id = guardarMovimiento({ ...m, origen: 'captura', fecha: m.fecha.toISOString(), huella: APP_CONSTANCIA + m.huella });
+    if (!m.por_revisar) recordarCategoria(id);
+    quitarRepetidos(base);
+  });
+}
+
 /**
  * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
  * por otra app (mismo monto y dirección a ± 3 minutos). Los correos de cada banco cuentan como una app aparte. Una salida a una persona con `nombrePropio` (el nombre
@@ -256,7 +300,7 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
       const hasta = new Date(aviso.hora + TRES_MINUTOS).toISOString();
       // la misma huella: un correo releído tras volver a entrar (avisos_procesados se limpió, el movimiento bajó)
       const repetido = base.getFirstSync(
-        `SELECT 1 FROM movimientos WHERE huella = ? OR (origen = 'notificacion' AND tipo = ? AND centimos = ?
+        `SELECT 1 FROM movimientos WHERE huella = ? OR (origen IN ('notificacion', 'captura') AND tipo = ? AND centimos = ?
            AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1) LIMIT 1`,
         `${aviso.app}:${huella}`, leido.tipo, leido.centimos, desde, hasta, `${aviso.app}:`,
       );
@@ -278,12 +322,7 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
       }
       // la entrada de un pase que ya se anotó
       if (leido.tipo === 'ingreso' && hayPase()) continue;
-      const recordada = leido.contraparte
-        ? (base.getFirstSync<{ categoria_preferida: string }>(
-            'SELECT categoria_preferida FROM contrapartes_locales WHERE nombre = ?', leido.contraparte,
-          )?.categoria_preferida ?? null)
-        : null;
-      const { categoria, porRevisar } = categoriaDeAviso(leido, recordada);
+      const { categoria, porRevisar } = categoriaDeAviso(leido, categoriaRecordada(leido.contraparte));
       guardarMovimiento({
         tipo: leido.tipo, centimos: leido.centimos, categoria, metodo: leido.metodo, origen: 'notificacion',
         comercio: leido.comercio, nota: null, contraparte: leido.contraparte, por_revisar: porRevisar ? 1 : 0,
@@ -320,6 +359,16 @@ export function ponerCategoriaDeComercio(comercio: string, categoria: string): n
   ).changes;
 }
 
+/** Si el movimiento es de una persona, recuerda su categoría para los próximos. Solo vive en el celular. */
+function recordarCategoria(id: string): void {
+  db().runSync(
+    `INSERT INTO contrapartes_locales (nombre, categoria_preferida)
+     SELECT contraparte, categoria FROM movimientos WHERE id = ? AND contraparte IS NOT NULL
+     ON CONFLICT (nombre) DO UPDATE SET categoria_preferida = excluded.categoria_preferida`,
+    id,
+  );
+}
+
 /** Cambia la categoría y, si es de una persona, la recuerda en el celular para sus próximos avisos. */
 export function cambiarCategoria(id: string, categoria: string): void {
   const base = db();
@@ -328,12 +377,7 @@ export function cambiarCategoria(id: string, categoria: string): void {
       `UPDATE movimientos SET categoria = ?, por_revisar = 0, pendiente_sync = 1, actualizado_en = ? WHERE id = ?`,
       categoria, new Date().toISOString(), id,
     );
-    base.runSync(
-      `INSERT INTO contrapartes_locales (nombre, categoria_preferida)
-       SELECT contraparte, categoria FROM movimientos WHERE id = ? AND contraparte IS NOT NULL
-       ON CONFLICT (nombre) DO UPDATE SET categoria_preferida = excluded.categoria_preferida`,
-      id,
-    );
+    recordarCategoria(id);
   });
 }
 
@@ -407,13 +451,13 @@ const PREFIJO = (t: string) => `substr(${t}.huella, 1, instr(${t}.huella, ':'))`
 /**
  * Borra los movimientos que repiten un pago ya anotado, con la misma regla que `guardarAvisos`: misma huella,
  * o mismo monto y dirección a ± 3 minutos desde otra app (o entre correos). Se queda el de id menor, así todos
- * los celulares de la cuenta borran el mismo. Limpia los repetidos de antes del 12/12 y los que bajan de otro celular.
+ * los celulares de la cuenta borran el mismo. Una constancia la confirmó el usuario: nunca se borra, se queda ella. Limpia los repetidos de antes del 12/12 y los que bajan de otro celular.
  */
 export function quitarRepetidos(base = db()): number {
   return base.runSync(
     `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
      WHERE borrado = 0 AND origen = 'notificacion' AND huella IS NOT NULL AND EXISTS (
-       SELECT 1 FROM movimientos o WHERE o.borrado = 0 AND o.origen = 'notificacion' AND o.id < movimientos.id
+       SELECT 1 FROM movimientos o WHERE o.borrado = 0 AND (o.origen = 'captura' OR (o.origen = 'notificacion' AND o.id < movimientos.id))
          AND (o.huella = movimientos.huella OR (o.tipo = movimientos.tipo AND o.centimos = movimientos.centimos
            AND o.fecha BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', movimientos.fecha, '-3 minutes')
                            AND strftime('%Y-%m-%dT%H:%M:%fZ', movimientos.fecha, '+3 minutes')
@@ -435,6 +479,9 @@ export function limpiarDatosLocales(): void {
   );
   Storage.removeItemSync(CLAVE_CURSOR);
   Storage.removeItemSync(CLAVE_SALDO);
+  Storage.removeItemSync(CLAVE_FIJOS);
+  Storage.removeItemSync(CLAVE_TOPE);
+  Storage.removeItemSync(CLAVE_TOPE_AVISADO);
   Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_CORREOS_VISTOS);

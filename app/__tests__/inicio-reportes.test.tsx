@@ -4,7 +4,9 @@ import Reportes from '../src/app/(tabs)/reportes';
 import { gastosPorCategoria, gastosPorDia, guardarSaldo } from '../src/datos/db';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null } }));
 jest.mock('../src/datos/db', () => ({
+  CLAVE_CONSTANCIAS: 'constancias:vistas',
   listarMovimientos: () => [],
   datosAlcanza: () => ({
     hoy: new Date(),
@@ -21,10 +23,13 @@ jest.mock('../src/lukia', () => ({
   ...jest.requireActual('../src/lukia'),
   leerPlanes: () => [{ id: 'p1', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: 'Salidas' }],
 }));
+jest.mock('../src/avisoTope', () => ({ topeCambiado: async () => {} }));
 jest.mock('../src/datos/sync', () => ({ useRecargar: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
 
 test('Inicio muestra si alcanza y guarda el saldo escrito', async () => {
   await render(<Inicio />);
+  // versión sin lector de avisos: cuenta cómo se anota ahora
+  expect(screen.getByText(/comparte la constancia/)).toBeTruthy();
   expect(screen.getByText(/Vas bien: te sobrarían S\/ 260.00/)).toBeTruthy();
   // Lukia a mano y su plan guardado
   expect(screen.getByText('Pregúntale a Lukia')).toBeTruthy();

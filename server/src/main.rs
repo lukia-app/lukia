@@ -52,6 +52,16 @@ fn variable(nombre: &str) -> String {
     std::env::var(nombre).unwrap_or_else(|_| panic!("falta la variable {nombre}"))
 }
 
+/// Render avisa con SIGTERM antes de cambiar de versión: se dejan terminar los pedidos que están en curso.
+async fn apagado() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut termina = signal(SignalKind::terminate()).expect("no se pudo escuchar SIGTERM");
+    tokio::select! {
+        _ = termina.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let db = PgPool::connect(&variable("DATABASE_URL"))
@@ -79,7 +89,10 @@ async fn main() {
         google: Arc::new(google),
         ia: Arc::new(ia::Ia::desde_entorno()),
     };
-    axum::serve(listener, app(estado)).await.unwrap();
+    axum::serve(listener, app(estado))
+        .with_graceful_shutdown(apagado())
+        .await
+        .unwrap();
 }
 
 #[cfg(test)]
@@ -290,6 +303,72 @@ mod tests {
         let (_, r) = subir(&app, &t, "Compras", "2026-12-01T19:00:00Z").await;
         assert_eq!(r["cambios"][0]["categoria"], "Compras");
         assert_eq!(r["cambios"].as_array().unwrap().len(), 1);
+    }
+
+    #[sqlx::test]
+    async fn sync_un_lote_mezcla_ganadores_perdedores_y_repetidos(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        let (_, r) = subir(&app, &t, "Salidas", "2026-12-01T18:00:00Z").await;
+        let cursor = r["cursor"].as_i64().unwrap();
+        // en el mismo lote: uno que pierde, y uno nuevo que viene dos veces
+        let mut nuevo = gasto("Otros", "2026-12-01T10:00:00Z");
+        nuevo["id"] = json!("7b0c1f3e-4a5d-4e6f-8a9b-0c1d2e3f4a5c");
+        nuevo["comercio"] = json!("Tambo");
+        let mut repetido = nuevo.clone();
+        repetido["categoria"] = json!("Compras");
+        repetido["actualizado_en"] = json!("2026-12-01T11:00:00Z");
+        let lote = json!([gasto("Compras", "2026-12-01T17:00:00Z"), nuevo, repetido]);
+        let (s, r) = sync(&app, &t, lote, cursor).await;
+        assert_eq!(s, StatusCode::OK);
+        let mut llegan: Vec<_> = r["cambios"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| (m["categoria"].clone(), m["comercio"].clone()))
+            .collect();
+        llegan.sort_by_key(|(c, _)| c.to_string());
+        // del repetido queda el más nuevo, y el que perdió recibe la versión que ganó
+        assert_eq!(
+            llegan,
+            [
+                (json!("Compras"), json!("Tambo")),
+                (json!("Salidas"), json!(null))
+            ]
+        );
+        assert_eq!(contar(&db, "movimientos").await, 2);
+    }
+
+    #[sqlx::test]
+    async fn sync_dos_celulares_a_la_vez_no_se_saltan_filas(db: PgPool) {
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        // cada celular sube 20 veces y siempre baja desde su cursor: al final los dos tienen las 40
+        let celular = |app: Router, t: String| async move {
+            let (mut cursor, mut vistos) = (0, std::collections::HashSet::new());
+            for i in 0..21 {
+                let mut m = gasto("Otros", "2026-12-01T10:00:00Z");
+                m["id"] = json!(uuid::Uuid::from_u128(rand::random()));
+                let lote = if i < 20 { json!([m]) } else { json!([]) };
+                let (_, r) = sync(&app, &t, lote, cursor).await;
+                cursor = r["cursor"].as_i64().unwrap();
+                for m in r["cambios"].as_array().unwrap() {
+                    vistos.insert(m["id"].as_str().unwrap().to_owned());
+                }
+            }
+            (cursor, vistos)
+        };
+        let (a, b) = tokio::join!(
+            tokio::spawn(celular(app.clone(), t.clone())),
+            tokio::spawn(celular(app.clone(), t.clone()))
+        );
+        for (cursor, mut vistos) in [a.unwrap(), b.unwrap()] {
+            let (_, r) = sync(&app, &t, json!([]), cursor).await;
+            for m in r["cambios"].as_array().unwrap() {
+                vistos.insert(m["id"].as_str().unwrap().to_owned());
+            }
+            assert_eq!(vistos.len(), 40);
+        }
     }
 
     #[sqlx::test]

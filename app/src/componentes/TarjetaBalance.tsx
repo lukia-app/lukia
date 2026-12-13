@@ -69,8 +69,8 @@ export function TarjetaBalance({ mes }: { mes: string }) {
             accessibilityRole="button"
             accessibilityLabel={`Descargar el balance como ${texto.toLowerCase()}`}
             onPress={() => descargar(formato)}
-            className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-tarjeta px-2"
-            style={({ pressed }) => pressed && { transform: [{ scale: 0.97 }] }}
+            className="min-h-12 flex-1 flex-row items-center justify-center gap-1.5 overflow-hidden rounded-full bg-tarjeta px-2"
+            android_ripple={{ color: c.glow, foreground: true }}
           >
             <Icono size={16} color={c.brillo} />
             <Texto tono="brillo" peso="semi" className="text-sm">

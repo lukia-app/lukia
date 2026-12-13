@@ -3,7 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { router } from 'expo-router';
 import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import { CLAVE_CORREOS, CLAVE_USUARIO, limpiarDatosLocales } from './datos/db';
-import { apagarRecordatorio } from './recordatorio';
+import { quitarAvisos } from './recordatorio';
 
 const API = process.env.EXPO_PUBLIC_API_URL;
 const CLAVE = 'token';
@@ -57,8 +57,15 @@ export async function api<T = unknown>(metodo: string, ruta: string, cuerpo?: ob
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+/** El celular no tiene Servicios de Google Play (Huawei recientes) o están muy viejos. */
+export class SinGooglePlay extends Error {}
+
 /** Abre Google y cambia su token por uno de LukIA. Devuelve false si la persona canceló. */
 export async function entrarConGoogle() {
+  // si solo están viejos, Google mismo ofrece actualizarlos
+  await GoogleSignin.hasPlayServices().catch((e) => {
+    throw new SinGooglePlay(String(e));
+  });
   const r = await GoogleSignin.signIn();
   if (!isSuccessResponse(r)) return false;
   if (!r.data.idToken) throw new Error('Google no devolvió idToken');
@@ -76,7 +83,7 @@ export async function entrarConGoogle() {
 async function olvidarSesion() {
   await SecureStore.deleteItemAsync(CLAVE);
   // sin sesión no debe avisar (también tras un 401); al volver a entrar se programa otra vez
-  apagarRecordatorio().catch(console.warn);
+  quitarAvisos().catch(console.warn);
   // la próxima vez deja elegir otra cuenta; si Google falla, la sesión de LukIA ya se cerró igual
   await GoogleSignin.signOut().catch(console.warn);
   configurarGoogle(false);

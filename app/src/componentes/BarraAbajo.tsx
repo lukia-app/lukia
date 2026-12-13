@@ -29,10 +29,10 @@ export function BarraAbajo({ state, navigateToTab, insets }: BottomTabBarProps) 
         accessibilityRole="tab"
         accessibilityState={{ selected: activa }}
         onPress={() => !activa && navigateToTab(ruta.key)}
-        className="h-14 w-[68px] items-center justify-center gap-0.5"
+        className="h-14 flex-1 items-center justify-center gap-0.5"
       >
         <Icono size={24} color={activa ? c.brillo : c.suave} />
-        <Texto tono={activa ? 'brillo' : 'suave'} peso={activa ? 'negrita' : 'semi'} className="text-xs" numberOfLines={1}>
+        <Texto tono={activa ? 'brillo' : 'suave'} peso={activa ? 'negrita' : 'semi'} className="text-xs" numberOfLines={1} adjustsFontSizeToFit>
           {texto}
         </Texto>
       </Pressable>
@@ -49,7 +49,7 @@ export function BarraAbajo({ state, navigateToTab, insets }: BottomTabBarProps) 
         accessibilityRole="button"
         accessibilityLabel="Anotar efectivo"
         onPress={() => router.push('/anotar-efectivo')}
-        className="-mt-6 h-[58px] w-[58px] items-center justify-center rounded-full bg-principal"
+        className="-mt-6 mx-1 h-[58px] w-[58px] items-center justify-center rounded-full bg-principal"
         style={{ boxShadow: `0 0 24px ${c.glow}` }}
       >
         <Plus size={28} strokeWidth={2.5} color={c['sobre-principal']} />

@@ -1,23 +1,34 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { colores } from '../colores';
 import { useTema } from '../tema';
 import { Texto } from './Texto';
 
-/** Fondo, márgenes y scroll de cada pantalla. */
-export function Pantalla({ children }: { children: ReactNode }) {
+/** Fondo, márgenes y scroll de cada pantalla. `conBarra`: la barra de pestañas ya deja libre el borde de abajo. */
+export function Pantalla({ children, conBarra }: { children: ReactNode; conBarra?: boolean }) {
   return (
-    <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerClassName="grow gap-4 px-5 pb-8 pt-6">{children}</ScrollView>
+    <SafeAreaView className="flex-1 bg-fondo" edges={conBarra ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+      {/* con el teclado abierto, los botones de abajo suben en vez de quedar tapados, y se tocan al primer intento */}
+      {/* 'padding', como el chat: con 'height' el celular (edge-to-edge) no achicaba la pantalla y Guardar quedaba tapado */}
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
+        <ScrollView
+          // con la barra de pestañas, la burbuja de Lukia flota abajo a la derecha: el final de la lista tiene que pasar por encima
+          // en una tableta o un plegable abierto, una columna centrada: las filas de lado a lado no se leen
+          contentContainerClassName={`w-full max-w-[640px] grow gap-4 self-center px-5 pt-6 ${conBarra ? 'pb-28' : 'pb-8'}`}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 export function Titulo({ children }: { children: ReactNode }) {
   return (
-    <Texto peso="negrita" className="text-[26px] leading-8" accessibilityRole="header">
+    <Texto peso="negrita" className="text-[26px] leading-[34px]" accessibilityRole="header">
       {children}
     </Texto>
   );
@@ -32,7 +43,7 @@ export function Etiqueta({ children, tono = 'suave' }: { children: ReactNode; to
 }
 
 export function Tarjeta({ className, ...props }: ViewProps) {
-  return <View className={`rounded-2xl border border-borde bg-tarjeta ${className ?? ''}`} {...props} />;
+  return <View className={`overflow-hidden rounded-2xl border border-borde bg-tarjeta ${className ?? ''}`} {...props} />;
 }
 
 const BOTONES = {
@@ -52,12 +63,11 @@ export function Boton({
       onPress={onPress}
       disabled={desactivado}
       accessibilityState={{ disabled: !!desactivado }}
-      className={`flex-row items-center justify-center gap-2.5 rounded-full px-6 ${estilo.caja}`}
-      style={({ pressed }) => [
-        variante === 'principal' && !desactivado && { boxShadow: `0 0 24px ${c.glow}` },
-        desactivado && { opacity: 0.5 },
-        pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 },
-      ]}
+      className={`flex-row items-center justify-center gap-2.5 overflow-hidden rounded-full px-6 ${estilo.caja}`}
+      // style fijo y no una función: con className, NativeWind ignoraba la función y el botón
+      // desactivado se veía igual que el activo (en el celular, "Guardar" sin monto no hacía nada y no se notaba)
+      style={[variante === 'principal' && !desactivado && { boxShadow: `0 0 24px ${c.glow}` }, desactivado && { opacity: 0.45 }]}
+      android_ripple={{ color: c.glow, foreground: true }}
     >
       {icono}
       <Texto
@@ -73,8 +83,17 @@ export function Boton({
 }
 
 export function Chip({
-  texto, activo, onPress, revisar, rol = 'button',
-}: { texto: string; activo?: boolean; onPress?: () => void; revisar?: boolean; rol?: 'button' | 'radio' }) {
+  texto, activo, onPress, revisar, rol = 'button', icono,
+}: {
+  texto: string;
+  activo?: boolean;
+  onPress?: () => void;
+  revisar?: boolean;
+  rol?: 'button' | 'radio';
+  /** Recibe el color que se lee sobre el chip, marcado o no. */
+  icono?: (color: string) => ReactNode;
+}) {
+  const { c } = useTema();
   const caja = activo
     ? 'border-principal bg-principal'
     : revisar
@@ -85,9 +104,10 @@ export function Chip({
       accessibilityRole={rol}
       accessibilityState={rol === 'radio' ? { checked: !!activo } : { selected: !!activo }}
       onPress={onPress}
-      className={`min-h-11 flex-row items-center gap-1.5 rounded-full border px-3.5 ${caja}`}
-      style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+      className={`min-h-11 flex-row items-center gap-1.5 overflow-hidden rounded-full border px-3.5 ${caja}`}
+      android_ripple={{ color: c.glow, foreground: true }}
     >
+      {icono?.(activo ? c['sobre-principal'] : c.brillo)}
       <Texto tono={activo ? 'sobre-principal' : revisar ? 'aviso' : 'texto'} peso="semi" className="text-sm">
         {texto}
       </Texto>
@@ -115,33 +135,51 @@ export function Aviso({ texto, accion, onAccion }: { texto: string; accion?: str
   );
 }
 
-export function Campo({ etiqueta, ...props }: TextInputProps & { etiqueta: string }) {
+/** `enHoja`: abre el teclado solo, dentro de una HojaInferior (en un Modal de Android, `autoFocus` enfoca pero no lo abre). */
+export function Campo({ etiqueta, enHoja, ...props }: TextInputProps & { etiqueta: string; enHoja?: boolean }) {
   const { c } = useTema();
+  const campo = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (!enHoja) return;
+    const t = setTimeout(() => campo.current?.focus(), 350); // cuando la hoja ya subió
+    return () => clearTimeout(t);
+  }, [enHoja]);
   return (
     <View className="gap-2">
       <Texto peso="semi" className="text-base">
         {etiqueta}
       </Texto>
       <TextInput
+        ref={campo}
         accessibilityLabel={etiqueta}
         placeholderTextColor={c.suave}
-        className="h-[60px] rounded-xl border-2 border-principal bg-tarjeta px-4 font-texto text-[17px] text-texto"
+        className="min-h-[60px] rounded-xl border-2 border-principal bg-tarjeta px-4 font-texto text-[17px] text-texto"
         {...props}
       />
     </View>
   );
 }
 
-export function Interruptor({ valor, onCambio, etiqueta }: { valor: boolean; onCambio: (v: boolean) => void; etiqueta: string }) {
+/** Opción que se prende y se apaga. Responde toda la fila: con solo el interruptor, tocar el texto no hacía nada. */
+export function OpcionInterruptor({
+  texto, etiqueta = texto, valor, onCambio,
+}: { texto: string; /** Lo que lee TalkBack, si el texto solo no alcanza. */ etiqueta?: string; valor: boolean; onCambio: (v: boolean) => void }) {
   const { c } = useTema();
   return (
-    <Switch
+    <Pressable
+      accessibilityRole="switch"
       accessibilityLabel={etiqueta}
-      value={valor}
-      onValueChange={onCambio}
-      trackColor={{ false: c.borde, true: c.principal }}
-      thumbColor={valor ? '#FFFFFF' : c.suave}
-    />
+      accessibilityState={{ checked: valor }}
+      onPress={() => onCambio(!valor)}
+      className="min-h-[52px] flex-row items-center gap-2.5 px-4"
+      android_ripple={{ color: c.glow }}
+    >
+      <Texto className="flex-1 text-[15px]">{texto}</Texto>
+      {/* solo se ve: el toque y TalkBack son de la fila */}
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <Switch value={valor} trackColor={{ false: c.borde, true: c.principal }} thumbColor={valor ? '#FFFFFF' : c.suave} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -161,7 +199,7 @@ export function Opcion({
   );
   const clase = 'min-h-[52px] flex-row items-center gap-2.5 px-4';
   return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} className={clase}>
+    <Pressable accessibilityRole="button" onPress={onPress} className={clase} android_ripple={{ color: c.glow }}>
       {contenido}
     </Pressable>
   ) : (

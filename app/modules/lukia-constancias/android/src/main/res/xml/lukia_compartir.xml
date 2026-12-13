@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dónde aparece el atajo "Anotar en LukIA" al compartir. La categoría la publica LukiaConstanciasModule.kt -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <share-target android:targetClass="com.lukiapp.finanzas.MainActivity">
+    <data android:mimeType="image/*" />
+    <data android:mimeType="application/pdf" />
+    <data android:mimeType="text/plain" />
+    <category android:name="com.lukiapp.finanzas.ANOTAR" />
+  </share-target>
+</shortcuts>

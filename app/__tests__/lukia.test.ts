@@ -95,10 +95,10 @@ test('el resumen para la IA lleva perfil, cifras del mes y planes', () => {
     primeraVez: false,
   });
   expect(lleno).toContain('primera conversación: no');
-  expect(lleno).toContain('perfil: tiene ahorrado S/ 2000.00, ahorra para un viaje');
+  expect(lleno).toContain('perfil: tiene ahorrado S/ 2,000.00, ahorra para un viaje');
   expect(lleno).toContain('este mes: entró S/ 600.00, salió S/ 500.00');
   expect(lleno).toContain('gasto por categoría este mes: Salidas S/ 120.00');
-  expect(lleno).toContain('Viaje (meta S/ 1200.00, S/ 40.00 por semana)');
+  expect(lleno).toContain('Viaje (meta S/ 1,200.00, S/ 40.00 por semana)');
   expect(lleno).toContain('el mes pasado: entró S/ 900.00, salió S/ 700.00');
   expect(lleno.length).toBeLessThanOrEqual(3000);
 });

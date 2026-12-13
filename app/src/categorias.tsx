@@ -40,8 +40,11 @@ const ICONOS: Record<string, LucideIcon> = {
   'Me devolvieron': HandCoins,
 };
 
+/** false en "Otros", "Otros ingresos" y las que no conoce: no hay un dibujo que las cuente. */
+export const tieneIcono = (categoria: string) => categoria in ICONOS;
+
 /** Ícono de la categoría; las que no tienen uno propio (Otros, por revisar) usan un signo de pregunta. */
-export function IconoCategoria({ categoria, color }: { categoria: string | null; color: string }) {
+export function IconoCategoria({ categoria, color, tamano = 20 }: { categoria: string | null; color: string; tamano?: number }) {
   const Icono = (categoria && ICONOS[categoria]) || CircleHelp;
-  return <Icono size={20} color={color} />;
+  return <Icono size={tamano} color={color} />;
 }
