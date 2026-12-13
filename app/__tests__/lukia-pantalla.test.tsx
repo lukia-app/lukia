@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import Lukia from '../src/app/lukia';
-import { cambiarDeChat, guardarChat, marcarConocida } from '../src/lukia';
+import { borrarChat, cambiarDeChat, guardarChat, marcarConocida } from '../src/lukia';
 import { api, ErrorServidor } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -46,6 +46,7 @@ jest.mock('../src/lukia', () => {
       { id: 'c1', titulo: 'Mi plan laptop', fecha: '2026-12-10T15:00:00.000Z', mensajes: [{ id: 'v1', rol: 'u', texto: 'Mi plan laptop 🙂' }] },
     ],
     cambiarDeChat: jest.fn((ch: { mensajes: unknown[] } | null) => ch?.mensajes ?? []),
+    borrarChat: jest.fn(),
     marcarConocida: jest.fn(),
     // como la de verdad, pero sin guardar: el plan va en el mensaje si Lukia lo mandó
     respuestaDeLukia: jest.fn((texto: string, acciones: { tipo: string }[]) => {
@@ -80,7 +81,7 @@ test('saluda sola, manda la conversación con el resumen y muestra el plan', asy
     {
       mensajes: [expect.objectContaining({ rol: 'l' }), { rol: 'u', texto: 'ármame un plan' }],
       contexto: 'DATOS DE PRUEBA',
-      version: 2,
+      version: 3,
     },
     35_000,
   );
@@ -209,12 +210,13 @@ test('un PDF con clave: la pide, lo abre y Lukia lo comenta con el texto del arc
   expect(screen.queryByLabelText('Clave del PDF')).toBeNull();
 });
 
-test('Chats: nuevo, abrir uno anterior y borrar con confirmación', async () => {
+test('Chats: el menú abre el historial, un chat anterior y uno nuevo; borrar es manteniendo presionado', async () => {
   await render(<Lukia />);
   await fireEvent.press(screen.getByLabelText(/^Chats/));
   await fireEvent.press(screen.getByText('Mi plan laptop'));
   expect(cambiarDeChat).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }));
-  expect(screen.getByText('Mi plan laptop 🙂')).toBeTruthy();
+  // en el chat (y como título del abierto en el menú, que se cierra animado)
+  expect(screen.getAllByText('Mi plan laptop 🙂').length).toBeGreaterThan(0);
 
   await fireEvent.press(screen.getByLabelText(/^Chats/));
   await fireEvent.press(screen.getByText('Nuevo chat'));
@@ -222,10 +224,25 @@ test('Chats: nuevo, abrir uno anterior y borrar con confirmación', async () => 
   expect(screen.getByText('¡Hola de nuevo! ¿En qué te ayudo?')).toBeTruthy();
 
   await fireEvent.press(screen.getByLabelText(/^Chats/));
-  await fireEvent.press(screen.getByText('Borrar chat'));
-  expect(guardarChat).not.toHaveBeenCalled(); // falta confirmar
+  await fireEvent(screen.getByHintText('Mantén presionado para borrarlo'), 'longPress');
+  expect(screen.getByText('¿Seguro que quieres borrar este chat?')).toBeTruthy();
+  expect(borrarChat).not.toHaveBeenCalled(); // falta confirmar
   await fireEvent.press(screen.getByText('Sí, borrar'));
-  expect(guardarChat).toHaveBeenCalledWith([]);
+  expect(borrarChat).toHaveBeenCalledWith('c1');
+  expect(guardarChat).not.toHaveBeenCalled();
+});
+
+test('la barra de memoria avisa cuando el chat ya es largo', async () => {
+  await render(<Lukia />);
+  expect(screen.getByLabelText('Memoria de Lukia en este chat')).toBeTruthy();
+  expect(screen.queryByText(/Este chat ya es largo/)).toBeNull();
+  for (let i = 0; i < 6; i++) {
+    jest.mocked(api).mockResolvedValueOnce({ texto: `ok ${i}`, acciones: [] });
+    await escribir(`hola ${i}`);
+  }
+  // 1 saludo + 12 mensajes: la lista no los dibuja todos, así que se mira la barra
+  expect(api).toHaveBeenCalledTimes(6);
+  expect(await screen.findByText(/Este chat ya es largo/)).toBeTruthy();
 });
 
 test('en la primera conversación no hay botón de chats', async () => {

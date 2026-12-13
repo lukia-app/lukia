@@ -1,24 +1,23 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
-import { ArrowLeft, ArrowUp, AudioLines, History, Mic, Paperclip, Square, X } from 'lucide-react-native';
+import { ArrowLeft, ArrowUp, AudioLines, Menu, Mic, Paperclip, Square, X } from 'lucide-react-native';
 import { Aviso, Boton, Chip } from '../componentes/base';
 import { Esperando } from '../componentes/Esperando';
-import { HojaInferior } from '../componentes/HojaInferior';
+import { CajonChats } from '../componentes/CajonChats';
 import { TarjetaBalance } from '../componentes/TarjetaBalance';
 import { AvatarLukia, BurbujaLukia, GraficoDeLukia, TarjetaPlan } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import {
-  cambiarDeChat, contextoDeHoy, faltaContar, guardarChat, leerChat, leerChats, leerPerfil, leerPlanes, marcarConocida,
+  borrarChat, cambiarDeChat, contextoDeHoy, faltaContar, guardarChat, leerChat, leerChats, leerPerfil, leerPlanes, llenadoDelChat, marcarConocida,
   nuevoMensaje, paraEnviar, pasosDeEspera, respuestaDeLukia,
   type Accion, type Chat, type Mensaje,
 } from '../lukia';
-import { FECHA_LARGA } from '../movimientos';
 import { leerSaldo } from '../datos/db';
 import { api, ErrorServidor } from '../sesion';
 import { useTema } from '../tema';
@@ -109,28 +108,30 @@ export default function Lukia() {
   const voz = useRef<string | null | undefined>(undefined); // null: no hay voz de hombre
   const lista = useRef<FlatList<Mensaje>>(null);
   const dictado = useRef(''); // lo último que entendió el micrófono
-  const [chats, setChats] = useState<Chat[] | null>(null); // null: la hoja de chats está cerrada
-  const [borrando, setBorrando] = useState(false);
+  const [cajon, setCajon] = useState(false);
+  const [chats, setChats] = useState<Chat[]>([]);
+
+  function abrirCajon() {
+    setChats(leerChats());
+    setCajon(true);
+  }
 
   /** Abre un chat anterior, o uno nuevo si es null; el abierto queda guardado. */
   function abrirChat(siguiente: Chat | null) {
     const m = cambiarDeChat(siguiente);
     setMensajes(m.length ? m : [nuevoMensaje('l', OTRO_CHAT)]);
     setAviso(null);
-    setChats(null);
+    setCajon(false);
   }
 
-  function borrarChat() {
-    guardarChat([]);
-    setMensajes([nuevoMensaje('l', OTRO_CHAT)]);
-    setAviso(null);
-    setBorrando(false);
-    setChats(null);
-  }
-
-  function cerrarChats() {
-    setChats(null);
-    setBorrando(false);
+  /** Borra un chat (null: el abierto) y los planes que salieron de él. */
+  function borrar(id: string | null) {
+    borrarChat(id);
+    if (id === null) {
+      setMensajes([nuevoMensaje('l', OTRO_CHAT)]);
+      setAviso(null);
+    }
+    setChats(leerChats());
   }
 
   /** Manda el mensaje y devuelve lo que respondió Lukia (null si falló). */
@@ -147,8 +148,8 @@ export default function Lukia() {
       const r = await api<{ texto: string; acciones: Accion[] }>(
         'POST',
         '/ia/chat',
-        // version 2: entiende plan mensual, balance y el gráfico mes a mes (server/src/chat.rs)
-        { ...paraEnviar(conversacion), contexto: contextoDeHoy(inicio), version: 2 },
+        // version 3: entiende plan mensual, balance, el gráfico mes a mes y olvidar (server/src/chat.rs)
+        { ...paraEnviar(conversacion), contexto: contextoDeHoy(inicio), version: 3 },
         35_000,
       );
       // fuera del setState: guarda perfil y planes una sola vez
@@ -292,6 +293,7 @@ export default function Lukia() {
   const ultimo = mensajes.at(-1);
   const estado = escuchando ? 'escuchando' : pensando ? 'pensando' : hablando ? 'hablando' : 'quieto';
   const textos = VOZ[estado];
+  const llenado = llenadoDelChat(mensajes);
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView behavior="padding" className="flex-1">
@@ -304,6 +306,20 @@ export default function Lukia() {
               className="h-12 w-12 items-center justify-center"
             >
               <ArrowLeft size={24} color={c.texto} />
+            </Pressable>
+          )}
+          {!inicio && !conversando && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Chats: historial y nuevo chat"
+              accessibilityState={{ disabled: ocupada }}
+              onPress={abrirCajon}
+              // con una respuesta en camino, cambiar de chat la guardaría en el otro
+              disabled={ocupada}
+              className="-ml-2 h-12 w-12 items-center justify-center"
+              style={ocupada && { opacity: 0.5 }}
+            >
+              <Menu size={24} color={c.texto} />
             </Pressable>
           )}
           <View className={inicio ? 'pl-2' : ''}>
@@ -330,20 +346,6 @@ export default function Lukia() {
               <AudioLines size={22} color={c.brillo} />
             </Pressable>
           )}
-          {!inicio && !conversando && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Chats: nuevo, borrar o ver los anteriores"
-              accessibilityState={{ disabled: ocupada }}
-              onPress={() => setChats(leerChats())}
-              // con una respuesta en camino, cambiar de chat la guardaría en el otro
-              disabled={ocupada}
-              className="h-12 w-12 items-center justify-center rounded-full bg-alta"
-              style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }, ocupada && { opacity: 0.5 }]}
-            >
-              <History size={22} color={c.brillo} />
-            </Pressable>
-          )}
           {inicio && (
             <Pressable accessibilityRole="button" onPress={irAlInicio} className="min-h-12 justify-center px-3">
               <Texto tono="brillo" peso="semi" className="text-[15px]">
@@ -352,6 +354,34 @@ export default function Lukia() {
             </Pressable>
           )}
         </View>
+
+        {!inicio && (
+          // Lukia solo ve los últimos mensajes: cuando se llena, conviene un chat nuevo
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel="Memoria de Lukia en este chat"
+            accessibilityValue={{ min: 0, max: 100, now: Math.round(llenado * 100) }}
+            className="h-1 bg-alta"
+          >
+            <View className={`h-1 ${llenado >= 0.75 ? 'bg-aviso' : 'bg-principal'}`} style={{ width: `${llenado * 100}%` }} />
+          </View>
+        )}
+        {!inicio && llenado >= 1 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => abrirChat(null)}
+            disabled={ocupada}
+            className="flex-row items-center gap-3 border-b border-borde px-4 py-2"
+          >
+            <Texto tono="suave" className="flex-1 text-[13px] leading-5">
+              Este chat ya es largo y Lukia no ve el inicio. Para un tema nuevo, abre otro chat.
+            </Texto>
+            <Texto tono="brillo" peso="semi" className="text-[13px]">
+              Nuevo chat
+            </Texto>
+          </Pressable>
+        )}
 
         <FlatList
           ref={lista}
@@ -505,53 +535,15 @@ export default function Lukia() {
         </View>
       </KeyboardAvoidingView>
 
-      <HojaInferior visible={chats !== null} onCerrar={cerrarChats}>
-        {borrando ? (
-          <>
-            <Texto peso="negrita" className="text-lg" accessibilityRole="header">
-              ¿Borrar este chat?
-            </Texto>
-            <Texto tono="suave" className="text-sm leading-5">
-              Se borra la conversación. Tus planes y lo que Lukia sabe de ti se quedan. No se puede deshacer.
-            </Texto>
-            <Boton texto="Sí, borrar" onPress={borrarChat} />
-            <Boton variante="secundario" texto="Cancelar" onPress={() => setBorrando(false)} />
-          </>
-        ) : (
-          <>
-            <Texto peso="negrita" className="text-lg" accessibilityRole="header">
-              Chats
-            </Texto>
-            <Boton texto="Nuevo chat" onPress={() => abrirChat(null)} />
-            <Boton variante="secundario" texto="Borrar chat" onPress={() => setBorrando(true)} />
-            {!!chats?.length && (
-              <>
-                <Texto tono="suave" peso="semi" className="text-sm">
-                  Anteriores
-                </Texto>
-                <ScrollView style={{ maxHeight: 280 }} contentContainerClassName="gap-2">
-                  {chats.map((ch) => (
-                    <Pressable
-                      key={ch.id}
-                      accessibilityRole="button"
-                      accessibilityHint="Abre esta conversación"
-                      onPress={() => abrirChat(ch)}
-                      className="min-h-12 justify-center rounded-2xl border border-borde bg-tarjeta px-3 py-2"
-                    >
-                      <Texto peso="semi" className="text-[15px]" numberOfLines={1}>
-                        {ch.titulo}
-                      </Texto>
-                      <Texto tono="suave" className="text-[13px]">
-                        {FECHA_LARGA.format(new Date(ch.fecha))}
-                      </Texto>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </>
-            )}
-          </>
-        )}
-      </HojaInferior>
+      <CajonChats
+        visible={cajon}
+        onCerrar={() => setCajon(false)}
+        abierto={mensajes.find((m) => m.rol === 'u')?.texto ?? null}
+        chats={chats}
+        onNuevo={() => abrirChat(null)}
+        onAbrir={abrirChat}
+        onBorrar={borrar}
+      />
     </SafeAreaView>
   );
 }

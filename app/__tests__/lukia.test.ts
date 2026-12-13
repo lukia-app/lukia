@@ -1,7 +1,7 @@
 import { calcularAlcance } from '../src/alcanza';
 import { gastosPorCategoria, guardarSaldo } from '../src/datos/db';
 import {
-  armarContexto, cambiarDeChat, caminoDelPlan, explicacion, guardarChat, leerChat, leerChats, nuevoMensaje, faltaContar, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, periodosDe, paraEnviar, pasosDeEspera,
+  armarContexto, borrarChat, cambiarDeChat, llenadoDelChat, caminoDelPlan, explicacion, guardarChat, leerChat, leerChats, nuevoMensaje, faltaContar, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, periodosDe, paraEnviar, pasosDeEspera,
 } from '../src/lukia';
 
 const mockKv = new Map<string, string>();
@@ -11,7 +11,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'id') }));
 jest.mock('../src/datos/db', () => ({
-  CLAVE_PERFIL: 'lukia:perfil', CLAVE_PLANES: 'lukia:planes', CLAVE_CHAT: 'lukia:chat', CLAVE_CHATS: 'lukia:chats', guardarSaldo: jest.fn(),
+  CLAVE_PERFIL: 'lukia:perfil', CLAVE_PLANES: 'lukia:planes', CLAVE_CHAT: 'lukia:chat', CLAVE_CHATS: 'lukia:chats', guardarSaldo: jest.fn(), borrarSaldo: jest.fn(),
   gastosPorCategoria: jest.fn(() => [{ categoria: 'Salidas', centimos: 5000 }]),
 }));
 
@@ -205,4 +205,48 @@ test('Nuevo chat guarda el abierto y se puede volver a abrir; uno sin mensajes d
   expect(cambiarDeChat(chat)).toEqual(chat.mensajes);
   expect(leerChat()).toEqual(chat.mensajes);
   expect(leerChats().map((c) => [c.id, c.titulo])).toEqual([['c2', 'otro tema']]);
+});
+
+test('borrar un chat borra los planes que Lukia armó en él, y solo esos', () => {
+  const crypto = jest.requireMock('expo-crypto');
+  crypto.randomUUID.mockReturnValueOnce('m1').mockReturnValueOnce('p1');
+  const conPlan = respuestaDeLukia('Ahí va', [{ tipo: 'plan', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: null }]);
+  guardarChat([nuevoMensaje('u', 'plan laptop'), conPlan]);
+  crypto.randomUUID.mockReturnValueOnce('c1');
+  cambiarDeChat(null);
+  crypto.randomUUID.mockReturnValueOnce('m2').mockReturnValueOnce('p2');
+  const otro = respuestaDeLukia('Otro', [{ tipo: 'plan', nombre: 'Viaje', meta: 50_000, semanal: 2000, recorte: null }]);
+  guardarChat([nuevoMensaje('u', 'plan viaje'), otro]);
+  expect(leerPlanes().map((p) => p.id)).toEqual(['p1', 'p2']);
+
+  borrarChat('c1');
+  expect(leerChats()).toEqual([]);
+  expect(leerPlanes().map((p) => p.id)).toEqual(['p2']);
+  borrarChat(null); // el abierto
+  expect(leerChat()).toEqual([]);
+  expect(leerPlanes()).toEqual([]);
+});
+
+test('olvidar borra solo lo que el usuario pidió', () => {
+  const { borrarSaldo } = jest.requireMock('../src/datos/db');
+  respuestaDeLukia('ok', [{ tipo: 'perfil', ingreso: 60_000, ahorro: 10_000, meta: 'laptop' }]);
+  respuestaDeLukia('ok', [{ tipo: 'plan', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: null }]);
+  respuestaDeLukia('ok', [{ tipo: 'plan', nombre: 'Viaje', meta: 50_000, semanal: 2000, recorte: null }]);
+  const m = respuestaDeLukia('Listo', [
+    { tipo: 'olvidar', que: 'ingreso' },
+    { tipo: 'olvidar', que: 'plan', plan: 'laptop' },
+    { tipo: 'olvidar', que: 'saldo' },
+  ]);
+  expect(m.plan).toBeUndefined(); // olvidar no se dibuja como plan
+  expect(leerPerfil()).toEqual({ ahorro: 10_000, meta: 'laptop' });
+  expect(leerPlanes().map((p) => p.nombre)).toEqual(['Viaje']);
+  expect(borrarSaldo).toHaveBeenCalled();
+  respuestaDeLukia('Listo', [{ tipo: 'olvidar', que: 'planes' }]);
+  expect(leerPlanes()).toEqual([]);
+});
+
+test('llenadoDelChat llega a 1 cuando Lukia ya no ve el inicio', () => {
+  const muchos = (n: number) => Array.from({ length: n }, () => nuevoMensaje('u', 'hola'));
+  expect(llenadoDelChat(muchos(6))).toBe(0.5);
+  expect(llenadoDelChat(muchos(30))).toBe(1);
 });
