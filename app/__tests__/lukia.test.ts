@@ -1,7 +1,7 @@
 import { calcularAlcance } from '../src/alcanza';
 import { gastosPorCategoria, guardarSaldo } from '../src/datos/db';
 import {
-  armarContexto, caminoDelPlan, explicacion, faltaContar, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, periodosDe, paraEnviar, pasosDeEspera,
+  armarContexto, cambiarDeChat, caminoDelPlan, explicacion, guardarChat, leerChat, leerChats, nuevoMensaje, faltaContar, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, periodosDe, paraEnviar, pasosDeEspera,
 } from '../src/lukia';
 
 const mockKv = new Map<string, string>();
@@ -9,9 +9,9 @@ jest.mock('expo-sqlite/kv-store', () => ({
   __esModule: true,
   default: { getItemSync: (k: string) => mockKv.get(k) ?? null, setItemSync: (k: string, v: string) => mockKv.set(k, v) },
 }));
-jest.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'id') }));
 jest.mock('../src/datos/db', () => ({
-  CLAVE_PERFIL: 'lukia:perfil', CLAVE_PLANES: 'lukia:planes', CLAVE_CHAT: 'lukia:chat', guardarSaldo: jest.fn(),
+  CLAVE_PERFIL: 'lukia:perfil', CLAVE_PLANES: 'lukia:planes', CLAVE_CHAT: 'lukia:chat', CLAVE_CHATS: 'lukia:chats', guardarSaldo: jest.fn(),
   gastosPorCategoria: jest.fn(() => [{ categoria: 'Salidas', centimos: 5000 }]),
 }));
 
@@ -181,4 +181,28 @@ test('los pasos de espera siguen a lo que se pidió', () => {
   expect(pasosDeEspera('ármame un plan')).toContain('Haciendo las cuentas de tu plan…');
   expect(pasosDeEspera('quiero mi balance en excel')).toContain('Armando tu balance…');
   expect(pasosDeEspera('hola', true)[0]).toBe('Leyendo tu archivo…');
+});
+
+test('Nuevo chat guarda el abierto y se puede volver a abrir; uno sin mensajes del usuario no se guarda', () => {
+  const crypto = jest.requireMock('expo-crypto');
+  const saludo = nuevoMensaje('l', 'Hola');
+  guardarChat([saludo]);
+  expect(cambiarDeChat(null)).toEqual([]);
+  expect(leerChats()).toEqual([]); // solo el saludo: no vale la pena guardarlo
+
+  // el título no corta el emoji a la mitad
+  const largo = `${'a'.repeat(59)}🙂 y más`;
+  guardarChat([saludo, nuevoMensaje('u', largo)]);
+  crypto.randomUUID.mockReturnValueOnce('c1');
+  cambiarDeChat(null, new Date('2026-12-12T15:00:00Z'));
+  const [chat] = leerChats();
+  expect(chat).toMatchObject({ id: 'c1', titulo: `${'a'.repeat(59)}🙂`, fecha: '2026-12-12T15:00:00.000Z' });
+  expect(leerChat()).toEqual([]);
+
+  // abrir el anterior: el abierto pasa a la lista y el elegido sale de ella
+  guardarChat([nuevoMensaje('u', 'otro tema')]);
+  crypto.randomUUID.mockReturnValueOnce('c2');
+  expect(cambiarDeChat(chat)).toEqual(chat.mensajes);
+  expect(leerChat()).toEqual(chat.mensajes);
+  expect(leerChats().map((c) => [c.id, c.titulo])).toEqual([['c2', 'otro tema']]);
 });

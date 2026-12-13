@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import Lukia from '../src/app/lukia';
-import { guardarChat, marcarConocida } from '../src/lukia';
+import { cambiarDeChat, guardarChat, marcarConocida } from '../src/lukia';
 import { api, ErrorServidor } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -42,6 +42,10 @@ jest.mock('../src/lukia', () => {
     contextoDeHoy: () => 'DATOS DE PRUEBA',
     leerChat: () => [],
     guardarChat: jest.fn(),
+    leerChats: () => [
+      { id: 'c1', titulo: 'Mi plan laptop', fecha: '2026-12-10T15:00:00.000Z', mensajes: [{ id: 'v1', rol: 'u', texto: 'Mi plan laptop 🙂' }] },
+    ],
+    cambiarDeChat: jest.fn((ch: { mensajes: unknown[] } | null) => ch?.mensajes ?? []),
     marcarConocida: jest.fn(),
     // como la de verdad, pero sin guardar: el plan va en el mensaje si Lukia lo mandó
     respuestaDeLukia: jest.fn((texto: string, acciones: { tipo: string }[]) => {
@@ -203,4 +207,29 @@ test('un PDF con clave: la pide, lo abre y Lukia lo comenta con el texto del arc
   expect(cuerpo).toMatchObject({ archivo: 'CONSUMO TAMBO 25.50' });
   expect(screen.getByText('📎 estado.pdf')).toBeTruthy();
   expect(screen.queryByLabelText('Clave del PDF')).toBeNull();
+});
+
+test('Chats: nuevo, abrir uno anterior y borrar con confirmación', async () => {
+  await render(<Lukia />);
+  await fireEvent.press(screen.getByLabelText(/^Chats/));
+  await fireEvent.press(screen.getByText('Mi plan laptop'));
+  expect(cambiarDeChat).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }));
+  expect(screen.getByText('Mi plan laptop 🙂')).toBeTruthy();
+
+  await fireEvent.press(screen.getByLabelText(/^Chats/));
+  await fireEvent.press(screen.getByText('Nuevo chat'));
+  expect(cambiarDeChat).toHaveBeenLastCalledWith(null);
+  expect(screen.getByText('¡Hola de nuevo! ¿En qué te ayudo?')).toBeTruthy();
+
+  await fireEvent.press(screen.getByLabelText(/^Chats/));
+  await fireEvent.press(screen.getByText('Borrar chat'));
+  expect(guardarChat).not.toHaveBeenCalled(); // falta confirmar
+  await fireEvent.press(screen.getByText('Sí, borrar'));
+  expect(guardarChat).toHaveBeenCalledWith([]);
+});
+
+test('en la primera conversación no hay botón de chats', async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ inicio: '1' });
+  await render(<Lukia />);
+  expect(screen.queryByLabelText(/^Chats/)).toBeNull();
 });
