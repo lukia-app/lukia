@@ -227,6 +227,14 @@ header nav a[aria-current] { color: var(--texto); }
 .vias .i { box-sizing: content-box; padding: .85rem; border-radius: 1rem; background: var(--alta); color: var(--brillo); transition: background .25s, color .25s, transform .45s var(--suelta); }
 .vias :is(a, button):hover .i { background: var(--principal); color: #fff; transform: rotate(-8deg) scale(1.08); }
 .vias strong { display: block; line-height: 1.35; } .vias small { color: var(--suave); font-size: .9375rem; }
+/* Quienes la hacen */
+.devs a { display: flex; align-items: center; gap: 1.5rem; padding: 1.5rem; border: 1px solid var(--borde); border-radius: 1.75rem; background: var(--tarjeta); color: var(--texto); text-decoration: none; transition: border-color .3s, transform .45s var(--suelta), box-shadow .3s; }
+.devs a:hover { color: var(--texto); border-color: var(--principal); transform: translateY(-4px); box-shadow: 0 1rem 3rem rgba(124, 58, 237, .3); }
+.devs img { width: 6.5rem; height: 6.5rem; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px var(--fondo), 0 0 0 5px var(--principal); }
+.devs strong { display: block; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
+.devs small { display: block; margin-top: .2rem; color: var(--suave); font-size: 1rem; }
+.devs .usuario { display: inline-flex; align-items: center; gap: .45rem; margin-top: .8rem; padding: .35rem .85rem; border-radius: 99rem; background: var(--alta); color: var(--brillo); font-weight: 700; font-size: .9375rem; transition: background .25s, color .25s; }
+.devs a:hover .usuario { background: var(--principal); color: #fff; }
 #aviso { position: fixed; z-index: 20; left: 50%; bottom: max(1.25rem, env(safe-area-inset-bottom)); translate: -50%; width: max-content; max-width: calc(100vw - 2.5rem); padding: 1rem 1.4rem; border: 1px solid #4C3A94; border-radius: 1.2rem; background: var(--alta); box-shadow: 0 1rem 3rem rgba(5, 6, 15, .6); visibility: hidden; }
 
 /* Avance en Google Play */
