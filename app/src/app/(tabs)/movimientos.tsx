@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Boton, Chip, Interruptor, Opcion, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
+import { Boton, Chip, OpcionInterruptor, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { ChipsDeCategoria } from '../../componentes/ChipsDeCategoria';
 import { HojaInferior } from '../../componentes/HojaInferior';
@@ -239,9 +239,7 @@ export default function Movimientos() {
             <ChipsDeCategoria tipo={abierto.tipo} elegida={categoria} onElegir={setCategoria} />
             {fijoDe(abierto) && (
               <Tarjeta>
-                <Opcion texto="Lo pago todos los meses">
-                  <Interruptor etiqueta="Lo pago todos los meses" valor={fijo} onCambio={setFijo} />
-                </Opcion>
+                <OpcionInterruptor texto="Lo pago todos los meses" valor={fijo} onCambio={setFijo} />
               </Tarjeta>
             )}
             <Boton texto="Guardar" onPress={guardar} desactivado={!categoria} />

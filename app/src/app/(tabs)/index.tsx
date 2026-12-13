@@ -197,6 +197,7 @@ export default function Inicio() {
           Suma lo que tienes en Yape, en tus tarjetas y en efectivo. Desde ahora cuento lo que entra y sale.
         </Texto>
         <Campo
+          enHoja
           etiqueta="Tu plata hoy (S/)"
           value={saldoEscrito}
           onChangeText={(t) => {

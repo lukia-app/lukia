@@ -24,11 +24,11 @@ export function HojaInferior({ visible, onCerrar, children }: { visible: boolean
         <View
           accessibilityViewIsModal
           className="max-h-[90%] w-full max-w-[640px] self-center rounded-t-3xl border-t border-borde bg-tarjeta px-5 pt-3"
-          style={{ paddingBottom: bottom + 24 }}
+          style={{ paddingBottom: bottom + 12 }}
         >
           <View className="h-1 w-10 self-center rounded-full bg-borde" />
-          {/* con el teclado abierto o la letra grande, lo que no entra se desliza */}
-          <ScrollView className="grow-0" contentContainerClassName="gap-4 pt-4" keyboardShouldPersistTaps="handled">
+          {/* con el teclado abierto o la letra grande, lo que no entra se desliza; el margen va adentro para no cortar la luz del botón */}
+          <ScrollView className="-mx-5 grow-0" contentContainerClassName="gap-4 px-5 pb-3 pt-4" keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
         </View>

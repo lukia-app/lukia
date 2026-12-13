@@ -67,6 +67,7 @@ export function TopeDelMes({ gastado }: { gastado: number }) {
           ¿Cuánto quieres gastar como máximo al mes?
         </Texto>
         <Campo
+          enHoja
           etiqueta="Tu tope del mes (S/)"
           value={escrito}
           onChangeText={(t) => {

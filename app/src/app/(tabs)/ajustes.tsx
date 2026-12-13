@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { ChevronRight, CirclePlus, Info, LogOut, Share2, Trash2 } from 'lucide-react-native';
 import LukiaConstancias from '../../../modules/lukia-constancias';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
-import { Aviso, Boton, Chip, Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
+import { Aviso, Boton, Chip, Etiqueta, Opcion, OpcionInterruptor, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
@@ -20,37 +20,35 @@ import { useTema } from '../../tema';
 function AppLeida({ nombre }: { nombre: string }) {
   const [activa, setActiva] = useState(() => appLeida(nombre));
   return (
-    <Opcion texto={nombre}>
-      <Interruptor
-        etiqueta={`Leer avisos de ${nombre}`}
-        valor={activa}
-        onCambio={(v) => {
-          setActiva(v);
-          ponerAppLeida(nombre, v);
-        }}
-      />
-    </Opcion>
+    <OpcionInterruptor
+      texto={nombre}
+      etiqueta={`Leer avisos de ${nombre}`}
+      valor={activa}
+      onCambio={(v) => {
+        setActiva(v);
+        ponerAppLeida(nombre, v);
+      }}
+    />
   );
 }
 
 function CorreosDelBanco() {
   const [activa, setActiva] = useState(leeCorreos);
   return (
-    <Opcion texto="Correos del banco">
-      <Interruptor
-        etiqueta="Leer los correos del banco"
-        valor={activa}
-        onCambio={async (v) => {
-          if (!v) {
-            dejarDeLeerCorreos();
-            return setActiva(false);
-          }
-          const dado = await permitirCorreos().catch((e) => (console.warn('No se pudo dar permiso de Gmail', e?.code), false));
-          setActiva(dado);
-          if (dado) sincronizar(); // trae los correos de los últimos días
-        }}
-      />
-    </Opcion>
+    <OpcionInterruptor
+      texto="Correos del banco"
+      etiqueta="Leer los correos del banco"
+      valor={activa}
+      onCambio={async (v) => {
+        if (!v) {
+          dejarDeLeerCorreos();
+          return setActiva(false);
+        }
+        const dado = await permitirCorreos().catch((e) => (console.warn('No se pudo dar permiso de Gmail', e?.code), false));
+        setActiva(dado);
+        if (dado) sincronizar(); // trae los correos de los últimos días
+      }}
+    />
   );
 }
 
@@ -76,9 +74,7 @@ function RecordatorioEfectivo() {
   const encendido = r.encendido && permiso;
   return (
     <Tarjeta>
-      <Opcion texto="Avisarme cada noche">
-        <Interruptor etiqueta="Recordatorio de efectivo" valor={encendido} onCambio={encender} />
-      </Opcion>
+      <OpcionInterruptor texto="Avisarme cada noche" etiqueta="Avisarme cada noche para anotar el efectivo" valor={encendido} onCambio={encender} />
       {r.encendido && !permiso && (
         <Texto tono="suave" className="px-4 pb-4 text-sm">
           Las notificaciones de LukIA están apagadas en tu celular. Enciende el interruptor para activarlas.

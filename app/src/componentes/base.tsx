@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TriangleAlert, type LucideIcon } from 'lucide-react-native';
@@ -135,33 +135,51 @@ export function Aviso({ texto, accion, onAccion }: { texto: string; accion?: str
   );
 }
 
-export function Campo({ etiqueta, ...props }: TextInputProps & { etiqueta: string }) {
+/** `enHoja`: abre el teclado solo, dentro de una HojaInferior (en un Modal de Android, `autoFocus` enfoca pero no lo abre). */
+export function Campo({ etiqueta, enHoja, ...props }: TextInputProps & { etiqueta: string; enHoja?: boolean }) {
   const { c } = useTema();
+  const campo = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (!enHoja) return;
+    const t = setTimeout(() => campo.current?.focus(), 350); // cuando la hoja ya subió
+    return () => clearTimeout(t);
+  }, [enHoja]);
   return (
     <View className="gap-2">
       <Texto peso="semi" className="text-base">
         {etiqueta}
       </Texto>
       <TextInput
+        ref={campo}
         accessibilityLabel={etiqueta}
         placeholderTextColor={c.suave}
-        className="h-[60px] rounded-xl border-2 border-principal bg-tarjeta px-4 font-texto text-[17px] text-texto"
+        className="min-h-[60px] rounded-xl border-2 border-principal bg-tarjeta px-4 font-texto text-[17px] text-texto"
         {...props}
       />
     </View>
   );
 }
 
-export function Interruptor({ valor, onCambio, etiqueta }: { valor: boolean; onCambio: (v: boolean) => void; etiqueta: string }) {
+/** Opción que se prende y se apaga. Responde toda la fila: con solo el interruptor, tocar el texto no hacía nada. */
+export function OpcionInterruptor({
+  texto, etiqueta = texto, valor, onCambio,
+}: { texto: string; /** Lo que lee TalkBack, si el texto solo no alcanza. */ etiqueta?: string; valor: boolean; onCambio: (v: boolean) => void }) {
   const { c } = useTema();
   return (
-    <Switch
+    <Pressable
+      accessibilityRole="switch"
       accessibilityLabel={etiqueta}
-      value={valor}
-      onValueChange={onCambio}
-      trackColor={{ false: c.borde, true: c.principal }}
-      thumbColor={valor ? '#FFFFFF' : c.suave}
-    />
+      accessibilityState={{ checked: valor }}
+      onPress={() => onCambio(!valor)}
+      className="min-h-[52px] flex-row items-center gap-2.5 px-4"
+      android_ripple={{ color: c.glow }}
+    >
+      <Texto className="flex-1 text-[15px]">{texto}</Texto>
+      {/* solo se ve: el toque y TalkBack son de la fila */}
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <Switch value={valor} trackColor={{ false: c.borde, true: c.principal }} thumbColor={valor ? '#FFFFFF' : c.suave} />
+      </View>
+    </Pressable>
   );
 }
 
