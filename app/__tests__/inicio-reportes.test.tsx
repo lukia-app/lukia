@@ -23,6 +23,7 @@ jest.mock('../src/lukia', () => ({
   ...jest.requireActual('../src/lukia'),
   leerPlanes: () => [{ id: 'p1', nombre: 'Laptop', meta: 120_000, semanal: 4000, recorte: 'Salidas' }],
 }));
+jest.mock('../src/avisoTope', () => ({ topeCambiado: async () => {} }));
 jest.mock('../src/datos/sync', () => ({ useRecargar: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
 
 test('Inicio muestra si alcanza y guarda el saldo escrito', async () => {

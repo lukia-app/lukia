@@ -4,7 +4,7 @@ import Storage from 'expo-sqlite/kv-store';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { categoriaDeAviso, type Aviso, type AvisoLeido } from '../avisos';
 import type { DatosAlcanza } from '../alcanza';
-import { CLAVE_TOPE } from '../tope';
+import { CLAVE_TOPE, CLAVE_TOPE_AVISADO } from '../tope';
 import { CLAVE_FIJOS, esPagoDe, estadoFijos } from '../fijos';
 import type { Movimiento } from '../movimientos';
 
@@ -479,6 +479,7 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_SALDO);
   Storage.removeItemSync(CLAVE_FIJOS);
   Storage.removeItemSync(CLAVE_TOPE);
+  Storage.removeItemSync(CLAVE_TOPE_AVISADO);
   Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_CORREOS_VISTOS);

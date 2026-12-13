@@ -3,6 +3,8 @@ import { formatearMonto } from './montos';
 
 /** Cuánto quiere gastar el usuario como máximo en el mes, en céntimos. Solo vive en el celular. Avisa, no bloquea. */
 export const CLAVE_TOPE = 'tope';
+/** Hasta dónde se avisó este mes (`avisoTope.ts`): "2026-12|cerca". */
+export const CLAVE_TOPE_AVISADO = 'tope:avisado';
 
 export function leerTope(): number | null {
   const tope = Number(Storage.getItemSync(CLAVE_TOPE));

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Gauge } from 'lucide-react-native';
+import { topeCambiado } from '../avisoTope';
 import { formatearMonto, leerMonto } from '../montos';
 import { useTema } from '../tema';
 import { estadoTope, guardarTope, leerTope } from '../tope';
@@ -20,6 +21,7 @@ export function TopeDelMes({ gastado }: { gastado: number }) {
 
   function poner(nuevo: number | null) {
     guardarTope(nuevo);
+    topeCambiado().catch(console.warn);
     setTope(nuevo);
     setHoja(false);
   }

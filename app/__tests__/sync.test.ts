@@ -11,6 +11,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
   default: { getItemSync: (k: string) => mockKv.get(k) ?? null, setItemSync: jest.fn((k: string, v: string) => mockKv.set(k, v)) },
 }));
 jest.mock('../src/sesion', () => ({ api: jest.fn(), tokenActual: jest.fn() }));
+jest.mock('../src/avisoTope', () => ({ avisarTope: jest.fn(async () => {}) }));
 jest.mock('../src/datos/avisos', () => ({ procesarAvisos: async () => 0, categorizarComercios: async () => 0 }));
 jest.mock('../src/datos/correos', () => ({ leerCorreos: jest.fn(async () => 0) }));
 jest.mock('expo-router', () => ({ useFocusEffect: jest.fn() }));
