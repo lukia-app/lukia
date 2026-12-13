@@ -5,49 +5,122 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidad de LukIA</title>
 <style>
-body { max-width: 40rem; margin: 0 auto; padding: 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #111827; background: #fff; }
+body { max-width: 40rem; margin: 0 auto; padding: 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #111827; background: #fff; overflow-wrap: break-word; }
 h1, h2 { color: #0B6B4F; line-height: 1.25; }
+h2 { margin-top: 2rem; }
+li { margin-bottom: .5rem; }
+a { color: #0B6B4F; }
+dt { font-weight: 700; margin-top: .75rem; }
+dd { margin: 0; }
 </style>
 </head>
 <body>
 <h1>Política de privacidad de LukIA</h1>
-<p>Última actualización: 12 de diciembre de 2026.</p>
-<p>LukIA es una app de Android para llevar tus gastos e ingresos, hecha por estudiantes universitarios en Perú.</p>
+<p>Última actualización: 13 de diciembre de 2026. Describe la versión 2.1.0, la que se descarga de GitHub.</p>
+<p>LukIA es una app de Android para llevar tus gastos e ingresos. La hace un equipo de estudiantes universitarios en Perú, responsable de los datos que se explican aquí (en adelante, «nosotros»). En el Perú, tus datos están protegidos por la Ley 29733, de Protección de Datos Personales, y su reglamento (Decreto Supremo 016-2024-JUS).</p>
 
-<h2>Qué datos usamos</h2>
+<h2>Lo más importante</h2>
 <ul>
-<li><strong>Tu cuenta de Google:</strong> tu correo y el identificador que Google da a tu cuenta, para que entres y recuperes tus datos en otro celular.</li>
-<li><strong>Tus movimientos:</strong> monto, si es gasto o ingreso, categoría, medio de pago (Yape, Plin, tarjeta, efectivo), comercio, nota, fecha y una huella para no anotar dos veces lo mismo.</li>
-<li><strong>Uso de la IA:</strong> cuántas veces al día la usas, para poner un límite diario.</li>
-</ul>
-
-<h2>Lo que se queda solo en tu celular</h2>
-<ul>
-<li><strong>Notificaciones:</strong> si le das permiso, LukIA lee los avisos de Yape, Plin y tu banco en el celular para anotar los pagos solos. El texto del aviso y los nombres de personas no salen del celular.</li>
-<li><strong>Constancias que compartes:</strong> si compartes con LukIA la imagen de una constancia, la lee en el celular para anotar el monto, la categoría, el medio de pago y la fecha. No guarda la imagen ni su texto, y los nombres de personas no salen del celular. LukIA solo ve la imagen que tú le compartes, no tu galería. El lector de texto es de Google (ML Kit): no le envía la imagen ni el texto, pero sí datos técnicos de uso, como el modelo del celular y si la lectura funcionó.</li>
-<li><strong>Gmail:</strong> si le das permiso, LukIA lee en el celular los correos de constancias de tu banco o billetera (solo lectura). No lee publicidad ni correos de otras personas, no guarda el texto del correo y de cada constancia solo saca el monto, el comercio y la fecha.</li>
-</ul>
-
-<h2>Dónde se guardan y con quién se comparten</h2>
-<ul>
-<li>Tus movimientos se guardan en tu celular y una copia en nuestro servidor, para que no los pierdas. El servidor está en Render y la base de datos en Supabase, ambos en Estados Unidos.</li>
-<li>Para entender lo que escribes (por ejemplo, "menú 8 soles efectivo") o la categoría de un comercio, enviamos ese texto o el nombre del comercio a un proveedor de IA (Z.ai, Cloudflare o DeepSeek), que puede procesarlo fuera del Perú. No les enviamos tu correo ni tu nombre.</li>
+<li>Tus movimientos se guardan en tu celular y una copia en nuestro servidor, en Estados Unidos.</li>
+<li>Lo que le escribes o le mandas a Lukia, la asistente, sale de tu celular y lo procesa un proveedor de inteligencia artificial (IA) fuera del Perú.</li>
 <li>No vendemos tus datos, no mostramos publicidad y no usamos herramientas de seguimiento.</li>
+<li>Puedes borrar tu cuenta y tus datos desde la app, cuando quieras.</li>
 </ul>
+
+<h2>Tu consentimiento</h2>
+<p>La ley peruana considera <strong>datos sensibles</strong> a los ingresos económicos, y LukIA los usa: lo que te entra, lo que gastas y, si nos lo cuentas, tu saldo y tus ahorros. Los usamos solo con tu consentimiento, que nos das al entrar con tu cuenta después de leer esta política. Si no estás de acuerdo, no entres a la app.</p>
+<p>Leer tu Gmail, usar el micrófono, mandar un archivo y contarle tu saldo a Lukia es opcional. Sin eso, igual puedes anotar tus movimientos. Puedes retirar tu consentimiento en cualquier momento: quita el permiso o borra tu cuenta.</p>
+
+<h2>Qué guardamos en el servidor y para qué</h2>
+<ul>
+<li><strong>Tu cuenta de Google:</strong> tu correo y el identificador que Google le da a tu cuenta. Sirven para que entres y recuperes tus datos en otro celular.</li>
+<li><strong>Tus movimientos:</strong> monto, si es gasto o ingreso, categoría, medio de pago, comercio, nota, fecha, cómo se anotó y una huella para no anotar dos veces lo mismo. Sirven para mostrarte tus cuentas y no perderlas. Si escribes el nombre de una persona en la nota, también se guarda.</li>
+<li><strong>Tus sesiones:</strong> un código cifrado que mantiene abierta tu cuenta en el celular.</li>
+<li><strong>Uso de la IA:</strong> cuántas veces al día la usas, para poner un límite diario. No guardamos ahí lo que preguntaste.</li>
+<li><strong>Categorías de comercios:</strong> una lista común con el nombre de cada comercio y su categoría (por ejemplo, una bodega y «Comida»). No dice quién compró ahí.</li>
+</ul>
+
+<h2>Lo que se queda en tu celular</h2>
+<ul>
+<li><strong>Tus chats, tu perfil y tus planes:</strong> las conversaciones con Lukia, tu saldo, tus ahorros, tu ingreso mensual, tu meta y tus planes se guardan solo en tu celular. Pero cuando conversas con Lukia, una parte viaja para que pueda responderte: lo explicamos en la sección siguiente.</li>
+<li><strong>Gmail (opcional):</strong> si le das permiso, LukIA lee en tu celular los correos de constancias de tu banco o billetera. Es de solo lectura. La primera vez revisa desde el día 1 del mes anterior; después, los últimos días. No lee publicidad ni correos de otras personas. Del correo solo saca el monto, el comercio o la persona, la fecha y el medio de pago. No guarda el texto. El movimiento sí se copia al servidor, sin el nombre de la persona.</li>
+<li><strong>Nombres de personas en tus pagos:</strong> cuando un correo del banco dice a quién le pagaste, ese nombre se queda en tu celular. También usamos ahí tu primer nombre de Google, para reconocer los pases entre tus propias cuentas.</li>
+<li><strong>Notificaciones:</strong> la versión que se descarga de GitHub <strong>no lee</strong> los avisos de Yape, Plin ni tu banco. El permiso de notificaciones solo sirve para recordarte que anotes tu efectivo.</li>
+<li><strong>Constancias que compartes:</strong> la versión 2.1.0 todavía no trae esta función. Cuando llegue, si compartes con LukIA la imagen de una constancia, la leerá en el celular para anotar el monto, la categoría, el medio de pago y la fecha. No guardará la imagen ni su texto, y los nombres de personas no saldrán del celular. LukIA solo verá la imagen que tú le compartas, no tu galería. El lector de texto es de Google (ML Kit): no le envía la imagen ni el texto, pero sí datos técnicos de uso, como el modelo del celular y si la lectura funcionó.</li>
+</ul>
+
+<h2>Lo que sale de tu celular cuando usas la IA</h2>
+<p>Estos datos pasan por nuestro servidor y de ahí van a un proveedor de IA. El servidor no los guarda, salvo el nombre del comercio en la lista común:</p>
+<ul>
+<li><strong>Cuando anotas con una frase:</strong> el texto que escribes o dictas (por ejemplo, «menú 8 soles efectivo»), si hace falta la IA para entenderlo.</li>
+<li><strong>Cuando un comercio no tiene categoría:</strong> el nombre del comercio, aunque venga de un correo de tu banco.</li>
+<li><strong>Cuando conversas con Lukia:</strong> los últimos mensajes del chat y un resumen de tus cuentas. El resumen lleva tu saldo, tus ahorros, tu ingreso mensual, tu meta, tus planes, lo que entró y salió este mes y el anterior, y tu gasto por categoría. Sin eso, Lukia no podría decirte si te alcanza.</li>
+<li><strong>Cuando le mandas un PDF o una imagen a Lukia:</strong> el archivo sube a nuestro servidor para leerlo. Si es una imagen, también la recibe el proveedor de IA; si es un PDF, recibe el texto. <strong>Ahí pueden ir tu nombre, tu número de cuenta y los nombres de otras personas</strong>, si aparecen en el archivo. Tapa lo que no quieras enviar. Si el PDF tiene clave, la usamos solo para abrirlo. No guardamos el archivo ni la clave; el texto leído vuelve a tu celular y queda en ese chat.</li>
+</ul>
+<p>No les enviamos tu correo ni el identificador de tu cuenta. Evita escribirle a Lukia contraseñas, claves o números de tarjeta.</p>
+<p><strong>Micrófono (opcional):</strong> se enciende cuando lo tocas. Si conversas por voz con Lukia, vuelve a escucharte después de cada respuesta, hasta que termines la conversación. Quien convierte tu voz en texto es el servicio de voz de tu celular, normalmente el de Google, que puede procesar el audio en sus servidores. LukIA no recibe ni guarda el audio, solo el texto.</p>
+
+<h2>Quién recibe los datos y en qué país</h2>
+<p>Para funcionar, LukIA envía datos fuera del Perú. Al usarla aceptas este envío, que la ley llama flujo transfronterizo.</p>
+<dl>
+<dt>Render (Estados Unidos)</dt>
+<dd>Aloja nuestro servidor. Por ahí pasa todo lo que la app envía.</dd>
+<dt>Supabase (Estados Unidos)</dt>
+<dd>Aloja la base de datos, con lo que dice «Qué guardamos en el servidor».</dd>
+<dt>Z.ai (Singapur)</dt>
+<dd>Es el primer proveedor de IA que usamos. Según sus condiciones, no entrena sus modelos con lo que le enviamos, aunque puede conservarlo un tiempo en memoria temporal.</dd>
+<dt>Cloudflare (su red está en varios países)</dt>
+<dd>Es la IA que usamos si la primera no responde. Según sus condiciones, no entrena sus modelos con lo que le enviamos.</dd>
+<dt>DeepSeek (China)</dt>
+<dd>Es la última opción, si fallan las otras dos. No recibe imágenes, pero sí texto, incluido el de tus archivos. Sus condiciones no dejan claro si usa ese texto para entrenar sus modelos.</dd>
+<dt>Google (Estados Unidos y otros países)</dt>
+<dd>Comprueba tu cuenta cuando entras y, si das permiso, entrega a tu celular los correos del banco.</dd>
+<dt>GitHub (Estados Unidos)</dt>
+<dd>La app le pregunta si hay una versión nueva y la descarga de ahí. No le enviamos tus datos de LukIA.</dd>
+</dl>
+<p>Como cualquier servicio de internet, los que se conectan directamente con tu celular ven tu dirección IP. También entregaríamos datos a una autoridad si la ley nos obliga.</p>
 
 <h2>Datos de Google</h2>
-<p>El uso que LukIA hace de la información recibida de las API de Google cumple con la <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de datos de usuario de los servicios de API de Google</a>, incluidos los requisitos de uso limitado. Los datos de Gmail solo se usan para anotar tus movimientos; no se usan para publicidad ni se transfieren a otros.</p>
+<p>El uso que LukIA hace de la información recibida de las API de Google cumple con la <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de datos de usuario de los servicios de API de Google</a>, incluidos los requisitos de uso limitado. Lo que sacamos de tus correos solo se usa para anotar tus movimientos y mostrarte tus cuentas. No se usa para publicidad, no se vende y ninguna persona del equipo lee tus correos. Solo pasa a otros lo necesario para que la app funcione: el movimiento, a nuestro servidor; y el nombre del comercio y los totales de tus cuentas, a la IA.</p>
+
+<h2>Las sugerencias de Lukia</h2>
+<p>Lukia usa tus datos para calcular si te alcanza y proponerte planes de ahorro. Son una guía y pueden tener errores: no son asesoría financiera. No decidimos nada sobre ti con esos cálculos, no te ponemos un puntaje de crédito y no los compartimos con bancos ni empresas de préstamos.</p>
+
+<h2>Cuánto tiempo los guardamos</h2>
+<ul>
+<li><strong>En el servidor:</strong> tu cuenta, tus movimientos, tus sesiones y tu uso de la IA, hasta que borres tu cuenta. Si borras un solo movimiento, deja de aparecer en la app, pero queda marcado como borrado en el servidor hasta que borres la cuenta.</li>
+<li><strong>En tu celular:</strong> hasta que cierres sesión, borres tu cuenta o desinstales la app. Cada chat lo puedes borrar por separado, y también puedes pedirle a Lukia que olvide algo, como tu ingreso o tus planes.</li>
+<li><strong>La lista común de comercios y categorías:</strong> se conserva, porque no está unida a ninguna cuenta.</li>
+</ul>
 
 <h2>Cómo borrar tus datos</h2>
-<p>En la app, entra a <strong>Ajustes → Borrar mi cuenta</strong>: se borra tu cuenta y todos tus movimientos del servidor y del celular. Si ya no tienes la app, escríbenos desde tu correo de Google a la dirección de abajo y la borramos. Puedes quitar el permiso de Gmail cuando quieras en <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+<ol>
+<li>En la app, entra a <strong>Ajustes → Borrar mi cuenta</strong>. Se borran en ese momento tu cuenta, tus movimientos, tus sesiones y tu uso de la IA del servidor, y todo lo de LukIA en ese celular.</li>
+<li>Si ya no tienes la app, vuelve a instalarla, entra con la misma cuenta de Google y haz lo mismo.</li>
+<li>Para que LukIA deje de leer tu Gmail, apaga <strong>Correos del banco</strong> en Ajustes. Para quitarle el permiso del todo, entra a <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+</ol>
+<p>Cerrar sesión borra los datos del celular, pero no la copia del servidor.</p>
+
+<h2>Tus derechos</h2>
+<p>La ley te permite:</p>
+<ul>
+<li><strong>Acceder</strong> a tus datos: los ves en la app y puedes descargar tu balance pidiéndoselo a Lukia.</li>
+<li><strong>Rectificarlos:</strong> corrige la categoría de un movimiento, o bórralo y vuelve a anotarlo.</li>
+<li><strong>Cancelarlos,</strong> es decir, borrarlos: con los pasos de arriba.</li>
+<li><strong>Oponerte</strong> a un uso o <strong>retirar tu consentimiento:</strong> quita el permiso o borra tu cuenta.</li>
+</ul>
+<p>Si algo de esto no lo puedes hacer desde la app, escríbenos como dice «Contacto». Si crees que no respetamos tus derechos, puedes reclamar ante la Autoridad Nacional de Protección de Datos Personales, del Ministerio de Justicia y Derechos Humanos.</p>
+
+<h2>Edad</h2>
+<p>LukIA es para mayores de 18 años.</p>
 
 <h2>Seguridad</h2>
-<p>La conexión con el servidor va cifrada (https). En el celular, los datos se guardan en el espacio privado que Android reserva para la app.</p>
+<p>La conexión con el servidor va cifrada (https). En el celular, los datos están en el espacio privado que Android reserva para la app, y la llave de tu sesión, en su almacén seguro. Usa un bloqueo de pantalla: quien tenga tu celular desbloqueado puede ver tus cuentas. Ningún sistema es infalible. Si un problema de seguridad afecta tus datos, te avisaremos y lo informaremos a la autoridad, como manda la ley.</p>
 
 <h2>Cambios</h2>
-<p>Si una versión nueva usa otros datos, actualizaremos esta página antes de publicarla.</p>
+<p>Si una versión nueva usa otros datos, actualizaremos esta página antes de publicarla. Los cambios anteriores se pueden ver en el <a href="https://github.com/lukia-app/lukia/commits/HEAD/docs/privacidad.html">historial del archivo</a>.</p>
 
 <h2>Contacto</h2>
-<p>Escríbenos a <a href="mailto:lukia0088@gmail.com">lukia0088@gmail.com</a>.</p>
+<p>Escríbenos en <a href="https://github.com/lukia-app/lukia/issues">github.com/lukia-app/lukia/issues</a>. Es una página <strong>pública</strong>: no pongas tu nombre, tu correo, tus montos ni capturas con datos. Cuéntanos solo qué necesitas y acordaremos contigo una forma privada de seguir.</p>
 </body>
 </html>
