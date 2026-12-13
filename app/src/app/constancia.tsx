@@ -180,7 +180,8 @@ function UnaConstancia() {
           {centimos && (
             <TarjetaMovimiento
               vista={{ ...vista, centimos }}
-              detalle={[vista.contraparte, METODOS[vista.metodo], FECHA_LARGA.format(vista.fecha), HORA.format(vista.fecha)]
+              // "Otro" no le dice nada a quien compartió una transferencia: solo se muestra el medio conocido
+              detalle={[vista.contraparte, vista.metodo !== 'otro' && METODOS[vista.metodo], FECHA_LARGA.format(vista.fecha), HORA.format(vista.fecha)]
                 .filter(Boolean)
                 .join(' · ')}
               onCambio={({ tipo = vista.tipo, categoria = vista.categoria, por_revisar = vista.por_revisar }) =>

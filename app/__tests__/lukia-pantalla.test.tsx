@@ -86,7 +86,7 @@ test('saluda sola, manda la conversación con el resumen y muestra el plan', asy
   );
   expect(screen.getByText('ármame un plan')).toBeTruthy();
   expect(screen.getByText('Te armé un plan')).toBeTruthy();
-  expect(screen.getByText(/juntas S\/ 1200.00 en 30 semanas \(unos 7 meses\)/)).toBeTruthy();
+  expect(screen.getByText(/juntas S\/ 1,200.00 en 30 semanas \(unos 7 meses\)/)).toBeTruthy();
   // se guarda una vez por vuelta, con la respuesta
   expect(guardarChat).toHaveBeenCalledTimes(1);
   expect(jest.mocked(guardarChat).mock.calls[0][0]).toHaveLength(3);

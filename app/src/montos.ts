@@ -7,7 +7,8 @@ export function leerMonto(texto: string): number | null {
 }
 
 export function formatearMonto(centimos: number): string {
-  return `S/ ${(centimos / 100).toFixed(2)}`;
+  // con coma de miles, como lo muestran Yape y los bancos: S/ 1,250.50
+  return `S/ ${(centimos / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
 }
 
 /** Con signo y flecha de texto, para no depender solo del color: "+ S/ 15.00" o "− S/ 8.00". */

@@ -138,7 +138,9 @@ export function movimientosEntre(desde: Date, hasta: Date): Movimiento[] {
   );
 }
 
-const SIN_FIN = new Date(8.64e15); // la fecha más lejana que existe
+// SQLite compara las fechas como texto: tiene que ser una fecha ISO normal. new Date(8.64e15) da "+275760-…",
+// que queda antes que "2026-…" y dejaba en cero el gasto reciente y el saldo de "¿Me alcanza?".
+const SIN_FIN = new Date('9999-12-31T23:59:59.999Z');
 
 /** Entradas y salidas desde `desde` (y antes de `hasta`, si viene). */
 export function totalesDesde(desde: Date, hasta?: Date): { entradas: number; salidas: number } {

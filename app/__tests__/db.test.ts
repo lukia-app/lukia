@@ -1,7 +1,7 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import {
-  aplicarSync, borrarMovimiento, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
+  aplicarSync, borrarMovimiento, totalesDesde, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
   limpiarDatosLocales, migrar, type FilaSync,
 } from '../src/datos/db';
 
@@ -160,6 +160,17 @@ describe('con la base abierta', () => {
     expect(sql.filter((q) => q.includes('pases_propios'))).toHaveLength(2);
     abierta.getFirstSync = antes;
     abierta.runSync = runAntes;
+  });
+
+  test('totalesDesde sin fin cuenta lo de hoy: SQLite compara las fechas como texto', () => {
+    const args: string[] = [];
+    const antes = abierta.getFirstSync;
+    abierta.getFirstSync = ((_: string, ...a: string[]) => (args.push(...a), { entradas: 0, salidas: 0 })) as never;
+    totalesDesde(new Date('2026-12-01T05:00:00Z'));
+    abierta.getFirstSync = antes;
+    const [desde, hasta] = args;
+    const hoy = '2026-12-12T15:35:00.000Z'; // así guarda la fecha un movimiento
+    expect(hoy >= desde && hoy < hasta).toBe(true);
   });
 
   test('gastosPorDia suma por día local y deja en 0 los días sin gastos', () => {
