@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
+import android.view.WindowInsetsController
+import android.view.inspector.WindowInspector
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -14,6 +17,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -81,5 +85,18 @@ class LukiaConstanciasModule : Module() {
         .build()
       ShortcutManagerCompat.pushDynamicShortcut(context, atajo)
     }
+
+    // Los botones de Android (atrás, inicio, recientes) del color del tema de LukIA. React Native los pinta una sola
+    // vez, con el modo del celular: en modo noche y con LukIA clara quedaban blancos sobre una franja gris.
+    // Va en todas las ventanas porque cada hoja (Modal) es una ventana aparte.
+    // shortcut: solo Android 11+; en los anteriores la franja sigue gris, pero se lee.
+    AsyncFunction("pintarBotonesDeAndroid") { claro: Boolean ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val marca = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        WindowInspector.getGlobalWindowViews().forEach {
+          it.windowInsetsController?.setSystemBarsAppearance(if (claro) marca else 0, marca)
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
   }
 }

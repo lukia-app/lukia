@@ -52,6 +52,14 @@ export default function Raiz() {
     return () => s.remove();
   }, []);
 
+  // también al volver: Android puede crear otra vez la ventana, con los colores del modo del celular
+  useEffect(() => {
+    const pintar = () => LukiaConstancias?.pintarBotonesDeAndroid(!oscuro).catch(console.warn);
+    pintar();
+    const s = AppState.addEventListener('change', (estado) => estado === 'active' && pintar());
+    return () => s.remove();
+  }, [oscuro]);
+
   if (!lista) return null;
   return (
     <View style={[{ flex: 1, backgroundColor: c.fondo }, variables]}>
