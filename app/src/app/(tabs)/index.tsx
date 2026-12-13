@@ -8,10 +8,12 @@ import { calcularAlcance, type Alcance } from '../../alcanza';
 import { AVISO_CONSTANCIAS, avisoDeLectura } from '../../avisos';
 import { Aviso, Boton, Campo, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
+import { PagosFijos } from '../../componentes/PagosFijos';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { AvatarLukia, TarjetaPlan } from '../../componentes/Lukia';
 import { Texto } from '../../componentes/Texto';
 import { CLAVE_CONSTANCIAS, datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
+import type { EstadoFijos } from '../../fijos';
 import { useRecargar } from '../../datos/sync';
 import { leerPlanes, type Plan } from '../../lukia';
 import { formatearMonto, leerMonto, montoConSigno } from '../../montos';
@@ -52,6 +54,7 @@ export default function Inicio() {
   const [ultimos, setUltimos] = useState<Movimiento[]>([]);
   const [totales, setTotales] = useState({ entradas: 0, salidas: 0 });
   const [alcance, setAlcance] = useState<Alcance | null>(null);
+  const [fijos, setFijos] = useState<EstadoFijos>();
   const [hoja, setHoja] = useState(false);
   const [saldoEscrito, setSaldoEscrito] = useState('');
   const [errorSaldo, setErrorSaldo] = useState(false);
@@ -65,6 +68,7 @@ export default function Inicio() {
     else setLectura(Storage.getItemSync(CLAVE_CONSTANCIAS) === 'si' ? null : AVISO_CONSTANCIAS);
     setTotales(datos.mes);
     setPlanes(leerPlanes().reverse());
+    setFijos(datos.fijos);
     setAlcance(calcularAlcance(datos));
   }, []);
   useRecargar(cargar);
@@ -120,6 +124,15 @@ export default function Inicio() {
             {alcance.saldoHoy === null ? cuantoFalta(alcance.diasQueFaltan) : `tienes ${formatearMonto(alcance.saldoHoy)}`}
           </Texto>
         )}
+        {!!alcance?.porPagar && alcance.estado !== 'empezando' && (
+          <Texto tono="suave" className="text-sm">
+            Ya aparté{' '}
+            <Texto peso="negrita" numeros>
+              {formatearMonto(alcance.porPagar)}
+            </Texto>{' '}
+            de los pagos fijos que te faltan.
+          </Texto>
+        )}
         <Boton variante="secundario" texto="Ajustar con mi saldo" icono={<Wallet size={20} color={c.texto} />} onPress={abrirHoja} />
       </View>
       <Pressable
@@ -150,6 +163,7 @@ export default function Inicio() {
           ))}
         </View>
       )}
+      {fijos && <PagosFijos estado={fijos} onCambio={cargar} />}
       <View className="flex-row gap-3">
         <Resumen tipo="ingreso" centimos={totales.entradas} />
         <Resumen tipo="gasto" centimos={totales.salidas} />

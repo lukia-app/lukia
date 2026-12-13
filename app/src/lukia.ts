@@ -178,7 +178,7 @@ export function caminoDelPlan(p: Cuota, cortes = 4): { periodo: number; juntado:
 /** Saldo día por día de hoy a fin de mes al ritmo actual. Sin saldo, parte de lo que sobra del mes. */
 export function proyeccion(alcance: Alcance, mes: { entradas: number; salidas: number }): number[] {
   const inicio = alcance.saldoHoy ?? mes.entradas - mes.salidas;
-  return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - alcance.ritmo * k);
+  return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - (k && alcance.porPagar) - alcance.ritmo * k);
 }
 
 const DIA_Y_MES = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'long' });
@@ -226,7 +226,9 @@ export function armarContexto(d: {
     `perfil: ${datosPerfil.length ? datosPerfil.join(', ') : 'vacío'}`,
     `plata hoy: ${alcance.saldoHoy === null ? 'no la dijo' : formatearMonto(alcance.saldoHoy)}`,
     `este mes: entró ${formatearMonto(d.mes.entradas)}, salió ${formatearMonto(d.mes.salidas)}`,
-    `gasta unos ${formatearMonto(alcance.ritmo)} al día`,
+    `gasta unos ${formatearMonto(alcance.ritmo)} al día, sin contar pagos fijos`,
+    // solo el total: el nombre puede ser de una persona y no sale del celular
+    `pagos fijos que le faltan este mes: ${formatearMonto(alcance.porPagar)}`,
     `¿me alcanza?: ${alcance.mensaje}`,
     `gasto por categoría este mes: ${lista(d.categorias)}`,
     `el mes pasado: entró ${formatearMonto(d.mesAntes.entradas)}, salió ${formatearMonto(d.mesAntes.salidas)}`,

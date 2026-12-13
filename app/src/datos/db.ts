@@ -4,6 +4,7 @@ import Storage from 'expo-sqlite/kv-store';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { categoriaDeAviso, type Aviso, type AvisoLeido } from '../avisos';
 import type { DatosAlcanza } from '../alcanza';
+import { CLAVE_FIJOS, esPagoDe, estadoFijos } from '../fijos';
 import type { Movimiento } from '../movimientos';
 
 // Cada texto es una versión; nunca se edita una ya publicada, se agrega otra al final.
@@ -211,10 +212,17 @@ export function leerSaldo(): { centimos: number; fecha: string } | null {
 /** Lo que necesita "¿Me alcanza?" (src/alcanza.ts), leído de la base. */
 export function datosAlcanza(hoy = new Date()): DatosAlcanza {
   const saldo = leerSaldo();
+  const desde14 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13);
+  const movimientos = movimientosEntre(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 75), SIN_FIN);
+  const fijos = estadoFijos(movimientos, hoy);
+  const fijosRecientes = movimientos
+    .filter((m) => m.fecha >= desde14.toISOString() && fijos.lista.some(({ fijo }) => esPagoDe(fijo, m)))
+    .reduce((s, m) => s + m.centimos, 0);
   return {
     hoy,
     mes: totalesDelMes(hoy),
-    gastoReciente: totalesDesde(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 13)).salidas,
+    gastoReciente: totalesDesde(desde14).salidas - fijosRecientes,
+    fijos,
     primerMovimiento: primerMovimiento(),
     saldo: saldo && { centimos: saldo.centimos, ...totalesDesde(new Date(saldo.fecha)) },
   };
@@ -468,6 +476,7 @@ export function limpiarDatosLocales(): void {
   );
   Storage.removeItemSync(CLAVE_CURSOR);
   Storage.removeItemSync(CLAVE_SALDO);
+  Storage.removeItemSync(CLAVE_FIJOS);
   Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_CORREOS_VISTOS);

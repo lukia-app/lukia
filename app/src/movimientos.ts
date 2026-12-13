@@ -23,7 +23,7 @@ export const FECHA_LARGA = new Intl.DateTimeFormat('es-PE', { weekday: 'long', d
 const FECHA_CON_ANIO = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const MES = new Intl.DateTimeFormat('es-PE', { month: 'long' });
 /** "28 nov." */
-const DIA_CORTO = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short' });
+export const DIA_CORTO = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short' });
 export const HORA = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit' });
 
 export type Filtro = 'todo' | 'entra' | 'sale' | 'revisar';

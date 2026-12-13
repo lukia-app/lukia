@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
+import { Boton, Chip, Interruptor, Opcion, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { Texto } from '../../componentes/Texto';
 import { categoriasDe, IconoCategoria } from '../../categorias';
 import { borrarMovimiento, cambiarCategoria, listarMovimientos, listarPases } from '../../datos/db';
+import { esPagoDe, fijoDe, leerFijos, ponerFijo, quitarFijo } from '../../fijos';
 import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
 import { agruparPorDia, FECHA_LARGA, filtrar, HORA, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
@@ -27,6 +28,7 @@ export default function Movimientos() {
   const [filtro, setFiltro] = useState<Filtro | 'pases'>('todo');
   const [abierto, setAbierto] = useState<Movimiento | null>(null);
   const [categoria, setCategoria] = useState('');
+  const [fijo, setFijo] = useState(false);
   // null: modo normal; un Set: marcando movimientos para borrar varios a la vez
   const [marcados, setMarcados] = useState<Set<string> | null>(null);
   const [confirmar, setConfirmar] = useState(false);
@@ -61,6 +63,7 @@ export default function Movimientos() {
     setAbierto(m);
     setSeguro(false);
     setCategoria(m.por_revisar ? '' : m.categoria);
+    setFijo(leerFijos().some((f) => esPagoDe(f, m)));
   }
 
   // desde Inicio, tocar un movimiento lo abre aquí directo (no solo la lista).
@@ -80,6 +83,12 @@ export default function Movimientos() {
   function guardar() {
     if (abierto && categoria) {
       cambiarCategoria(abierto.id, categoria);
+      const suyo = fijoDe(abierto);
+      const eraFijo = leerFijos().some((f) => esPagoDe(f, abierto));
+      if (suyo && fijo !== eraFijo) {
+        if (fijo) ponerFijo(suyo);
+        else quitarFijo(suyo.nombre);
+      }
       setTodos((lista) => lista.map((m) => (m.id === abierto.id ? { ...m, categoria, por_revisar: 0 } : m)));
       sincronizar();
     }
@@ -225,6 +234,13 @@ export default function Movimientos() {
                 <Chip key={nombre} rol="radio" texto={nombre} activo={categoria === nombre} onPress={() => setCategoria(nombre)} />
               ))}
             </View>
+            {fijoDe(abierto) && (
+              <Tarjeta>
+                <Opcion texto="Lo pago todos los meses">
+                  <Interruptor etiqueta="Lo pago todos los meses" valor={fijo} onCambio={setFijo} />
+                </Opcion>
+              </Tarjeta>
+            )}
             <Boton texto="Guardar" onPress={guardar} desactivado={!categoria} />
             <Boton
               variante="secundario"
