@@ -19,12 +19,21 @@ jest.mock('../src/sesion', () => ({
   api: jest.fn(),
   ErrorServidor: class extends Error {
     status: number;
-    constructor(codigo: number) {
+    motivo?: string;
+    constructor(codigo: number, _ruta?: string, motivo?: string) {
       super();
       this.status = codigo;
+      this.motivo = motivo;
     }
   },
 }));
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: async () => ({
+    canceled: false,
+    assets: [{ uri: 'file:///estado.pdf', name: 'estado.pdf', mimeType: 'application/pdf', size: 1000 }],
+  }),
+}));
+jest.mock('expo-file-system', () => ({ File: class { base64 = async () => 'UERG' } }));
 jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn(), getAvailableVoicesAsync: jest.fn(async () => []) }));
 jest.mock('../src/lukia', () => {
   let n = 0;
@@ -67,6 +76,7 @@ test('saluda sola, manda la conversación con el resumen y muestra el plan', asy
     {
       mensajes: [expect.objectContaining({ rol: 'l' }), { rol: 'u', texto: 'ármame un plan' }],
       contexto: 'DATOS DE PRUEBA',
+      version: 2,
     },
     35_000,
   );
@@ -175,4 +185,22 @@ test('sin permiso del micrófono explica cómo darlo', async () => {
   await fireEvent.press(screen.getByLabelText('Hablarle a Lukia'));
   expect(screen.getByText(/dale permiso al micrófono/)).toBeTruthy();
   expect(ExpoSpeechRecognitionModule.start).not.toHaveBeenCalled();
+});
+
+test('un PDF con clave: la pide, lo abre y Lukia lo comenta con el texto del archivo', async () => {
+  jest.mocked(api)
+    .mockRejectedValueOnce(new ErrorServidor(422, '/ia/archivo', 'clave'))
+    .mockResolvedValueOnce({ texto: 'CONSUMO TAMBO 25.50' })
+    .mockResolvedValueOnce({ texto: 'Veo un consumo en Tambo', acciones: [] });
+  await render(<Lukia />);
+  await fireEvent.press(screen.getByLabelText('Mandarle un archivo a Lukia (PDF o foto)'));
+  expect(await screen.findByText(/estado.pdf tiene clave/)).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Clave del PDF'), '12345678');
+  await fireEvent.press(screen.getByText('Abrir'));
+  expect(await screen.findByText('Veo un consumo en Tambo')).toBeTruthy();
+  expect(api).toHaveBeenNthCalledWith(2, 'POST', '/ia/archivo', { tipo: 'pdf', datos: 'UERG', clave: '12345678' }, 60_000);
+  const [, , cuerpo] = jest.mocked(api).mock.calls[2];
+  expect(cuerpo).toMatchObject({ archivo: 'CONSUMO TAMBO 25.50' });
+  expect(screen.getByText('📎 estado.pdf')).toBeTruthy();
+  expect(screen.queryByLabelText('Clave del PDF')).toBeNull();
 });

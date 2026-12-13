@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::{
     Estado,
+    archivo::MAX_ARCHIVO,
     auth::Sesion,
     ia::{
         Ajustes, Categoria, Cupo, Ia, contar_uso, leer_monto, monto_del_usuario, nombre_de_gasto,
@@ -20,6 +21,11 @@ const MAX_MENSAJE: usize = 600;
 const MAX_CONTEXTO: usize = 3000;
 const MAX_RESPUESTA: usize = 1200;
 const MAX_ACCIONES: usize = 3;
+/// Lo menos que puede quedar de una respuesta tras quitarle frases con cifras inventadas.
+const MIN_RESPUESTA: usize = 15;
+/// La app pone al final de cada mensaje de Lukia sus gráficos ("[gráfico: categorias]", ~25 letras
+/// cada uno, hasta 3): con eso su tope en la historia es algo más que el de su respuesta.
+const MAX_MARCAS: usize = 80;
 /// Una respuesta de chat es más larga que una frase: más tiempo por proveedor y en total.
 /// Un mensaje largo (un análisis completo) tardó más de 12 s el 12/12; la app espera 35 s.
 const AJUSTES: Ajustes = Ajustes {
@@ -27,31 +33,67 @@ const AJUSTES: Ajustes = Ajustes {
     cadena: Duration::from_secs(30),
     // con 0 la IA a veces repetía tal cual su respuesta anterior (12/12); el json lo revisa `validar`
     temperatura: 0.6,
+    imagen: false,
 };
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
 const SISTEMA: &str = r#"Eres Lukia, la asistente de LukIA, una app de plata para universitarios peruanos. Hablas como una amiga: cálida, simple y peruana ("lucas" vale), sin palabras de banco. Respondes en español, en 1 a 4 frases cortas: a veces te escuchan en voz alta.
-En el mensaje DATOS recibes la plata del usuario, calculada por la app. Usa esas cifras y no inventes otras.
+En el mensaje DATOS recibes la plata del usuario, calculada por la app. Usa solo las cifras de DATOS, de ARCHIVO o las que dijo el usuario; no inventes montos, comercios, fechas ni movimientos. Si no tienes un dato, dilo en vez de inventarlo. Si calculas algo, que sea una sola cuenta con esas cifras.
+Si hay un mensaje ARCHIVO (un estado de cuenta o captura que subió el usuario) y pregunta por él, responde con lo que dice ese ARCHIVO, no con DATOS: sus cifras valen como datos. Para totales del ARCHIVO usa sus líneas "Total", no sumes tú.
 Si DATOS dice "primera conversación: sí", estás conociendo al usuario: pregúntale de a una cosa por mensaje lo que diga "le falta contarte". DATOS es de antes de su último mensaje: si con lo que acaba de decir ya no le falta nada, en esa misma respuesta avísale que ya tienes todo lo que necesitas y ármale su plan de ahorro (perfil, plan y grafico proyeccion en a); en r explícale en qué te basaste y dile que toque "Ir a la app".
 Si pide un plan, ármalo en esa misma respuesta con lo que ya sabes, aunque falten datos; solo si no sabes cuánto le entra al mes, pregúntalo antes. Si no dijo cuánto quiere juntar, propón una meta con sus números (lo que puede ahorrar en el tiempo que dijo) y dile que la puede cambiar.
 Responde solo json: {"a":[acciones],"r":"tu respuesta"}. Primero decide las acciones: la app solo guarda y dibuja lo que pongas en a.
 - perfil: SIEMPRE que el usuario diga cuánta plata tiene hoy (saldo), cuánto tiene ahorrado (ahorro), cuánto le entra al mes (ingreso) o para qué ahorra y cuánto necesita (meta, con sus palabras). Solo los campos que dijo en su último mensaje; nunca adivines; montos en soles como texto; si dice que no tiene nada, "0".
-- grafico: SIEMPRE que pregunte en qué gasta (g categorias), cuánto gasta cada día (g dias) o cómo le irá hasta fin de mes (g proyeccion). La app dibuja el gráfico con sus datos; tú lo comentas en r.
-- plan: cuando pida un plan de ahorro o cuando ya tengas todo en la primera conversación. semanal es cuánto guardar por semana y semanas cuántas semanas dura (enero a marzo son 13); solo números. Pon meta solo si dijo cuánto quiere juntar. semanal debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
+- grafico: SIEMPRE que pregunte en qué gasta (g categorias), cuánto gasta cada día (g dias), cómo le irá hasta fin de mes (g proyeccion) o cómo va comparado con otros meses (g meses). La app dibuja el gráfico con sus datos; tú lo comentas en r. Tus gráficos anteriores salen como [gráfico: ...] al final de tus mensajes: si pide otro gráfico o uno mejor, elige uno distinto de esos. Nunca escribas esa marca en r.
+- plan: cuando pida un plan de ahorro o cuando ya tengas todo en la primera conversación. semanal es cuánto guardar por semana y semanas cuántas semanas dura (enero a marzo son 13). Si pide un plan mensual o "por mes", usa mensual (cuánto guardar al mes) y meses en vez de semanal y semanas; si no dice, semanal. Solo números. Pon meta solo si dijo cuánto quiere juntar. Lo que guarde debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
+- balance: cuando pida su balance, un resumen o reporte para descargar, o un archivo, Excel o PDF de sus cuentas. La app arma el archivo; en r solo dile que ahí lo tiene para descargar.
 Formas (r siempre con tus propias palabras):
 "tengo 300 y me dan 600 al mes" -> {"a":[{"x":"perfil","saldo":"300","ingreso":"600"}],"r":"..."}
 "quiero juntar para un viaje" -> {"a":[{"x":"perfil","meta":"un viaje"}],"r":"..."}
 (primera conversación, solo le faltaba la meta) "para una laptop de 2500" -> {"a":[{"x":"perfil","meta":"una laptop de 2500"},{"x":"plan","nombre":"Laptop","meta":"2500","semanal":"40","recorte":"salidas"},{"x":"grafico","g":"proyeccion"}],"r":"..."}
 "plan para juntar 1200 para el viaje" -> {"a":[{"x":"plan","nombre":"Viaje","meta":"1200","semanal":"40","recorte":"salidas"}],"r":"..."}
 "plan para ahorrar en mis vacaciones de enero a marzo" -> {"a":[{"x":"plan","nombre":"Vacaciones","semanal":"200","semanas":"13","recorte":"salidas"}],"r":"..."}
+"plan mensual para juntar 900 en 3 meses" -> {"a":[{"x":"plan","nombre":"Ahorro","meta":"900","mensual":"300","meses":"3","recorte":"salidas"}],"r":"..."}
 "¿en qué gasto más?" -> {"a":[{"x":"grafico","g":"categorias"}],"r":"..."}
 "¿llego a fin de mes?" -> {"a":[{"x":"grafico","g":"proyeccion"}],"r":"..."}
+"¿cómo voy comparado con el mes pasado?" -> {"a":[{"x":"grafico","g":"meses"}],"r":"..."}
+"pásame mi balance en Excel" -> {"a":[{"x":"balance"}],"r":"..."}
 "gracias" -> {"a":[],"r":"..."}"#;
 
 #[derive(Deserialize)]
 pub struct Pedido {
     mensajes: Vec<MensajeChat>,
     contexto: String,
+    /// Texto de un archivo que subió el usuario (sale de `/ia/archivo`)
+    archivo: Option<String>,
+    /// 2 desde la app del 12/12 (plan mensual, balance y gráfico `meses`); las de antes no lo mandan
+    #[serde(default)]
+    version: u32,
+}
+
+/// Lo que entiende una app de antes del 12/12: sin balance ni gráfico `meses`, y el plan solo semanal
+/// (una acción que no conoce la dibuja como plan roto).
+fn para_app_vieja(mut r: Respuesta) -> Respuesta {
+    r.acciones.retain(|a| {
+        !matches!(
+            a,
+            Accion::Balance
+                | Accion::Grafico {
+                    grafico: Grafico::Meses
+                }
+        )
+    });
+    for a in &mut r.acciones {
+        if let Accion::Plan {
+            semanal, mensual, ..
+        } = a
+            && let Some(m) = mensual.take()
+        {
+            // 12 meses son 52 semanas
+            *semanal = Some((m * 12 + 51) / 52);
+        }
+    }
+    r
 }
 
 #[derive(Deserialize)]
@@ -76,6 +118,8 @@ pub enum Grafico {
     Categorias,
     Dias,
     Proyeccion,
+    /// Entradas y salidas de los últimos meses
+    Meses,
 }
 
 /// Lo que ve la app: montos ya en céntimos y categorías con los nombres que guarda la app.
@@ -96,12 +140,18 @@ pub enum Accion {
     Grafico {
         grafico: Grafico,
     },
+    /// Solo uno de `semanal` o `mensual`
     Plan {
         nombre: String,
         meta: i32,
-        semanal: i32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        semanal: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mensual: Option<i32>,
         recorte: Option<&'static str>,
     },
+    /// La app arma el archivo con el balance para descargar
+    Balance,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -150,12 +200,15 @@ enum AccionIa {
     },
     Plan {
         nombre: String,
-        /// Puede faltar o venir como texto ("vacaciones"): entonces sale de semanal × semanas.
+        /// Puede faltar o venir como texto ("vacaciones"): entonces sale de cuota × semanas o meses.
         meta: Option<Monto>,
-        semanal: Monto,
+        semanal: Option<Monto>,
         semanas: Option<Monto>,
+        mensual: Option<Monto>,
+        meses: Option<Monto>,
         recorte: Option<Categoria>,
     },
+    Balance,
 }
 
 /// Palabras que están en casi cualquier mensaje: no prueban que la meta salió del usuario.
@@ -171,9 +224,11 @@ fn palabras(s: &str) -> impl Iterator<Item = &str> {
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
 /// `dicho` es el último mensaje del usuario: los montos del perfil tienen que salir de ahí, con
 /// números escritos. Así la IA no repite un saldo viejo (que borraría lo gastado desde entonces).
-fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
+/// `conocidos` son las cifras de DATOS, ARCHIVO y la conversación: las de r tienen que salir de ahí.
+fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta> {
     let s: Salida = serde_json::from_str(contenido).ok()?;
-    let texto = s.r.trim().to_owned();
+    // la IA a veces copia la marca que la app pone en sus mensajes anteriores
+    let texto = sin_marcas(&s.r);
     if texto.is_empty() || !corto(&texto, MAX_RESPUESTA) {
         return None;
     }
@@ -226,28 +281,39 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
                 })
             }
             AccionIa::Grafico { g } => Some(Accion::Grafico { grafico: g }),
+            AccionIa::Balance => Some(Accion::Balance),
             AccionIa::Plan {
                 nombre,
                 meta,
                 semanal,
                 semanas,
+                mensual,
+                meses,
                 recorte,
             } => {
                 let nombre = nombre.trim().to_owned();
-                let semanal = leer_monto(&semanal.texto())?;
+                let por_mes = mensual.is_some();
+                // exactamente uno: por semana (hasta 104 semanas) o por mes (hasta 24 meses)
+                let (cuota, veces, tope) = match (semanal, mensual) {
+                    (Some(c), None) => (c, semanas, 104),
+                    (None, Some(c)) => (c, meses, 24),
+                    _ => return None,
+                };
+                let cuota = leer_monto(&cuota.texto())?;
                 // la IA escribe mejor "40 por semana, 13 semanas" que el total: el total lo calcula el servidor
-                let por_semanas = || {
-                    let n: i32 = semanas?.texto().trim().parse().ok()?;
-                    (1..=104).contains(&n).then(|| semanal.checked_mul(n))?
+                let por_veces = || {
+                    let n: i32 = veces?.texto().trim().parse().ok()?;
+                    (1..=tope).contains(&n).then(|| cuota.checked_mul(n))?
                 };
                 let meta = meta
                     .and_then(|m| leer_monto(&m.texto()))
-                    .or_else(por_semanas)?;
-                (!nombre.is_empty() && corto(&nombre, 40) && semanal <= meta).then_some(
+                    .or_else(por_veces)?;
+                (!nombre.is_empty() && corto(&nombre, 40) && cuota <= meta).then_some(
                     Accion::Plan {
                         nombre,
                         meta,
-                        semanal,
+                        semanal: (!por_mes).then_some(cuota),
+                        mensual: por_mes.then_some(cuota),
                         // "personas" o una de ingreso no sirven para recortar: queda sin recorte
                         recorte: recorte.and_then(nombre_de_gasto),
                     },
@@ -263,11 +329,210 @@ fn validar(dicho: &str, contenido: &str) -> Option<Respuesta> {
             pedidas - acciones.len()
         );
     }
+    // los montos de estas mismas acciones también valen en r
+    let mut conocidos = conocidos.to_vec();
+    for a in &acciones {
+        let montos = match a {
+            Accion::Perfil {
+                saldo,
+                ahorro,
+                ingreso,
+                ..
+            } => [*saldo, *ahorro, *ingreso],
+            Accion::Plan {
+                meta,
+                semanal,
+                mensual,
+                ..
+            } => [Some(*meta), *semanal, *mensual],
+            _ => continue,
+        };
+        conocidos.extend(montos.into_iter().flatten().map(|c| f64::from(c) / 100.0));
+    }
+    // las frases con cifras que no salen de los datos se quitan; el resto de la respuesta queda
+    let todas = frases(&texto);
+    let buenas: Vec<&str> = todas
+        .iter()
+        .copied()
+        .filter(|f| cifra_inventada(f, &conocidos).is_none())
+        .collect();
+    if buenas.len() < todas.len() {
+        // solo cuántas: nunca el texto
+        eprintln!(
+            "ia: chat quitó {} frase(s) con cifras inventadas",
+            todas.len() - buenas.len()
+        );
+        let texto = buenas.concat().trim().to_owned();
+        // si casi no queda nada, no vale: se pasa al siguiente proveedor
+        return (texto.chars().count() >= MIN_RESPUESTA).then_some(Respuesta { texto, acciones });
+    }
     Some(Respuesta { texto, acciones })
 }
 
+/// Parte en frases: tras . ! ? seguidos de espacio o del final ("S/ 126.40" no se parte) y en
+/// saltos de línea. Cada frase lleva su separador, así juntarlas de nuevo deja el texto igual.
+fn frases(texto: &str) -> Vec<&str> {
+    let mut v = Vec::new();
+    let mut inicio = 0;
+    let mut letras = texto.char_indices().peekable();
+    while let Some((i, c)) = letras.next() {
+        let fin = c == '\n'
+            || (matches!(c, '.' | '!' | '?')
+                && letras.peek().is_none_or(|(_, sigue)| sigue.is_whitespace()));
+        if fin {
+            let corte = i + c.len_utf8();
+            v.push(&texto[inicio..corte]);
+            inicio = corte;
+        }
+    }
+    if inicio < texto.len() {
+        v.push(&texto[inicio..]);
+    }
+    v
+}
+
+/// Quita las marcas "[gráfico: …]" que la app pone al final de los mensajes de Lukia.
+fn sin_marcas(texto: &str) -> String {
+    let mut t = texto.to_owned();
+    while let Some(i) = t.find("[gráfico:").or_else(|| t.find("[grafico:")) {
+        let fin = t[i..].find(']').map_or(t.len(), |f| i + f + 1);
+        t.replace_range(i..fin, "");
+    }
+    t.trim().to_owned()
+}
+
+/// Un número escrito con dígitos: "S/ 1,200.50", "450 lucas", "2 mil", "1 200", "40%".
+pub(crate) struct Numero {
+    pub(crate) valor: f64,
+    porcentaje: bool,
+    /// "diciembre de 2026", "del 2027": no es plata
+    año: bool,
+}
+
+const MESES: [&str; 12] = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+];
+
+pub(crate) fn numeros(texto: &str) -> Vec<Numero> {
+    let c: Vec<char> = texto.to_lowercase().chars().collect();
+    let digito = |k: usize| c.get(k).is_some_and(char::is_ascii_digit);
+    let mut v = Vec::new();
+    let mut i = 0;
+    while i < c.len() {
+        if !digito(i) {
+            i += 1;
+            continue;
+        }
+        let inicio = i;
+        let mut con_separador = false;
+        loop {
+            let grupo = i;
+            while digito(i) {
+                i += 1;
+            }
+            if matches!(c.get(i), Some('.' | ',')) && digito(i + 1) {
+                con_separador = true;
+                i += 1;
+            } else if c.get(i) == Some(&' ')
+                && !con_separador
+                && i - grupo <= 3
+                && (1..=3).all(|k| digito(i + k))
+                && !digito(i + 4)
+                // "12 150.00" son dos números (día y monto), no 12150
+                && !(matches!(c.get(i + 4), Some('.' | ',')) && digito(i + 5))
+            {
+                // "1 200": miles separados con un espacio
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        let s: String = c[inicio..i].iter().filter(|ch| **ch != ' ').collect();
+        // con 1 o 2 dígitos al final es decimal ("8,50"); con 3 son miles ("1,200")
+        let valor: f64 = match s.rfind(['.', ',']) {
+            Some(p) if s.len() - p <= 3 => {
+                format!("{}.{}", s[..p].replace(['.', ','], ""), &s[p + 1..]).parse()
+            }
+            _ => s.replace(['.', ','], "").parse(),
+        }
+        .unwrap_or_default();
+        let resto: String = c[i..].iter().take(12).collect();
+        let resto = resto.trim_start();
+        let mil = resto.split(|ch: char| !ch.is_alphabetic()).next() == Some("mil");
+        let antes: String = c[inicio.saturating_sub(25)..inicio].iter().collect();
+        let previas: Vec<&str> = antes
+            .split(|ch: char| !ch.is_alphabetic())
+            .filter(|p| !p.is_empty())
+            .rev()
+            .take(2)
+            .collect();
+        v.push(Numero {
+            valor: if mil { valor * 1000.0 } else { valor },
+            porcentaje: resto.starts_with('%') || resto.starts_with("por ciento"),
+            año: valor.fract() == 0.0
+                && (1990.0..=2100.0).contains(&valor)
+                && (previas.first().is_some_and(|p| ["del", "año"].contains(p))
+                    || previas.iter().any(|p| MESES.contains(p))),
+        });
+    }
+    v
+}
+
+const MAX_PARES: usize = 400;
+const MAX_CIFRAS: usize = 40; // cifras de una respuesta que se revisan
+
+/// La primera cifra de `texto` que no sale de `conocidos`. Vale si es chica (días, semanas,
+/// meses), si es conocida o si sale de una sola cuenta entre dos conocidas, ±1 sol (o ±1 punto
+/// en porcentajes): monto ± monto, monto × o ÷ una cantidad (meses, semanas, días) o un porcentaje.
+/// El 12/12, con ±1% y cuentas con fechas ("12 × 18.90") pasaban totales inventados.
+fn cifra_inventada(texto: &str, conocidos: &[f64]) -> Option<f64> {
+    let cerca = |x: f64, n: f64| (x - n).abs() <= 1.0;
+    let monto = |x: f64| x > 31.0;
+    let cantidad = |x: f64| x.fract() == 0.0 && (1.0..=104.0).contains(&x);
+    // las cuentas entre dos conocidos crecen al cuadrado: con un archivo largo, se prueban hasta MAX_PARES
+    // repartidos entre todos (aviso de seguridad del 12/12: miles de cifras ocupaban el servidor)
+    let paso = conocidos.len().div_ceil(MAX_PARES).max(1);
+    let pares: Vec<f64> = conocidos.iter().copied().step_by(paso).collect();
+    numeros(texto)
+        .into_iter()
+        .take(MAX_CIFRAS)
+        .find(|n| {
+            let v = n.valor;
+            let cuenta = |a: f64, b: f64| {
+                if n.porcentaje {
+                    cerca(a / b * 100.0, v)
+                } else {
+                    (monto(a) && monto(b) && (cerca(a + b, v) || cerca(a - b, v)))
+                        || (monto(a) && cantidad(b) && (cerca(a * b, v) || cerca(a / b, v)))
+                }
+            };
+            let vale = v <= 31.0
+                || n.año
+                || conocidos.iter().any(|k| cerca(*k, v))
+                || pares.iter().any(|a| pares.iter().any(|b| cuenta(*a, *b)));
+            !vale
+        })
+        .map(|n| n.valor)
+}
+
 impl Ia {
-    pub async fn chat(&self, contexto: &str, mensajes: &[MensajeChat]) -> Option<Respuesta> {
+    pub async fn chat(
+        &self,
+        contexto: &str,
+        archivo: Option<&str>,
+        mensajes: &[MensajeChat],
+    ) -> Option<Respuesta> {
         // En pruebas, un mensaje con "falla" simula que ningún proveedor respondió
         #[cfg(test)]
         if let Ia::Falsa = self {
@@ -282,6 +547,9 @@ impl Ia {
             json!({ "role": "system", "content": SISTEMA }),
             json!({ "role": "system", "content": format!("DATOS\n{contexto}") }),
         ];
+        if let Some(a) = archivo {
+            pedido.push(json!({ "role": "system", "content": format!("ARCHIVO que subió el usuario:\n{a}") }));
+        }
         // Lo que dijo Lukia vuelve como texto: si vuelve como json sin acciones, la IA las copia vacías
         pedido.extend(mensajes.iter().map(|m| {
             let rol = if m.rol == Rol::U { "user" } else { "assistant" };
@@ -295,10 +563,18 @@ impl Ia {
             .iter()
             .rev()
             .find(|m| m.rol == Rol::L)
-            .map(|m| m.texto.trim());
+            .map(|m| sin_marcas(&m.texto));
+        let mut conocidos: Vec<f64> = [contexto, archivo.unwrap_or_default()]
+            .into_iter()
+            .chain(mensajes.iter().map(|m| m.texto.as_str()))
+            .flat_map(numeros)
+            .map(|n| n.valor)
+            .collect();
+        conocidos.sort_by(f64::total_cmp);
+        conocidos.dedup();
         // si igual la repite, no vale: se pasa al siguiente proveedor
         self.cadena(&pedido, 500, &AJUSTES, |c| {
-            validar(dicho, c).filter(|r| Some(r.texto.as_str()) != anterior)
+            validar(&conocidos, dicho, c).filter(|r| Some(&r.texto) != anterior.as_ref())
         })
         .await
     }
@@ -324,19 +600,26 @@ pub async fn chat(
                 let tope = if m.rol == Rol::U {
                     MAX_MENSAJE
                 } else {
-                    MAX_RESPUESTA
+                    MAX_RESPUESTA + MAX_MARCAS
                 };
                 m.texto.is_empty() || !corto(&m.texto, tope)
             })
         || !corto(&p.contexto, MAX_CONTEXTO)
+        || p.archivo.as_deref().is_some_and(|a| !corto(a, MAX_ARCHIVO))
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
+    let archivo = p
+        .archivo
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty());
     contar_uso(&e, &s, Cupo::Chat).await?;
-    e.ia.chat(&p.contexto, &mensajes)
-        .await
-        .map(Json)
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+    let r =
+        e.ia.chat(&p.contexto, archivo, &mensajes)
+            .await
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(if p.version >= 2 { r } else { para_app_vieja(r) }))
 }
 
 #[cfg(test)]
@@ -344,8 +627,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_una_app_vieja_no_le_llega_lo_que_no_entiende() {
+        let r = para_app_vieja(Respuesta {
+            texto: "Listo".into(),
+            acciones: vec![
+                Accion::Balance,
+                Accion::Grafico {
+                    grafico: Grafico::Meses,
+                },
+                Accion::Grafico {
+                    grafico: Grafico::Dias,
+                },
+                Accion::Plan {
+                    nombre: "Viaje".into(),
+                    meta: 120_000,
+                    semanal: None,
+                    mensual: Some(30_000),
+                    recorte: None,
+                },
+            ],
+        });
+        assert_eq!(
+            r.acciones,
+            vec![
+                Accion::Grafico {
+                    grafico: Grafico::Dias
+                },
+                Accion::Plan {
+                    nombre: "Viaje".into(),
+                    meta: 120_000,
+                    semanal: Some(6924),
+                    mensual: None,
+                    recorte: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn valida_una_respuesta_con_acciones() {
         let r = validar(
+            &[],
             "tengo 300 soles y me dan 600 al mes, ahorro para una Laptop",
             r#"{"r":" ¡Genial! ","a":[
                 {"x":"perfil","saldo":"300","ingreso":"600","meta":" laptop "},
@@ -370,16 +692,18 @@ mod tests {
                 Accion::Plan {
                     nombre: "Laptop".into(),
                     meta: 200000,
-                    semanal: 5000,
+                    semanal: Some(5000),
+                    mensual: None,
                     recorte: Some("Salidas")
                 },
             ]
         );
         // sin acciones también vale
-        let r = validar("hola", r#"{"r":"Hola"}"#).unwrap();
+        let r = validar(&[], "hola", r#"{"r":"Hola"}"#).unwrap();
         assert!(r.acciones.is_empty());
         // una meta que no dijo se cae
         let r = validar(
+            &[],
             "hola",
             r#"{"r":"Hola","a":[{"x":"perfil","meta":"ahorrar"}]}"#,
         )
@@ -388,7 +712,7 @@ mod tests {
         // dicha a su modo, vale
         let viaje = r#"{"r":"Ok","a":[{"x":"perfil","meta":"un viaje a Cusco"}]}"#;
         assert_eq!(
-            validar("quiero viajar a cusco", viaje)
+            validar(&[], "quiero viajar a cusco", viaje)
                 .unwrap()
                 .acciones
                 .len(),
@@ -397,7 +721,9 @@ mod tests {
         // "no tengo nada ahorrado" guarda un cero; un cero inventado no
         let cero = r#"{"r":"Ok","a":[{"x":"perfil","ahorro":"0"}]}"#;
         assert_eq!(
-            validar("no tengo nada ahorrado", cero).unwrap().acciones,
+            validar(&[], "no tengo nada ahorrado", cero)
+                .unwrap()
+                .acciones,
             vec![Accion::Perfil {
                 saldo: None,
                 ahorro: Some(0),
@@ -405,13 +731,13 @@ mod tests {
                 meta: None
             }]
         );
-        assert!(validar("hola", cero).unwrap().acciones.is_empty());
+        assert!(validar(&[], "hola", cero).unwrap().acciones.is_empty());
         let cero_num = r#"{"r":"Ok","a":[{"x":"perfil","ahorro":0.0}]}"#;
-        assert_eq!(validar("cero", cero_num).unwrap().acciones.len(), 1);
+        assert_eq!(validar(&[], "cero", cero_num).unwrap().acciones.len(), 1);
         // solo palabras de relleno en común: la meta se cae
         let relleno = r#"{"r":"Ok","a":[{"x":"perfil","meta":"ahorrar para la U"}]}"#;
         assert!(
-            validar("¿para qué sirve esto?", relleno)
+            validar(&[], "¿para qué sirve esto?", relleno)
                 .unwrap()
                 .acciones
                 .is_empty()
@@ -421,6 +747,7 @@ mod tests {
     #[test]
     fn descarta_acciones_malas_sin_tumbar_la_respuesta() {
         let r = validar(
+            &[],
             "tengo 300",
             r#"{"r":"Ok","a":[
                 {"x":"perfil","saldo":"3000"},
@@ -437,7 +764,8 @@ mod tests {
             vec![Accion::Plan {
                 nombre: "X".into(),
                 meta: 10000,
-                semanal: 500,
+                semanal: Some(500),
+                mensual: None,
                 recorte: None
             }]
         );
@@ -447,10 +775,10 @@ mod tests {
     fn el_perfil_sale_del_ultimo_mensaje_con_numeros() {
         let perfil = r#"{"r":"Ok","a":[{"x":"perfil","saldo":300}]}"#;
         // como número también vale
-        assert_eq!(validar("tengo 300", perfil).unwrap().acciones.len(), 1);
+        assert_eq!(validar(&[], "tengo 300", perfil).unwrap().acciones.len(), 1);
         // sin números en el mensaje no se acepta un saldo (sería uno viejo o inventado)
         assert!(
-            validar("¿en qué gasto más?", perfil)
+            validar(&[], "¿en qué gasto más?", perfil)
                 .unwrap()
                 .acciones
                 .is_empty()
@@ -459,22 +787,27 @@ mod tests {
         // sin meta (o meta en palabras): semanal × semanas
         let por_semanas = r#"{"r":"Ok","a":[{"x":"plan","nombre":"V","meta":"vacaciones","semanal":"200","semanas":13}]}"#;
         assert_eq!(
-            validar("plan para enero a marzo", por_semanas)
+            validar(&[], "plan para enero a marzo", por_semanas)
                 .unwrap()
                 .acciones,
             vec![Accion::Plan {
                 nombre: "V".into(),
                 meta: 260000,
-                semanal: 20000,
+                semanal: Some(20000),
+                mensual: None,
                 recorte: None
             }]
         );
-        assert_eq!(validar("ármame un plan", plan).unwrap().acciones.len(), 1);
+        assert_eq!(
+            validar(&[], "ármame un plan", plan).unwrap().acciones.len(),
+            1
+        );
     }
 
     #[test]
     fn acepta_montos_con_mil() {
         let r = validar(
+            &[],
             "tengo 2 mil ahorrados",
             r#"{"r":"Bien","a":[{"x":"perfil","ahorro":"2000"}]}"#,
         )
@@ -498,10 +831,168 @@ mod tests {
             r#"{"r":"hola","z":1}"#,
             r#"{"a":[]}"#,
         ] {
-            assert!(validar("hola", malo).is_none(), "{malo}");
+            assert!(validar(&[], "hola", malo).is_none(), "{malo}");
         }
         let larga = format!(r#"{{"r":"{}"}}"#, "a".repeat(MAX_RESPUESTA + 1));
-        assert!(validar("hola", &larga).is_none());
+        assert!(validar(&[], "hola", &larga).is_none());
+    }
+
+    #[test]
+    fn plan_mensual_y_balance() {
+        let r = validar(
+            &[],
+            "plan mensual para juntar 900 en 3 meses",
+            r#"{"r":"Dale","a":[
+                {"x":"plan","nombre":"Ahorro","mensual":"300","meses":"3","recorte":"salidas"},
+                {"x":"balance"}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            r.acciones,
+            vec![
+                Accion::Plan {
+                    nombre: "Ahorro".into(),
+                    meta: 90000,
+                    semanal: None,
+                    mensual: Some(30000),
+                    recorte: Some("Salidas")
+                },
+                Accion::Balance
+            ]
+        );
+        // a la app solo le llega la cuota que va
+        assert_eq!(
+            serde_json::to_value(&r.acciones).unwrap(),
+            json!([
+                { "tipo": "plan", "nombre": "Ahorro", "meta": 90000, "mensual": 30000, "recorte": "Salidas" },
+                { "tipo": "balance" }
+            ])
+        );
+        // las dos cuotas, ninguna, más de 24 meses o una cuota mayor que la meta no valen
+        for malo in [
+            r#"{"x":"plan","nombre":"X","meta":"900","semanal":"50","mensual":"300"}"#,
+            r#"{"x":"plan","nombre":"X","meta":"900"}"#,
+            r#"{"x":"plan","nombre":"X","mensual":"300","meses":"25"}"#,
+            r#"{"x":"plan","nombre":"X","meta":"100","mensual":"300"}"#,
+        ] {
+            let r = validar(&[], "plan", &format!(r#"{{"r":"Ok","a":[{malo}]}}"#)).unwrap();
+            assert!(r.acciones.is_empty(), "{malo}");
+        }
+    }
+
+    #[test]
+    fn grafico_meses_y_quita_marcas() {
+        let r = validar(
+            &[],
+            "¿cómo voy comparado con el mes pasado?",
+            r#"{"r":"Mira tus meses [gráfico: meses]","a":[{"x":"grafico","g":"meses"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.texto, "Mira tus meses");
+        assert_eq!(
+            serde_json::to_value(&r.acciones).unwrap(),
+            json!([{ "tipo": "grafico", "grafico": "meses" }])
+        );
+        assert_eq!(sin_marcas("a [grafico: dias] b [gráfico: x"), "a  b");
+        // solo la marca no es una respuesta
+        assert!(validar(&[], "hola", r#"{"r":"[gráfico: dias]"}"#).is_none());
+    }
+
+    fn datos() -> Vec<f64> {
+        // como en `Ia::chat`: todas las cifras de DATOS y la conversación
+        let datos = "hoy: 12 de diciembre, faltan 19 días\nmes: entró S/ 600.00, salió S/ 420.00\ngasto: Comida S/ 210.00, Salidas S/ 1,250.50";
+        numeros(datos).into_iter().map(|n| n.valor).collect()
+    }
+
+    fn texto_con(cifras: &str) -> String {
+        format!(r#"{{"r":"{cifras}"}}"#)
+    }
+
+    #[test]
+    fn quita_las_frases_con_cifras_inventadas() {
+        let d = datos();
+        let r = validar(
+            &d,
+            "hola",
+            &texto_con("¡Vas bien! Gastaste S/ 126.40 en Rappi. Te entraron S/ 600.00 este mes.\\nY 975 en taxis"),
+        )
+        .unwrap();
+        assert_eq!(r.texto, "¡Vas bien! Te entraron S/ 600.00 este mes.");
+        // solo inventos, o lo que queda es muy corto: no vale
+        assert!(validar(&d, "hola", &texto_con("Gastaste S/ 350. Y 975 más.")).is_none());
+        assert!(validar(&d, "hola", &texto_con("¡Uy! Gastaste S/ 350.")).is_none());
+        // una respuesta corta sin inventos sí vale
+        assert!(validar(&d, "hola", &texto_con("¡De nada!")).is_some());
+        // juntar las frases deja el texto igual
+        let t = "A 1.5 mil. ¿Sí? ¡Ya!\nOk... fin";
+        assert_eq!(frases(t).concat(), t);
+        assert_eq!(
+            frases(t),
+            vec!["A 1.5 mil.", " ¿Sí?", " ¡Ya!", "\n", "Ok...", " fin"]
+        );
+    }
+
+    #[test]
+    fn rechaza_cifras_inventadas() {
+        let d = datos();
+        let vale = |r: &str| validar(&d, "hola", &texto_con(r)).is_some();
+        // inventada
+        assert!(!vale("Gastaste S/ 350 en comida"));
+        assert!(!vale("Te quedan 975 lucas"));
+        // de DATOS, escrita de varias formas
+        assert!(vale("Te entraron S/ 600 y salieron 420 soles"));
+        assert!(vale(
+            "En salidas van S/ 1,250.50, o sea 1 250 lucas y medio"
+        ));
+        assert!(vale("Comida: 210.00"));
+        // una sola cuenta entre dos conocidas: resta, suma, división
+        assert!(vale("Te quedan S/ 180 este mes"));
+        assert!(vale("Entre comida y lo que salió van 630"));
+        // porcentaje: 210 de 600 es 35%
+        assert!(vale("La comida es el 35% de lo que te entró"));
+        assert!(!vale("La comida es el 88% de lo que te entró"));
+        // chicos (días, semanas, meses) y fechas
+        assert!(vale(
+            "Faltan 19 días, unas 3 semanas, hasta el 31 de diciembre de 2026"
+        ));
+        // monto × días sí; cuentas entre fechas y días no (12 × 19 = 228)
+        assert!(vale("A 210 por día, en 19 días serían 3990"));
+        assert!(!vale("Llevas S/ 228"));
+        // "2 mil" es 2000: inventado
+        assert!(!vale("Llevas 2 mil gastados"));
+        // las cifras de las acciones de la misma respuesta valen
+        let plan = r#"{"r":"Guarda 300 al mes y llegas a 900","a":[{"x":"plan","nombre":"X","meta":"900","mensual":"300"}]}"#;
+        assert!(validar(&d, "plan", plan).is_some());
+    }
+
+    #[test]
+    fn lee_numeros_escritos() {
+        let v: Vec<(f64, bool, bool)> = numeros(
+            "S/ 1,200.50, 8,50, 1 200 soles, 2 mil, 40%, 1.5 mil, diciembre de 2026, 3 meses.",
+        )
+        .into_iter()
+        .map(|n| (n.valor, n.porcentaje, n.año))
+        .collect();
+        assert_eq!(
+            v,
+            vec![
+                (1200.5, false, false),
+                (8.5, false, false),
+                (1200.0, false, false),
+                (2000.0, false, false),
+                (40.0, true, false),
+                (1500.0, false, false),
+                (2026.0, false, true),
+                (3.0, false, false),
+            ]
+        );
+        // una fecha o cantidad junto a un monto con decimales son dos números, no "12150"
+        let v: Vec<f64> = numeros("12 150.00 y cuota 3 450.00")
+            .into_iter()
+            .map(|n| n.valor)
+            .collect();
+        assert_eq!(v, vec![12.0, 150.0, 3.0, 450.0]);
     }
 
     /// Conversa con los proveedores de verdad:
@@ -535,7 +1026,7 @@ mod tests {
         ];
         let contexto = "primera conversación: sí\nle falta contarte: cuánta plata tiene hoy, para qué ahorra y cuánto necesita\nperfil: tiene ahorrado S/ 4000.00, le entra S/ 1300.00 al mes\nplata hoy: no la dijo\neste mes: entró S/ 0.00, salió S/ 20.00\nplanes de ahorro: ninguno";
         for _ in 0..3 {
-            println!("{:?}", ia.chat(contexto, &mensajes).await);
+            println!("{:?}", ia.chat(contexto, None, &mensajes).await);
         }
     }
 
@@ -569,10 +1060,95 @@ mod tests {
             let contexto = format!("primera conversación: sí\nle falta contarte: {falta}\n{datos}");
             mensajes.push(mensaje(Rol::U, frase));
             let inicio = std::time::Instant::now();
-            let r = ia.chat(&contexto, &mensajes).await;
+            let r = ia.chat(&contexto, None, &mensajes).await;
             println!("{frase:?} -> {r:?} en {} ms", inicio.elapsed().as_millis());
             let texto = r.map(|r| r.texto).unwrap_or_else(|| "...".into());
             mensajes.push(mensaje(Rol::L, &texto));
+        }
+    }
+
+    /// Conversaciones de verdad con lo nuevo (gráficos, plan mensual, balance, archivo) y cifras
+    /// que no están en DATOS. Los rechazos por cifra inventada salen como "ia: chat inventó…":
+    /// `set -a; . ./.env; set +a; cargo test chat::tests::conversaciones_reales -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn conversaciones_reales() {
+        let ia = Ia::desde_entorno();
+        let datos = "primera conversación: no\nhoy: 12 de diciembre, faltan 19 días para fin de mes\nperfil: tiene ahorrado S/ 2000.00, le entra S/ 1300.00 al mes\nplata hoy: S/ 640.00\neste mes: entró S/ 1300.00, salió S/ 660.00\nritmo: S/ 55.00 por día\nmes pasado: entró S/ 1300.00, salió S/ 980.00\ngasto del mes por categoría: Comida y menú S/ 310.00, Pasajes S/ 150.00, Salidas S/ 140.00, Celular e internet S/ 60.00\nplanes de ahorro: ninguno";
+        // el texto crudo pasa por la misma pasada de movimientos que en /ia/archivo
+        let crudo = "ESTADO DE CUENTA BCP - DICIEMBRE 2026\nFECHA  DESCRIPCION  CARGO  ABONO\n01/12  PLAZA VEA SURCO  86.30\n03/12  TAMBO SAN ISIDRO  12.50\n05/12  UBER TRIP  18.90\n07/12  RAPPI  45.00\n08/12  PAGO UPC MATRICULA  1,150.00\n10/12  YAPE DE JUAN PEREZ    150.00\n11/12  NETFLIX.COM  44.90\nSALDO ANTERIOR  2,310.00\nSALDO FINAL  1,102.40";
+        let inicio = std::time::Instant::now();
+        let archivo = crate::archivo::para_el_chat(&ia, crudo.into()).await;
+        println!(
+            "[pasada de movimientos] en {} ms ->\n{archivo}",
+            inicio.elapsed().as_millis()
+        );
+        let archivo = archivo.as_str();
+        let m = |rol, t: &str| MensajeChat {
+            rol,
+            texto: t.into(),
+        };
+        let conversaciones: Vec<(&str, Option<&str>, Vec<MensajeChat>)> = vec![
+            (
+                "gráfico",
+                None,
+                vec![m(Rol::U, "oe lukia, ¿en qué se me va la plata este mes?")],
+            ),
+            (
+                "otro gráfico",
+                None,
+                vec![
+                    m(Rol::U, "¿en qué se me va la plata?"),
+                    m(
+                        Rol::L,
+                        "Mira, lo que más se lleva es la comida con S/ 310, luego pasajes y salidas. [gráfico: categorias]",
+                    ),
+                    m(Rol::U, "muéstrame otro gráfico, uno mejor"),
+                ],
+            ),
+            (
+                "meses",
+                None,
+                vec![m(Rol::U, "¿cómo voy comparado con el mes pasado?")],
+            ),
+            (
+                "plan mensual",
+                None,
+                vec![m(
+                    Rol::U,
+                    "ármame un plan mensual para juntar 1200 en 4 meses para un viaje a Cusco",
+                )],
+            ),
+            (
+                "balance",
+                None,
+                vec![m(Rol::U, "pásame mi balance en excel porfa")],
+            ),
+            (
+                "no está en DATOS",
+                None,
+                vec![m(Rol::U, "¿cuánto gasté en Rappi y en Uber el mes pasado?")],
+            ),
+            (
+                "archivo",
+                Some(archivo),
+                vec![m(
+                    Rol::U,
+                    "te pasé mi estado de cuenta, ¿cuánto gasté ahí y en qué?",
+                )],
+            ),
+        ];
+        // SOLO=archivo corre solo esa conversación, más veces
+        let solo = std::env::var("SOLO").ok();
+        for (nombre, archivo, mensajes) in &conversaciones {
+            if solo.as_deref().is_some_and(|s| s != *nombre) {
+                continue;
+            }
+            for _ in 0..if solo.is_some() { 4 } else { 2 } {
+                let inicio = std::time::Instant::now();
+                let r = ia.chat(datos, *archivo, mensajes).await;
+                println!("[{nombre}] en {} ms -> {r:?}", inicio.elapsed().as_millis());
+            }
         }
     }
 }

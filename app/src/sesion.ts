@@ -24,7 +24,8 @@ export const haySesion = () => !!tokenActual();
 
 /** Error con el código HTTP que respondió el servidor. */
 export class ErrorServidor extends Error {
-  constructor(readonly status: number, ruta: string) {
+  /** `motivo`: el campo `error` del json de la respuesta, si vino (p. ej. "clave" en /ia/archivo). */
+  constructor(readonly status: number, ruta: string, readonly motivo?: string) {
     super(`${ruta} respondió ${status}`);
   }
 }
@@ -49,7 +50,10 @@ export async function api<T = unknown>(metodo: string, ruta: string, cuerpo?: ob
     await olvidarSesion();
     router.replace('/bienvenida');
   }
-  if (!res.ok) throw new ErrorServidor(res.status, ruta);
+  if (!res.ok) {
+    const motivo = await res.json().then((j: { error?: unknown }) => j?.error, () => undefined);
+    throw new ErrorServidor(res.status, ruta, typeof motivo === 'string' ? motivo : undefined);
+  }
   return res.status === 204 ? (undefined as T) : res.json();
 }
 

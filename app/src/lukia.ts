@@ -4,24 +4,39 @@ import { calcularAlcance, type Alcance } from './alcanza';
 import { agruparCategorias, mayorCategoria } from './categorias';
 import {
   CLAVE_CHAT, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+  inicioDelMes, totalesDelMes, totalesPorMes,
 } from './datos/db';
 import { formatearMonto } from './montos';
+import { MES } from './movimientos';
 
-export type Grafico = 'categorias' | 'dias' | 'proyeccion';
+export type Grafico = 'categorias' | 'dias' | 'proyeccion' | 'meses';
 export type Perfil = { ahorro?: number; ingreso?: number; meta?: string };
 /** Lo que manda `/ia/chat` (server/src/chat.rs), ya revisado por el servidor. El perfil trae solo lo que dijo. */
 export type Accion =
   | ({ tipo: 'perfil'; saldo?: number } & Perfil)
   | { tipo: 'grafico'; grafico: Grafico }
-  | { tipo: 'plan'; nombre: string; meta: number; semanal: number; recorte: string | null };
-export type Plan = { id: string; nombre: string; meta: number; semanal: number; recorte: string | null };
+  | ({ tipo: 'plan' } & Omit<Plan, 'id'>)
+  | { tipo: 'balance' };
+/** Un plan trae `semanal` o `mensual` (desde el 12/12; los de antes solo `semanal`). */
+export type Plan = { id: string; nombre: string; meta: number; semanal?: number; mensual?: number; recorte: string | null };
 type Filas = { categoria: string; centimos: number }[];
 /** Los datos del gráfico cuando Lukia lo mostró: el chat guarda lo que se vio en ese momento. */
 export type DatosGrafico =
   | { tipo: 'categorias'; categorias: Filas }
   | { tipo: 'dias'; dias: number[]; hoy: string }
-  | { tipo: 'proyeccion'; puntos: number[]; conSaldo: boolean };
-export type Mensaje = { id: string; rol: 'u' | 'l'; texto: string; grafico?: DatosGrafico; plan?: Plan };
+  | { tipo: 'proyeccion'; puntos: number[]; conSaldo: boolean }
+  | { tipo: 'meses'; meses: Mes[] };
+export type Mes = { mes: string; entradas: number; salidas: number };
+/** `archivo`: lo que salió del archivo que subió el usuario. `balance`: el mes (ISO del día 1) del balance para descargar. */
+export type Mensaje = {
+  id: string;
+  rol: 'u' | 'l';
+  texto: string;
+  grafico?: DatosGrafico;
+  plan?: Plan;
+  balance?: string;
+  archivo?: { nombre: string; texto: string };
+};
 
 const MAX_CHAT = 50; // mensajes que se guardan en el celular
 export const MAX_ENVIADOS = 12; // los que van al servidor: su tope
@@ -47,8 +62,12 @@ export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSO
 
 export const nuevoMensaje = (rol: Mensaje['rol'], texto: string): Mensaje => ({ id: Crypto.randomUUID(), rol, texto });
 
-/** Semanas para llegar a la meta guardando `semanal` cada semana. */
-export const semanasDe = (p: Pick<Plan, 'meta' | 'semanal'>) => Math.ceil(p.meta / p.semanal);
+type Cuota = Pick<Plan, 'meta' | 'semanal' | 'mensual'>;
+/** Cuánto guardar y cada cuánto. */
+export const cuotaDe = (p: Cuota) =>
+  p.mensual ? { monto: p.mensual, periodo: 'mes' as const } : { monto: p.semanal ?? p.meta, periodo: 'semana' as const };
+/** Semanas o meses (según la cuota) para llegar a la meta. */
+export const periodosDe = (p: Cuota) => Math.ceil(p.meta / cuotaDe(p).monto);
 
 /**
  * Guarda lo que pidió Lukia (perfil, saldo y plan) y arma su mensaje con el gráfico o el plan.
@@ -63,6 +82,9 @@ export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
       Storage.setItemSync(CLAVE_PERFIL, JSON.stringify({ ...leerPerfil(), ...datos }));
     } else if (a.tipo === 'grafico') {
       m.grafico ??= datosDeGrafico(a.grafico);
+    } else if (a.tipo === 'balance') {
+      const hoy = new Date();
+      m.balance = inicioDelMes(hoy).toISOString();
     } else if (!m.plan) {
       const { tipo: _, ...datos } = a;
       m.plan = { id: Crypto.randomUUID(), ...datos };
@@ -76,6 +98,7 @@ export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
 export function datosDeGrafico(grafico: Grafico, hoy = new Date()): DatosGrafico {
   if (grafico === 'categorias') return { tipo: grafico, categorias: agruparCategorias(gastosPorCategoria(hoy)) };
   if (grafico === 'dias') return { tipo: grafico, dias: gastosPorDia(hoy), hoy: hoy.toISOString() };
+  if (grafico === 'meses') return { tipo: grafico, meses: totalesPorMes(6, hoy) };
   const datos = datosAlcanza(hoy);
   const alcance = calcularAlcance(datos);
   return {
@@ -100,6 +123,15 @@ export function explicacion(g: DatosGrafico): string | null {
     const mayor = Math.max(...g.dias);
     return `Tu día más caro fue el ${g.dias.indexOf(mayor) + 1} (${formatearMonto(mayor)}). En promedio gastas ${formatearMonto(Math.round(gastado / hasta))} al día.`;
   }
+  if (g.tipo === 'meses') {
+    if (g.meses.length < 2) return null;
+    const [antes, ahora] = g.meses.slice(-2);
+    const nombre = (m: Mes) => MES.format(new Date(m.mes)).toLowerCase();
+    const diferencia = ahora.salidas - antes.salidas;
+    return diferencia > 0
+      ? `En ${nombre(ahora)} llevas gastado ${formatearMonto(diferencia)} más que en todo ${nombre(antes)}.`
+      : `En ${nombre(ahora)} llevas gastado ${formatearMonto(-diferencia)} menos que en todo ${nombre(antes)}.`;
+  }
   const final = g.puntos.at(-1);
   if (final === undefined) return null;
   const que = g.conSaldo ? 'te quedarían' : 'te sobrarían';
@@ -108,13 +140,13 @@ export function explicacion(g: DatosGrafico): string | null {
     : `Si sigues gastando como hasta hoy, a fin de mes te faltarían ${formatearMonto(-final)}. Bájale un poco al gasto diario.`;
 }
 
-/** Cuánto lleva juntado el plan semana a semana, en hasta `cortes` pasos hasta la meta. */
-export function caminoDelPlan(p: Pick<Plan, 'meta' | 'semanal'>, cortes = 4): { semana: number; juntado: number }[] {
-  const semanas = semanasDe(p);
-  const pasos = Math.min(cortes, semanas);
+/** Cuánto lleva juntado el plan semana a semana (o mes a mes), en hasta `cortes` pasos hasta la meta. */
+export function caminoDelPlan(p: Cuota, cortes = 4): { periodo: number; juntado: number }[] {
+  const total = periodosDe(p);
+  const pasos = Math.min(cortes, total);
   return Array.from({ length: pasos }, (_, i) => {
-    const semana = Math.ceil((semanas * (i + 1)) / pasos);
-    return { semana, juntado: Math.min(p.meta, semana * p.semanal) };
+    const periodo = Math.ceil((total * (i + 1)) / pasos);
+    return { periodo, juntado: Math.min(p.meta, periodo * cuotaDe(p).monto) };
   });
 }
 
@@ -152,6 +184,7 @@ export function armarContexto(d: {
   planes: Plan[];
   categorias: Filas;
   categoriasAntes: Filas;
+  mesAntes: { entradas: number; salidas: number };
   primeraVez: boolean;
 }): string {
   const { perfil, alcance } = d;
@@ -171,10 +204,16 @@ export function armarContexto(d: {
     `gasta unos ${formatearMonto(alcance.ritmo)} al día`,
     `¿me alcanza?: ${alcance.mensaje}`,
     `gasto por categoría este mes: ${lista(d.categorias)}`,
+    `el mes pasado: entró ${formatearMonto(d.mesAntes.entradas)}, salió ${formatearMonto(d.mesAntes.salidas)}`,
     `gasto por categoría el mes pasado: ${lista(d.categoriasAntes)}`,
     `planes de ahorro: ${
       d.planes.length
-        ? d.planes.map((p) => `${p.nombre} (meta ${formatearMonto(p.meta)}, ${formatearMonto(p.semanal)} por semana)`).join(', ')
+        ? d.planes
+            .map((p) => {
+              const { monto, periodo } = cuotaDe(p);
+              return `${p.nombre} (meta ${formatearMonto(p.meta)}, ${formatearMonto(monto)} por ${periodo})`;
+            })
+            .join(', ')
         : 'ninguno'
     }`,
   ]
@@ -192,7 +231,32 @@ export function contextoDeHoy(primeraVez: boolean, hoy = new Date()): string {
     perfil: leerPerfil(),
     planes: leerPlanes(),
     categorias: gastosPorCategoria(hoy),
-    categoriasAntes: gastosPorCategoria(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
+    categoriasAntes: gastosPorCategoria(inicioDelMes(hoy, -1)),
+    mesAntes: totalesDelMes(inicioDelMes(hoy, -1)),
     primeraVez,
   });
+}
+
+/**
+ * Los mensajes como viajan a `/ia/chat`. Los de Lukia llevan al final qué gráfico mostró, para que pueda elegir
+ * otro si se lo piden (el servidor quita la marca si la copia). Va también el último archivo que subió el usuario.
+ */
+export function paraEnviar(conversacion: Mensaje[]): { mensajes: { rol: Mensaje['rol']; texto: string }[]; archivo?: string } {
+  const ultimos = conversacion.slice(-MAX_ENVIADOS);
+  const archivo = ultimos.findLast((m) => m.archivo)?.archivo?.texto;
+  return {
+    mensajes: ultimos.map(({ rol, texto, grafico }) => ({ rol, texto: grafico ? `${texto} [gráfico: ${grafico.tipo}]` : texto })),
+    ...(archivo && { archivo }),
+  };
+}
+
+/** Lo que se va mostrando mientras Lukia responde, según lo que se le pidió (ver `Esperando`). */
+export function pasosDeEspera(texto: string, conArchivo = false): string[] {
+  const t = texto.toLowerCase();
+  if (conArchivo) return ['Leyendo tu archivo…', 'Buscando los montos y las fechas…', 'Armando mi respuesta…'];
+  const pasos = ['Pensando…', 'Revisando tus gastos…'];
+  if (/plan|ahorr|juntar/.test(t)) pasos.push('Haciendo las cuentas de tu plan…');
+  else if (/balance|reporte|excel|archivo|descarg/.test(t)) pasos.push('Armando tu balance…');
+  else if (/gr[aá]fic|gasto|gasté|mes|d[ií]a/.test(t)) pasos.push('Armando el gráfico…');
+  return [...pasos, 'Escribiendo…'];
 }

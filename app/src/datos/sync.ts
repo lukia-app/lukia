@@ -44,27 +44,36 @@ async function vuelta() {
   try {
     // los avisos de Yape y del banco que llegaron con la app cerrada; sin esto no hay nada nuevo que subir
     cambiadas += await procesarAvisos().catch((e) => (console.warn(e), 0));
-    if (tokenActual()) {
-      cambiadas += await leerCorreos().catch((e) => (console.warn(e), 0));
-      cambiadas += await categorizarComercios().catch((e) => (console.warn(e), 0));
-    }
-    for (let token = tokenActual(); token; ) {
-      const subidas = pendientesDeSubir(LOTE);
-      const cursor = Number(Storage.getItemSync(CLAVE_CURSOR) ?? 0);
-      const r = await api<{ cambios: FilaSync[]; cursor: number; usuario: string }>('POST', '/sync', {
-        cambios: subidas,
-        cursor,
-      });
-      // si se cerró sesión (o entró otra cuenta) mientras viajaba, la respuesta ya no es de este celular
-      if (tokenActual() !== token) return;
-      cambiadas += aplicarSync(subidas, r.cambios);
-      Storage.setItemSync(CLAVE_USUARIO, r.usuario);
-      // va después de guardar las filas: si se corta en medio, solo se vuelven a bajar
-      Storage.setItemSync(CLAVE_CURSOR, String(r.cursor));
-      // sigue si el servidor tiene más o si algo se editó mientras viajaba
-      if (r.cambios.length < PAGINA && contarPendientes() === 0) break;
-    }
+    if (!tokenActual()) return;
+    // primero baja lo del servidor: tras volver a entrar, los correos releídos encuentran ahí su movimiento
+    cambiadas += await subirYBajar();
+    const nuevas =
+      (await leerCorreos().catch((e) => (console.warn(e), 0))) +
+      (await categorizarComercios().catch((e) => (console.warn(e), 0)));
+    if (nuevas > 0) cambiadas += nuevas + (await subirYBajar());
   } finally {
     if (cambiadas > 0) oyentes.forEach((fn) => fn());
   }
+}
+
+/** Sube lo pendiente y baja lo nuevo hasta quedar al día. Devuelve cuántas filas cambiaron por lo que llegó. */
+async function subirYBajar(): Promise<number> {
+  let cambiadas = 0;
+  for (let token = tokenActual(); token; ) {
+    const subidas = pendientesDeSubir(LOTE);
+    const cursor = Number(Storage.getItemSync(CLAVE_CURSOR) ?? 0);
+    const r = await api<{ cambios: FilaSync[]; cursor: number; usuario: string }>('POST', '/sync', {
+      cambios: subidas,
+      cursor,
+    });
+    // si se cerró sesión (o entró otra cuenta) mientras viajaba, la respuesta ya no es de este celular
+    if (tokenActual() !== token) break;
+    cambiadas += aplicarSync(subidas, r.cambios);
+    Storage.setItemSync(CLAVE_USUARIO, r.usuario);
+    // va después de guardar las filas: si se corta en medio, solo se vuelven a bajar
+    Storage.setItemSync(CLAVE_CURSOR, String(r.cursor));
+    // sigue si el servidor tiene más o si algo se editó (o se quitó un repetido) mientras viajaba
+    if (r.cambios.length < PAGINA && contarPendientes() === 0) break;
+  }
+  return cambiadas;
 }

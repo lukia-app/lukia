@@ -3,6 +3,7 @@ import { aplicarSync, contarPendientes, pendientesDeSubir, type FilaSync } from 
 import { renderHook } from '@testing-library/react-native';
 import { sincronizar, useRecargar } from '../src/datos/sync';
 import { api, tokenActual } from '../src/sesion';
+import { leerCorreos } from '../src/datos/correos';
 
 const mockKv = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -11,7 +12,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 }));
 jest.mock('../src/sesion', () => ({ api: jest.fn(), tokenActual: jest.fn() }));
 jest.mock('../src/datos/avisos', () => ({ procesarAvisos: async () => 0, categorizarComercios: async () => 0 }));
-jest.mock('../src/datos/correos', () => ({ leerCorreos: async () => 0 }));
+jest.mock('../src/datos/correos', () => ({ leerCorreos: jest.fn(async () => 0) }));
 jest.mock('expo-router', () => ({ useFocusEffect: jest.fn() }));
 jest.mock('../src/datos/db', () => ({
   CLAVE_CURSOR: 'sync:cursor',
@@ -87,4 +88,12 @@ test('repite si algo se editó mientras viajaba', async () => {
   jest.mocked(contarPendientes).mockReturnValueOnce(1).mockReturnValue(0);
   await sincronizar();
   expect(api).toHaveBeenCalledTimes(2);
+});
+
+test('lee los correos después de bajar lo del servidor y sube lo que crearon', async () => {
+  const orden: string[] = [];
+  jest.mocked(api).mockImplementation(async () => (orden.push('sync'), { cambios: [], cursor: 1, usuario: 'u1' }));
+  jest.mocked(leerCorreos).mockImplementationOnce(async () => (orden.push('correos'), 2));
+  await sincronizar();
+  expect(orden).toEqual(['sync', 'correos', 'sync']);
 });

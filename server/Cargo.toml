@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 axum = "0.8.9"
+base64 = "0.22.1"
 chrono = { version = "0.4.45", default-features = false, features = ["serde"] }
 hex = "0.4.3"
 rand = "0.10.4"

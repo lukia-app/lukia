@@ -1,7 +1,7 @@
 import { calcularAlcance } from '../src/alcanza';
 import { gastosPorCategoria, guardarSaldo } from '../src/datos/db';
 import {
-  armarContexto, caminoDelPlan, explicacion, faltaContar, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, semanasDe,
+  armarContexto, caminoDelPlan, explicacion, faltaContar, leerPerfil, leerPlanes, proyeccion, respuestaDeLukia, periodosDe, paraEnviar, pasosDeEspera,
 } from '../src/lukia';
 
 const mockKv = new Map<string, string>();
@@ -38,7 +38,7 @@ test('Lukia guarda el perfil por partes, el saldo y un plan; el gráfico va en s
   });
   expect(gastosPorCategoria).toHaveBeenCalledTimes(1);
   expect(leerPlanes()).toEqual([m.plan]);
-  expect(semanasDe(m.plan!)).toBe(30);
+  expect(periodosDe(m.plan!)).toBe(30);
 });
 
 test('un dato dañado en el celular no rompe a Lukia', () => {
@@ -67,7 +67,7 @@ test('la proyección baja al ritmo diario hasta fin de mes', () => {
 test('el resumen para la IA lleva perfil, cifras del mes y planes', () => {
   const alcance = calcularAlcance({ ...base, saldo: null });
   const vacio = armarContexto({
-    ...base, alcance, perfil: {}, planes: [], categorias: [], categoriasAntes: [], primeraVez: true,
+    ...base, alcance, perfil: {}, planes: [], categorias: [], categoriasAntes: [], mesAntes: { entradas: 0, salidas: 0 }, primeraVez: true,
   });
   expect(vacio).toContain('primera conversación: sí');
   expect(vacio).toContain(
@@ -80,7 +80,7 @@ test('el resumen para la IA lleva perfil, cifras del mes y planes', () => {
   const conSaldo = calcularAlcance({ ...base, saldo: { centimos: 30_000, entradas: 0, salidas: 0 } });
   const completo = armarContexto({
     ...base, alcance: conSaldo, perfil: { ahorro: 0, ingreso: 60_000, meta: 'laptop de 3000' },
-    planes: [], categorias: [], categoriasAntes: [], primeraVez: true,
+    planes: [], categorias: [], categoriasAntes: [], mesAntes: { entradas: 0, salidas: 0 }, primeraVez: true,
   });
   expect(completo).toContain('le falta contarte: nada');
 
@@ -91,6 +91,7 @@ test('el resumen para la IA lleva perfil, cifras del mes y planes', () => {
     planes: [{ id: 'p', nombre: 'Viaje', meta: 120_000, semanal: 4000, recorte: null }],
     categorias: [{ categoria: 'Salidas', centimos: 12_000 }],
     categoriasAntes: [],
+    mesAntes: { entradas: 90_000, salidas: 70_000 },
     primeraVez: false,
   });
   expect(lleno).toContain('primera conversación: no');
@@ -98,6 +99,7 @@ test('el resumen para la IA lleva perfil, cifras del mes y planes', () => {
   expect(lleno).toContain('este mes: entró S/ 600.00, salió S/ 500.00');
   expect(lleno).toContain('gasto por categoría este mes: Salidas S/ 120.00');
   expect(lleno).toContain('Viaje (meta S/ 1200.00, S/ 40.00 por semana)');
+  expect(lleno).toContain('el mes pasado: entró S/ 900.00, salió S/ 700.00');
   expect(lleno.length).toBeLessThanOrEqual(3000);
 });
 
@@ -123,16 +125,23 @@ test('cada gráfico trae una frase que lo explica con sus datos', () => {
 
 test('el camino del plan llega a la meta en la última semana', () => {
   expect(caminoDelPlan({ meta: 120_000, semanal: 4000 })).toEqual([
-    { semana: 8, juntado: 32_000 },
-    { semana: 15, juntado: 60_000 },
-    { semana: 23, juntado: 92_000 },
-    { semana: 30, juntado: 120_000 },
+    { periodo: 8, juntado: 32_000 },
+    { periodo: 15, juntado: 60_000 },
+    { periodo: 23, juntado: 92_000 },
+    { periodo: 30, juntado: 120_000 },
   ]);
   // meta corta: menos barras que semanas, y la última nunca pasa la meta
   expect(caminoDelPlan({ meta: 1000, semanal: 600 })).toEqual([
-    { semana: 1, juntado: 600 },
-    { semana: 2, juntado: 1000 },
+    { periodo: 1, juntado: 600 },
+    { periodo: 2, juntado: 1000 },
   ]);
+  // un plan mensual cuenta en meses
+  expect(caminoDelPlan({ meta: 90_000, mensual: 30_000 })).toEqual([
+    { periodo: 1, juntado: 30_000 },
+    { periodo: 2, juntado: 60_000 },
+    { periodo: 3, juntado: 90_000 },
+  ]);
+  expect(periodosDe({ meta: 100_000, mensual: 30_000 })).toBe(4);
 });
 
 test('lo que falta contar: una meta sin monto no basta y un cero sí cuenta', () => {
@@ -141,4 +150,35 @@ test('lo que falta contar: una meta sin monto no basta y un cero sí cuenta', ()
   expect(faltaContar({}, false, false)).toHaveLength(4);
   // con un plan armado, la meta ya está
   expect(faltaContar({ ahorro: 0, ingreso: 60_000 }, true, true)).toEqual([]);
+});
+
+test('el gráfico mes a mes compara lo gastado con el mes pasado', () => {
+  const meses = [
+    { mes: new Date(2026, 10, 1).toISOString(), entradas: 80_000, salidas: 50_000 },
+    { mes: new Date(2026, 11, 1).toISOString(), entradas: 60_000, salidas: 65_000 },
+  ];
+  expect(explicacion({ tipo: 'meses', meses })).toBe('En diciembre llevas gastado S/ 150.00 más que en todo noviembre.');
+  expect(explicacion({ tipo: 'meses', meses: meses.slice(1) })).toBeNull();
+});
+
+test('lo que viaja al chat: marca el gráfico que mostró Lukia y lleva el último archivo', () => {
+  const r = paraEnviar([
+    { id: '1', rol: 'u', texto: 'mi estado', archivo: { nombre: 'a.pdf', texto: 'CONSUMO 50.00' } },
+    { id: '2', rol: 'l', texto: 'Mira', grafico: { tipo: 'categorias', categorias: [] } },
+    { id: '3', rol: 'u', texto: 'otro gráfico' },
+  ]);
+  expect(r.mensajes).toEqual([
+    { rol: 'u', texto: 'mi estado' },
+    { rol: 'l', texto: 'Mira [gráfico: categorias]' },
+    { rol: 'u', texto: 'otro gráfico' },
+  ]);
+  expect(r.archivo).toBe('CONSUMO 50.00');
+  expect(paraEnviar([{ id: '1', rol: 'u', texto: 'hola' }])).not.toHaveProperty('archivo');
+});
+
+test('los pasos de espera siguen a lo que se pidió', () => {
+  expect(pasosDeEspera('¿en qué gasto más?')).toContain('Armando el gráfico…');
+  expect(pasosDeEspera('ármame un plan')).toContain('Haciendo las cuentas de tu plan…');
+  expect(pasosDeEspera('quiero mi balance en excel')).toContain('Armando tu balance…');
+  expect(pasosDeEspera('hola', true)[0]).toBe('Leyendo tu archivo…');
 });

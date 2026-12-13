@@ -14,6 +14,7 @@ const AJUSTES: Ajustes = Ajustes {
     proveedor: Duration::from_secs(6),
     cadena: Duration::from_secs(13),
     temperatura: 0.0,
+    imagen: false,
 };
 
 /// Cómo se le pide a la IA en cada uso: tiempo por proveedor, tiempo total y temperatura.
@@ -21,6 +22,8 @@ pub struct Ajustes {
     pub proveedor: Duration,
     pub cadena: Duration,
     pub temperatura: f32,
+    /// Lleva una imagen: va al `modelo_imagen` de cada proveedor y la respuesta es texto suelto
+    pub imagen: bool,
 }
 
 /// Siempre igual, byte a byte: así los proveedores pueden reutilizar su caché del prompt.
@@ -45,6 +48,8 @@ pub struct Proveedor {
     pub url: String,
     pub clave: String,
     pub modelo: String,
+    /// Modelo que ve imágenes, si el proveedor tiene uno
+    pub modelo_imagen: Option<String>,
     /// Se mezcla en el cuerpo: cada proveedor apaga el "pensar" a su manera
     pub extra: Value,
 }
@@ -265,8 +270,13 @@ impl Proveedor {
             "temperature": ajustes.temperatura,
             "max_tokens": max_tokens,
             "stream": false,
-            "response_format": { "type": "json_object" },
         });
+        if ajustes.imagen {
+            // texto suelto: glm-4.6v-flash con json_object devolvía json roto (saltos de línea crudos)
+            cuerpo["model"] = json!(self.modelo_imagen);
+        } else {
+            cuerpo["response_format"] = json!({ "type": "json_object" });
+        }
         if let (Some(c), Some(extra)) = (cuerpo.as_object_mut(), self.extra.as_object()) {
             c.extend(extra.clone());
         }
@@ -304,7 +314,7 @@ impl Proveedor {
 }
 
 /// Un pedido de una sola vuelta: las instrucciones fijas y el texto del usuario.
-fn dos(sistema: &str, texto: &str) -> [Value; 2] {
+pub(crate) fn dos(sistema: &str, texto: &str) -> [Value; 2] {
     [
         json!({ "role": "system", "content": sistema }),
         json!({ "role": "user", "content": texto }),
@@ -322,6 +332,7 @@ impl Ia {
                 url: "https://api.z.ai/api/paas/v4/chat/completions".into(),
                 clave,
                 modelo: "glm-4.7-flash".into(),
+                modelo_imagen: Some("glm-4.6v-flash".into()),
                 extra: json!({ "thinking": { "type": "disabled" } }),
             });
         }
@@ -335,6 +346,7 @@ impl Ia {
                 ),
                 clave,
                 modelo: "@cf/zai-org/glm-4.7-flash".into(),
+                modelo_imagen: Some("@cf/meta/llama-4-scout-17b-16e-instruct".into()),
                 // Sin esto el modelo "piensa" y tarda más de 60 s
                 extra: json!({ "chat_template_kwargs": { "enable_thinking": false } }),
             });
@@ -345,6 +357,8 @@ impl Ia {
                 url: "https://api.deepseek.com/chat/completions".into(),
                 clave,
                 modelo: "deepseek-flash".into(),
+                // no ve imágenes
+                modelo_imagen: None,
                 extra: json!({ "thinking": { "type": "disabled" } }),
             });
         }
@@ -372,7 +386,11 @@ impl Ia {
             Ia::Falsa => return None,
         };
         let cadena = async {
-            for p in proveedores {
+            // con una imagen solo sirven los que la ven
+            for p in proveedores
+                .iter()
+                .filter(|p| !ajustes.imagen || p.modelo_imagen.is_some())
+            {
                 let r = p
                     .pedir(http, mensajes, max_tokens, ajustes)
                     .await
@@ -676,6 +694,7 @@ mod tests {
             url,
             clave: "x".into(),
             modelo: "m".into(),
+            modelo_imagen: None,
             extra: json!({ "extra_ok": true }),
         }
     }
@@ -717,6 +736,38 @@ mod tests {
             http: reqwest::Client::new(),
         };
         assert!(solo_malos.interpretar("salida 8").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn con_imagen_solo_van_los_que_ven() {
+        // responde con el modelo que le pidieron y si vino response_format
+        let falso = Router::new().route(
+            "/eco",
+            post(|Json(b): Json<Value>| async move {
+                let eco = format!("{} {}", b["model"], b.get("response_format").is_some());
+                Json(completion(&eco))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, falso).await.unwrap() });
+
+        let mut ve = proveedor("ve", format!("{base}/eco"));
+        ve.modelo_imagen = Some("v".into());
+        // el primero no ve imágenes: si lo llamara, la respuesta sería la suya
+        let ia = Ia::Real {
+            proveedores: vec![proveedor("ciego", format!("{base}/eco")), ve],
+            http: reqwest::Client::new(),
+        };
+        let ajustes = Ajustes {
+            imagen: true,
+            ..AJUSTES
+        };
+        let r = ia.cadena(&[], 10, &ajustes, |c| Some(c.to_owned())).await;
+        assert_eq!(r.as_deref(), Some(r#""v" false"#));
+        // sin imagen va el modelo de siempre, con json
+        let r = ia.cadena(&[], 10, &AJUSTES, |c| Some(c.to_owned())).await;
+        assert_eq!(r.as_deref(), Some(r#""m" true"#));
     }
 
     /// Llama a los proveedores de verdad con las claves del entorno:

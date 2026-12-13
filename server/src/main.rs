@@ -1,3 +1,4 @@
+mod archivo;
 mod auth;
 mod chat;
 mod ia;
@@ -7,6 +8,7 @@ use std::sync::Arc;
 
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     http::StatusCode,
     routing::{delete, get, post},
 };
@@ -39,6 +41,10 @@ fn app(estado: Estado) -> Router {
         .route("/ia/interpretar", post(ia::interpretar))
         .route("/ia/categorizar", post(ia::categorizar))
         .route("/ia/chat", post(chat::chat))
+        .route(
+            "/ia/archivo",
+            post(archivo::archivo).layer(DefaultBodyLimit::max(archivo::MAX_CUERPO)),
+        )
         .with_state(estado)
 }
 
@@ -476,16 +482,16 @@ mod tests {
             json!([{ "rol": "u", "texto": "  " }]),
             json!([{ "rol": "u", "texto": "x".repeat(601) }]),
             json!(trece),
-            json!([{ "rol": "l", "texto": "x".repeat(1201) }, { "rol": "u", "texto": "hola" }]),
+            json!([{ "rol": "l", "texto": "x".repeat(1281) }, { "rol": "u", "texto": "hola" }]),
         ] {
             assert_eq!(
                 chat(&app, &t, malo).await.0,
                 StatusCode::UNPROCESSABLE_ENTITY
             );
         }
-        // una respuesta larga de Lukia vuelve en la historia sin romper el chat
+        // una respuesta larga de Lukia, con sus marcas de gráficos, vuelve en la historia sin romper el chat
         let larga =
-            json!([{ "rol": "l", "texto": "x".repeat(1200) }, { "rol": "u", "texto": "hola" }]);
+            json!([{ "rol": "l", "texto": "x".repeat(1280) }, { "rol": "u", "texto": "hola" }]);
         assert_eq!(chat(&app, &t, larga).await.0, StatusCode::OK);
         let cuerpo =
             json!({ "mensajes": [{ "rol": "u", "texto": "hola" }], "contexto": "x".repeat(3001) });
@@ -495,6 +501,20 @@ mod tests {
                 .0,
             StatusCode::UNPROCESSABLE_ENTITY
         );
+        // el texto de un archivo subido: hasta 6000 letras
+        let hola = json!([{ "rol": "u", "texto": "¿qué dice mi estado de cuenta?" }]);
+        for (archivo, estado) in [
+            ("ñ".repeat(6000), StatusCode::OK),
+            ("ñ".repeat(6001), StatusCode::UNPROCESSABLE_ENTITY),
+        ] {
+            let cuerpo = json!({ "mensajes": hola, "contexto": "", "archivo": archivo });
+            assert_eq!(
+                pedir(&app, "POST", "/ia/chat", Some(&t), Some(cuerpo))
+                    .await
+                    .0,
+                estado
+            );
+        }
         assert_eq!(
             chat(&app, &t, json!([{ "rol": "u", "texto": "esto falla" }]))
                 .await
@@ -516,6 +536,148 @@ mod tests {
         assert_eq!(
             interpretar(&app, Some(&t), "menu 8").await.0,
             StatusCode::OK
+        );
+    }
+
+    async fn subir_archivo(app: &Router, token: &str, cuerpo: Value) -> (StatusCode, Value) {
+        pedir(app, "POST", "/ia/archivo", Some(token), Some(cuerpo)).await
+    }
+
+    fn base64(bytes: &[u8]) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    #[sqlx::test]
+    async fn archivo_lee_pdfs_con_y_sin_clave(db: PgPool) {
+        if std::process::Command::new("pdftotext")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
+            eprintln!("falta pdftotext (poppler-utils): no se prueban los PDF");
+            return;
+        }
+        let app = probar(db);
+        let t = entrar(&app, "ana").await;
+        let pdf = |bytes: &[u8], clave: Option<&str>| json!({ "tipo": "pdf", "datos": base64(bytes), "clave": clave });
+        let plano = include_bytes!("../pruebas/plano.pdf");
+        let (s, r) = subir_archivo(&app, &t, pdf(plano, None)).await;
+        assert_eq!(s, StatusCode::OK);
+        // la IA falsa saca 3 movimientos que sí están en el PDF (y uno inventado que se cae)
+        assert_eq!(
+            r["texto"],
+            "Movimientos del archivo (3):\n03/12 Tambo San Isidro - S/ 12.50\n05/12 Uber - S/ 18.90\n10/12 Yape de Juan + S/ 150.00\nTotal que salió: S/ 31.40\nTotal que entró: S/ 150.00\nEl gasto más grande: 05/12 Uber S/ 18.90"
+        );
+        // con clave (12345678): sin ella o mala pide la clave
+        let clave = include_bytes!("../pruebas/clave.pdf");
+        for mala in [None, Some("999")] {
+            assert_eq!(
+                subir_archivo(&app, &t, pdf(clave, mala)).await,
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    json!({ "error": "clave" })
+                )
+            );
+        }
+        let (s, r) = subir_archivo(&app, &t, pdf(clave, Some("12345678"))).await;
+        assert_eq!(s, StatusCode::OK);
+        assert!(
+            r["texto"]
+                .as_str()
+                .unwrap()
+                .contains("Total que salió: S/ 31.40")
+        );
+        // escaneado (sin texto) o que no es un PDF
+        let vacio = include_bytes!("../pruebas/vacio.pdf");
+        for malo in [&vacio[..], b"no soy un pdf"] {
+            assert_eq!(
+                subir_archivo(&app, &t, pdf(malo, None)).await,
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    json!({ "error": "ilegible" })
+                )
+            );
+        }
+        // no deja archivos temporales
+        let quedan = std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter(|f| {
+                let nombre = f.as_ref().unwrap().file_name();
+                let nombre = nombre.to_string_lossy();
+                nombre.starts_with("lukia-") && nombre.ends_with(".pdf")
+            })
+            .count();
+        assert_eq!(quedan, 0);
+    }
+
+    #[sqlx::test]
+    async fn archivo_transcribe_imagenes_y_cuenta_en_el_chat(db: PgPool) {
+        let app = probar(db.clone());
+        let t = entrar(&app, "ana").await;
+        let imagen = |bytes: &[u8]| json!({ "tipo": "imagen", "datos": base64(bytes) });
+        let (s, r) = subir_archivo(&app, &t, imagen(b"\xFF\xD8\xFFfoto")).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(
+            r["texto"],
+            "Movimientos del archivo (1):\n03/12 Tambo San Isidro - S/ 12.50\nTotal que salió: S/ 12.50\nTotal que entró: S/ 0.00\nEl gasto más grande: 03/12 Tambo San Isidro S/ 12.50"
+        );
+        // sin movimientos (no es un estado de cuenta): vuelve el texto tal cual
+        let (s, r) = subir_archivo(&app, &t, imagen(b"\xFF\xD8\xFFgato")).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(
+            r,
+            json!({ "texto": "Es la foto de un gato, no un documento de plata." })
+        );
+        // png también; más de 2 MB entra (el tope de esta ruta es 10 MB)
+        let mut grande = b"\x89PNG".to_vec();
+        grande.resize(3 * 1024 * 1024, b'x');
+        assert_eq!(
+            subir_archivo(&app, &t, imagen(&grande)).await.0,
+            StatusCode::OK
+        );
+        let mut enorme = b"\x89PNG".to_vec();
+        enorme.resize(8 * 1024 * 1024, b'x');
+        assert_eq!(
+            subir_archivo(&app, &t, imagen(&enorme)).await.0,
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+        let ilegible = (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({ "error": "ilegible" }),
+        );
+        assert_eq!(
+            subir_archivo(&app, &t, imagen(b"\xFF\xD8\xFFborroso")).await,
+            ilegible
+        );
+        // otro formato, vacío o base64 malo: ni llega a la IA
+        assert_eq!(subir_archivo(&app, &t, imagen(b"GIF89a")).await, ilegible);
+        assert_eq!(subir_archivo(&app, &t, imagen(b"")).await, ilegible);
+        let malo = json!({ "tipo": "imagen", "datos": "%%%" });
+        assert_eq!(subir_archivo(&app, &t, malo).await, ilegible);
+        assert_eq!(
+            subir_archivo(&app, &t, imagen(b"\xFF\xD8\xFFfalla"))
+                .await
+                .0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        // gasta del cupo del chat: 5 de arriba llegaron a la IA (las malas no cuentan)
+        let chat_usado = sqlx::query_scalar::<_, i32>("SELECT chat FROM uso_ia")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(chat_usado, 5);
+        assert_eq!(
+            pedir(
+                &app,
+                "POST",
+                "/ia/archivo",
+                None,
+                Some(imagen(b"\xFF\xD8\xFF"))
+            )
+            .await
+            .0,
+            StatusCode::UNAUTHORIZED
         );
     }
 }
