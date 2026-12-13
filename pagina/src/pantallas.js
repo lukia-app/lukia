@@ -79,7 +79,7 @@ export const PANTALLAS = {
   guias: `<div class="capa centro hueco"><b class="paso-num"></b><h4 data-hueco></h4><span class="chico">Cargando el video…</span></div>
     <video muted playsinline preload="auto" tabindex="-1"></video>`,
 
-  descargar: `<div class="capa centro"><div class="qr"><img src="/img/qr.svg" alt=""></div><h4>Apunta tu cámara</h4><span class="chico">Escanéalo con el celular donde quieres LukIA</span></div>`,
+  descargar: `<div class="capa centro"><div class="qr"><img src="img/qr.svg" alt=""></div><h4>Apunta tu cámara</h4><span class="chico">Escanéalo con el celular donde quieres LukIA</span></div>`,
 };
 
 /* ---------- Conversaciones con Lukia ---------- */
