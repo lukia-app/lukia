@@ -19,14 +19,21 @@
 <a href="#por-dentro"><img src="docs/readme/svg/menu-arquitectura.svg" height="42" alt="Por dentro"></a>
 <a href="#camino-a-google-play"><img src="docs/readme/svg/menu-camino.svg" height="42" alt="Camino a Play"></a>
 
-<a href="https://github.com/lukia-app/lukia/releases/latest"><img src="https://img.shields.io/github/v/release/lukia-app/lukia?label=versi%C3%B3n&color=7C3AED&style=flat-square" alt="Última versión"></a>
-<img src="https://img.shields.io/badge/Android-7%2B-34D399?style=flat-square&logo=android&logoColor=white" alt="Android 7 o más nuevo">
-<img src="https://img.shields.io/badge/hecha_en-Per%C3%BA_🇵🇪-FB7185?style=flat-square" alt="Hecha en Perú">
-<a href="https://github.com/lukia-app/lukia/actions"><img src="https://img.shields.io/github/actions/workflow/status/lukia-app/lukia/ci-app.yml?branch=dev&label=pruebas&style=flat-square" alt="Pruebas de la app"></a>
+<a href="https://github.com/lukia-app/lukia/releases/latest"><img src="https://img.shields.io/github/v/release/lukia-app/lukia?label=versi%C3%B3n&color=7C3AED&style=flat-square&labelColor=241B52" alt="Última versión"></a>
+<img src="https://img.shields.io/badge/Android-7%2B-34D399?style=flat-square&labelColor=241B52&logo=android&logoColor=white" alt="Android 7 o más nuevo">
+<img src="https://img.shields.io/badge/hecha_en-Per%C3%BA_🇵🇪-FB7185?style=flat-square&labelColor=241B52" alt="Hecha en Perú">
+<a href="https://github.com/lukia-app/lukia/actions"><img src="https://img.shields.io/github/actions/workflow/status/lukia-app/lukia/ci-app.yml?branch=dev&label=pruebas&style=flat-square&labelColor=241B52" alt="Pruebas de la app"></a>
 
 </div>
 
 ## ¿Qué es LukIA?
+
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/antes-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/antes-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/antes-claro.svg">
+  <img src="docs/readme/svg/antes.svg" width="100%" alt="Antes: pagos sueltos que nadie apunta, ¿en qué se me fue la plata? Con LukIA: cada pago con su categoría y hasta qué día te alcanza.">
+</picture></p>
 
 LukIA es una app de finanzas personales para **universitarios peruanos**: gente que no recibe lo mismo todos los meses (mesada, propinas, cachuelos) y que paga casi todo con Yape en montos chiquitos que nadie apunta.
 
@@ -36,12 +43,12 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 
 ## Cómo anota
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/anota-angosto-claro.svg">
   <source media="(max-width: 860px)" srcset="docs/readme/svg/anota-angosto.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/anota-claro.svg">
   <img src="docs/readme/svg/anota.svg" width="100%" alt="Tres pasos: compartes la constancia de Yape, Plin o tu banco; LukIA lee el monto dentro de tu celular; queda en tu lista con su categoría.">
-</picture>
+</picture></p>
 
 > [!TIP]
 > El efectivo también cuenta: di “menú 8 lucas efectivo” y LukIA pone el monto y la categoría.
@@ -65,7 +72,7 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 <summary><b>Ver todo lo que hace, en detalle</b></summary>
 <br>
 
-| | |
+| Función | Qué hace |
 |---|---|
 | 📤 **Comparte y listo** | Comparte la constancia de Yape, Plin o tu banco (o una captura) y LukIA lee el monto **dentro de tu celular**. La imagen y los nombres no se suben a internet. Si la compartes dos veces, se da cuenta. |
 | 📧 **Lee los correos de tu banco** | Si le das permiso, revisa los avisos que tu banco te manda a Gmail y anota cada movimiento. La primera vez analiza desde el mes pasado. |
@@ -74,12 +81,19 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 | 📊 **Reportes** | En qué se fue la plata por categoría y cuánto gastaste cada día del mes. |
 | 💬 **Lukia, tu asistente** | Pregúntale “¿en qué gasto más?” o “ármame un plan de ahorro”. Responde con tus propios números, por escrito o en voz alta. Lee estados de cuenta en PDF o foto, guarda tus chats y te da tu **balance del mes** como imagen, página o Excel. |
 | ☁️ **Sin internet y en cualquier celular** | Funciona sin señal y sincroniza después. Entras con Google y en otro celular recuperas todo. |
-| 🔄 **Se actualiza sola** | Cuando sale una versión nueva, la app te avisa y la baja por ti. |
+| 🔄 **Te avisa si hay versión nueva** | Tocas “Descargar”, se baja con tu navegador y tus datos se quedan. |
 | 🌗 **Modo oscuro y claro** | O que siga el de tu celular. |
 
 </details>
 
 ## Instalarla
+
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/instalar-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/instalar-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/instalar-claro.svg">
+  <img src="docs/readme/svg/instalar.svg" width="100%" alt="Cuatro pasos: descarga con Chrome, da permiso la primera vez, toca Analizar app para que Google la revise, e instala.">
+</picture></p>
 
 1. **[Descarga `lukia.apk`](https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk)** desde tu celular con Chrome. Comprueba que la dirección sea de `github.com`.
 2. La primera vez, Android te pide permitir **“Instalar apps desconocidas”**.
@@ -91,12 +105,12 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 
 ## Tu privacidad
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/privacidad-angosto-claro.svg">
   <source media="(max-width: 860px)" srcset="docs/readme/svg/privacidad-angosto.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/privacidad-claro.svg">
   <img src="docs/readme/svg/privacidad.svg" width="100%" alt="Se quedan en tu celular la imagen de la constancia, los nombres de personas, los códigos de verificación y el texto de los correos del banco. Salen el monto, el comercio, la categoría y la fecha hacia el servidor; lo que escribes en el chat hacia la IA; y tu correo de Google para entrar.">
-</picture>
+</picture></p>
 
 - Los nombres de personas y los códigos de verificación **no salen de tu celular**.
 - Las constancias se leen en el celular, sin internet.
@@ -107,19 +121,19 @@ Detalle completo en la [política de privacidad](https://lukia-app.github.io/luk
 
 ## Por dentro
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/arquitectura-angosto-claro.svg">
   <source media="(max-width: 860px)" srcset="docs/readme/svg/arquitectura-angosto.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/arquitectura-claro.svg">
   <img src="docs/readme/svg/arquitectura.svg" width="100%" alt="Arquitectura: en el celular, la captura y los correos pasan por las reglas a SQLite, y de ahí salen las cuentas y las pantallas. El servidor en Rust guarda en PostgreSQL y consulta a la IA por turnos. Cada cambio pasa por pull request, pruebas, APK firmado y página.">
-</picture>
+</picture></p>
 
 <div align="center">
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px)" srcset="docs/readme/svg/cinta-angosto.svg">
   <img src="docs/readme/svg/cinta.svg" width="100%" alt="Expo, React Native, TypeScript, Kotlin, SQLite, Rust, Tokio, PostgreSQL, Supabase, Docker, Render, Cloudflare, DeepSeek, GitHub Actions, Vite, Tailwind, GSAP y Three.js">
-</picture>
+</picture></p>
 
 </div>
 
@@ -127,12 +141,12 @@ Detalle completo en la [política de privacidad](https://lukia-app.github.io/luk
 
 Cada gasto necesita una categoría. LukIA prueba primero lo más rápido y privado, y solo le pregunta a la IA lo que nadie más supo responder.
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/categoria-angosto-claro.svg">
   <source media="(max-width: 860px)" srcset="docs/readme/svg/categoria-angosto.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/categoria-claro.svg">
   <img src="docs/readme/svg/categoria.svg" width="100%" alt="Quién pone la categoría: primero las reglas del celular, después la memoria compartida, después la IA y al final tú.">
-</picture>
+</picture></p>
 
 <details>
 <summary><b>El recorrido completo de un gasto</b></summary>
@@ -170,19 +184,19 @@ flowchart TB
 
 ### Las láminas
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px)" srcset="docs/readme/svg/laminas-angosto.svg">
   <img src="docs/readme/svg/laminas.svg" width="100%" alt="Seis láminas de la presentación de LukIA: la portada, las herramientas, las categorías, las cuentas, la privacidad y las pruebas.">
-</picture>
+</picture></p>
 
 ## Camino a Google Play
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/camino-angosto-claro.svg">
   <source media="(max-width: 860px)" srcset="docs/readme/svg/camino-angosto.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/camino-claro.svg">
   <img src="docs/readme/svg/camino.svg" width="100%" alt="App creada en Play Console en noviembre; Google aprueba la 1.0.0 el 28 de noviembre; descarga directa 2.0.0 el 11 de diciembre; versión 2.2.0 el 13 de diciembre; lo que sigue, la prueba que pide Google con 12 personas durante 14 días; falta pedir el pase a producción, la revisión de Google y salir en Google Play.">
-</picture>
+</picture></p>
 
 Mientras tanto se instala con la [descarga directa](https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk). <sub>Estado al 13 de diciembre de 2026.</sub>
 
@@ -199,22 +213,22 @@ LukIA parte de la investigación de Grados-Espinoza y Velasquez-Jimenez, [*Desig
 
 ## Para desarrolladores
 
-<picture>
+<p><picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/terminal-angosto-claro.svg">
   <source media="(max-width: 860px)" srcset="docs/readme/svg/terminal-angosto.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/terminal-claro.svg">
   <img src="docs/readme/svg/terminal.svg" width="100%" alt="Pruebas automáticas en la rama dev: 284 de la app y 59 del servidor, todas aprobadas.">
-</picture>
+</picture></p>
 
 ### Cómo está hecha
 
-| Parte | Carpeta | Tecnología |
-|---|---|---|
-| App Android | [`app/`](app) | React Native, Expo, TypeScript, Expo Router, NativeWind, SQLite. Módulos nativos en Kotlin para leer constancias (ML Kit, en el celular) |
-| Servidor | [`server/`](server) | Rust, Axum y PostgreSQL (Supabase). Publicado en Render |
-| IA | [`server/src/`](server/src) | Varios proveedores en cadena (Z.ai, Cloudflare Workers AI y DeepSeek), con revisión de cada cifra para que no invente montos |
-| Página | [`pagina/`](pagina) | Vite, Tailwind, GSAP y Three.js. Publicada en GitHub Pages |
-| Documentos | [`docs/`](docs) | Mapa de la app, decisiones del backend y política de privacidad |
+| Parte | Tecnología |
+|---|---|
+| **App** <br> [`app/`](app) | React Native, Expo, TypeScript, NativeWind y SQLite. Módulos propios en Kotlin para leer constancias con ML Kit, dentro del celular |
+| **Servidor** <br> [`server/`](server) | Rust, Axum y PostgreSQL (Supabase). Publicado en Render |
+| **IA** <br> [`server/src/`](server/src) | Z.ai, Cloudflare Workers AI y DeepSeek, por turnos. Se revisa cada cifra para que no invente montos |
+| **Página** <br> [`pagina/`](pagina) | Vite, Tailwind, GSAP y Three.js. Publicada en GitHub Pages |
+| **Documentos** <br> [`docs/`](docs) | Mapa de la app, decisiones del backend y política de privacidad |
 
 ### Probar en tu computadora
 

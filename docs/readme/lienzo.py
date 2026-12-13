@@ -53,6 +53,8 @@ ICONOS.update(
     nube='<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
     codigo='<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
     globo='<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+    escudo='<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    flechas='<path d="m9 7-5 5 5 5M15 7l5 5-5 5"/>',
     filtro='<path d="M3 5h18M7 12h10M10 19h4"/>',
     cohete='<path d="M12 15 9 12c1-5 4-9 11-10 0 6-4 10-8 13ZM9 12H5l2-4h4M12 15v4l4-2v-4M5 16c-1.500 1.300-2 5-2 5s3.700-.5 5-2"/>',
 )
@@ -229,9 +231,10 @@ def imagen(ruta, x, y, w, h, extra=''):
 # ---------- el lienzo ----------
 
 class Lienzo:
-    def __init__(self, w, h, tema, titulo, radio=26, cielo=True, semilla=7):
+    def __init__(self, w, h, tema, titulo, radio=26, cielo=True, semilla=7, inicio=0):
         self.w, self.h, self.T, self.titulo, self.radio = w, h, TEMAS[tema], titulo, radio
         self.oscuro = tema == 'oscuro'
+        self.inicio = inicio  # segundo del ciclo en que carga: evita que un panel abra casi vacío
         self.azar = random.Random(semilla)
         self.defs, self.cuerpo, self._kf, self._cls = [], [], {}, {}
         if cielo:
@@ -303,7 +306,7 @@ class Lienzo:
         for t, e, r in cuadros:
             regla = css(e) + (f';animation-timing-function:{r}' if r else '')
             juntos.setdefault(regla, []).append(f'{n(100 * t / ciclo)}%')
-        desfase = (t0 + retraso) % ciclo - ciclo  # negativo: al cargar ya está en marcha
+        desfase = (t0 + retraso - self.inicio) % ciclo - ciclo  # negativo: al cargar ya está en marcha
         return self.clase(''.join(f'{",".join(p)}{{{r}}}' for r, p in juntos.items()), ciclo, ritmo, desfase)
 
     def ventana(self, entra, sale, ciclo, sube=10, dura=.6, lado=0, escala=None):
