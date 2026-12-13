@@ -6,6 +6,7 @@ import type { Movimiento } from '../src/movimientos';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('../src/datos/db', () => ({ listarMovimientos: jest.fn(), cambiarCategoria: jest.fn(), listarPases: jest.fn(() => []), borrarMovimiento: jest.fn() }));
+jest.mock('expo-router', () => ({ useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
 jest.mock('../src/datos/sync', () => ({
   sincronizar: jest.fn(),
   useRecargar: (fn: () => void) => require('react').useEffect(fn, [fn]),
@@ -46,11 +47,13 @@ test('Guardar no hace nada hasta elegir categoría', async () => {
   expect(cambiarCategoria).not.toHaveBeenCalled();
 });
 
-test('Borrar quita el movimiento de la lista y lo sincroniza', async () => {
+test('Borrar pide un segundo toque, quita el movimiento de la lista y lo sincroniza', async () => {
   jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
   await render(<Movimientos />);
   await fireEvent.press(screen.getByLabelText(FILA));
   await fireEvent.press(screen.getByText('Borrar este movimiento'));
+  expect(borrarMovimiento).not.toHaveBeenCalled(); // un toque sin querer no borra
+  await fireEvent.press(screen.getByText('Sí, borrar (no se puede deshacer)'));
   expect(borrarMovimiento).toHaveBeenCalledWith('a');
   expect(screen.queryByLabelText(FILA)).toBeNull();
 });

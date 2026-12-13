@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { BackHandler, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Boton, Chip, Pantalla, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
 import { HojaInferior } from '../../componentes/HojaInferior';
@@ -29,12 +30,24 @@ export default function Movimientos() {
   // null: modo normal; un Set: marcando movimientos para borrar varios a la vez
   const [marcados, setMarcados] = useState<Set<string> | null>(null);
   const [confirmar, setConfirmar] = useState(false);
+  const [seguro, setSeguro] = useState(false); // borrar uno pide un segundo toque: está justo debajo de Guardar
 
   const cargar = useCallback(() => {
     setTodos(listarMovimientos());
     setPases(listarPases());
   }, []);
   useRecargar(cargar);
+
+  // marcando para borrar: atrás cancela la selección, y salir de la pestaña también (que no quede nada marcado sin ver)
+  const marcando = marcados !== null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!marcando) return;
+      const s = BackHandler.addEventListener('hardwareBackPress', () => (setMarcados(null), true));
+      return () => s.remove();
+    }, [marcando]),
+  );
+  useFocusEffect(useCallback(() => () => setMarcados(null), []));
 
   const porRevisar = useMemo(() => filtrar(todos, 'revisar').length, [todos]);
   // Si se revisó lo último pendiente, el chip "Revisar" desaparece: se vuelve a mostrar todo.
@@ -46,6 +59,7 @@ export default function Movimientos() {
 
   function abrir(m: Movimiento) {
     setAbierto(m);
+    setSeguro(false);
     setCategoria(m.por_revisar ? '' : m.categoria);
   }
 
@@ -60,6 +74,7 @@ export default function Movimientos() {
 
   // para lo que la lectura automática leyó mal (publicidad, pagos de otra cuenta)
   function borrar() {
+    if (!seguro) return setSeguro(true);
     if (abierto) {
       borrarMovimiento(abierto.id);
       setTodos((lista) => lista.filter((m) => m.id !== abierto.id));
@@ -197,7 +212,11 @@ export default function Movimientos() {
               ))}
             </View>
             <Boton texto="Guardar" onPress={guardar} desactivado={!categoria} />
-            <Boton variante="secundario" texto="Borrar este movimiento" onPress={borrar} />
+            <Boton
+              variante="secundario"
+              texto={seguro ? 'Sí, borrar (no se puede deshacer)' : 'Borrar este movimiento'}
+              onPress={borrar}
+            />
           </>
         )}
       </HojaInferior>
