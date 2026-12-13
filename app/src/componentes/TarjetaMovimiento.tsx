@@ -1,8 +1,9 @@
 import { View } from 'react-native';
-import { categoriasDe, otros } from '../categorias';
+import { otros } from '../categorias';
 import { montoConSigno } from '../montos';
 import type { Movimiento } from '../movimientos';
 import { Chip, Tarjeta } from './base';
+import { ChipsDeCategoria } from './ChipsDeCategoria';
 import { Texto } from './Texto';
 
 type Vista = Pick<Movimiento, 'tipo' | 'centimos' | 'categoria' | 'por_revisar'>;
@@ -30,20 +31,11 @@ export function TarjetaMovimiento({
       <Texto tono="suave" className="text-sm">
         {detalle}
       </Texto>
-      <Texto peso="negrita" className="text-sm">
-        ¿En qué fue?
-      </Texto>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Categoría" className="flex-row flex-wrap gap-2">
-        {categoriasDe(vista.tipo).map((nombre) => (
-          <Chip
-            key={nombre}
-            rol="radio"
-            texto={nombre}
-            activo={!vista.por_revisar && vista.categoria === nombre}
-            onPress={() => onCambio({ categoria: nombre, por_revisar: 0 })}
-          />
-        ))}
-      </View>
+      <ChipsDeCategoria
+        tipo={vista.tipo}
+        elegida={vista.por_revisar ? null : vista.categoria}
+        onElegir={(categoria) => onCambio({ categoria, por_revisar: 0 })}
+      />
     </Tarjeta>
   );
 }

@@ -3,14 +3,16 @@ import { BackHandler, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Boton, Chip, Interruptor, Opcion, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
+import { ChipsDeCategoria } from '../../componentes/ChipsDeCategoria';
 import { HojaInferior } from '../../componentes/HojaInferior';
+import { LogoMedio } from '../../componentes/LogoMedio';
 import { Texto } from '../../componentes/Texto';
-import { categoriasDe, IconoCategoria } from '../../categorias';
+import { IconoCategoria } from '../../categorias';
 import { borrarMovimiento, cambiarCategoria, listarMovimientos, listarPases } from '../../datos/db';
 import { esPagoDe, fijoDe, leerFijos, ponerFijo, quitarFijo } from '../../fijos';
 import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
-import { agruparPorDia, FECHA_LARGA, filtrar, HORA, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
+import { agruparPorDia, FECHA_LARGA, filtrar, HORA, nombreDeMovimiento, origenDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
 import { AVISO_CONSTANCIAS } from '../../avisos';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
@@ -219,21 +221,22 @@ export default function Movimientos() {
               <View className="h-11 w-11 items-center justify-center rounded-xl bg-alta">
                 <IconoCategoria categoria={abierto.categoria} color={c.brillo} />
               </View>
-              <Texto peso="negrita" className="flex-1 text-lg" numberOfLines={1} accessibilityRole="header">
-                {nombreDeMovimiento(abierto)}
-              </Texto>
+              <View className="flex-1">
+                <Texto peso="negrita" className="text-lg" numberOfLines={2} accessibilityRole="header">
+                  {nombreDeMovimiento(abierto)}
+                </Texto>
+                <View className="flex-row items-center gap-1.5">
+                  <LogoMedio origen={origenDeMovimiento(abierto)} tamano={18} />
+                  <Texto tono="suave" className="flex-1 text-[13px]">
+                    {`${origenDeMovimiento(abierto)} · ${FECHA_LARGA.format(new Date(abierto.fecha))}, ${HORA.format(new Date(abierto.fecha))}`}
+                  </Texto>
+                </View>
+              </View>
               <Texto tono={abierto.tipo === 'ingreso' ? 'entra' : 'sale'} peso="extra" className="text-lg" numeros>
                 {montoConSigno(abierto.tipo, abierto.centimos)}
               </Texto>
             </View>
-            <Texto peso="negrita" className="text-sm">
-              ¿En qué fue?
-            </Texto>
-            <View accessibilityRole="radiogroup" accessibilityLabel="Categoría" className="flex-row flex-wrap gap-2">
-              {categoriasDe(abierto.tipo).map((nombre) => (
-                <Chip key={nombre} rol="radio" texto={nombre} activo={categoria === nombre} onPress={() => setCategoria(nombre)} />
-              ))}
-            </View>
+            <ChipsDeCategoria tipo={abierto.tipo} elegida={categoria} onElegir={setCategoria} />
             {fijoDe(abierto) && (
               <Tarjeta>
                 <Opcion texto="Lo pago todos los meses">

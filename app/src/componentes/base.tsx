@@ -83,8 +83,16 @@ export function Boton({
 }
 
 export function Chip({
-  texto, activo, onPress, revisar, rol = 'button',
-}: { texto: string; activo?: boolean; onPress?: () => void; revisar?: boolean; rol?: 'button' | 'radio' }) {
+  texto, activo, onPress, revisar, rol = 'button', icono,
+}: {
+  texto: string;
+  activo?: boolean;
+  onPress?: () => void;
+  revisar?: boolean;
+  rol?: 'button' | 'radio';
+  /** Recibe el color que se lee sobre el chip, marcado o no. */
+  icono?: (color: string) => ReactNode;
+}) {
   const { c } = useTema();
   const caja = activo
     ? 'border-principal bg-principal'
@@ -99,6 +107,7 @@ export function Chip({
       className={`min-h-11 flex-row items-center gap-1.5 overflow-hidden rounded-full border px-3.5 ${caja}`}
       android_ripple={{ color: c.glow, foreground: true }}
     >
+      {icono?.(activo ? c['sobre-principal'] : c.brillo)}
       <Texto tono={activo ? 'sobre-principal' : revisar ? 'aviso' : 'texto'} peso="semi" className="text-sm">
         {texto}
       </Texto>
