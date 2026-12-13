@@ -43,7 +43,7 @@ export function Esperando({ pasos, className = '' }: { pasos: string[]; classNam
   return (
     <View className={`flex-row items-center gap-3 ${className}`} accessibilityLiveRegion="polite">
       <Puntos />
-      <Texto tono="suave" className="flex-1 text-sm">
+      <Texto tono="suave" className="shrink text-sm">
         {pasos[paso]}
       </Texto>
     </View>

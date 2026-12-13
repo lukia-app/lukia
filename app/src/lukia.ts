@@ -3,7 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { calcularAlcance, type Alcance } from './alcanza';
 import { agruparCategorias, mayorCategoria } from './categorias';
 import {
-  CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+  borrarSaldo, CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
   inicioDelMes, totalesDelMes, totalesPorMes,
 } from './datos/db';
 import { formatearMonto } from './montos';
@@ -16,7 +16,9 @@ export type Accion =
   | ({ tipo: 'perfil'; saldo?: number } & Perfil)
   | { tipo: 'grafico'; grafico: Grafico }
   | ({ tipo: 'plan' } & Omit<Plan, 'id'>)
-  | { tipo: 'balance' };
+  | { tipo: 'balance' }
+  /** Lo que el usuario pidió olvidar; `plan` es el nombre, solo con `que: 'plan'`. */
+  | { tipo: 'olvidar'; que: 'saldo' | 'ahorro' | 'ingreso' | 'meta' | 'plan' | 'planes'; plan?: string };
 /** Un plan trae `semanal` o `mensual` (desde el 12/12; los de antes solo `semanal`). */
 export type Plan = { id: string; nombre: string; meta: number; semanal?: number; mensual?: number; recorte: string | null };
 type Filas = { categoria: string; centimos: number }[];
@@ -60,6 +62,26 @@ export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
 export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
 
+const guardarPlanes = (p: Plan[]) => Storage.setItemSync(CLAVE_PLANES, JSON.stringify(p));
+
+function olvidar({ que, plan }: Extract<Accion, { tipo: 'olvidar' }>) {
+  if (que === 'saldo') return borrarSaldo();
+  if (que === 'planes') return guardarPlanes([]);
+  if (que === 'plan') {
+    // el usuario lo nombra a su modo: "laptop" es el plan "Laptop nueva"
+    const nombre = plan?.trim().toLowerCase();
+    if (!nombre) return;
+    return guardarPlanes(
+      leerPlanes().filter((p) => {
+        const suyo = p.nombre.toLowerCase();
+        return !suyo.includes(nombre) && !nombre.includes(suyo);
+      }),
+    );
+  }
+  const { [que]: _, ...resto } = leerPerfil();
+  Storage.setItemSync(CLAVE_PERFIL, JSON.stringify(resto));
+}
+
 /** Un chat anterior. `titulo`: lo primero que escribió el usuario; `fecha`: cuándo se dejó. */
 export type Chat = { id: string; titulo: string; fecha: string; mensajes: Mensaje[] };
 const MAX_CHATS = 20;
@@ -84,6 +106,24 @@ export function cambiarDeChat(siguiente: Chat | null, ahora = new Date()): Mensa
   guardarChat(mensajes);
   return mensajes;
 }
+
+/** Borra un chat anterior, o el abierto si es null, y los planes que Lukia armó en él. */
+export function borrarChat(id: string | null): void {
+  let borrado: Mensaje[];
+  if (id === null) {
+    borrado = leerChat();
+    guardarChat([]);
+  } else {
+    const chats = leerChats();
+    borrado = chats.find((c) => c.id === id)?.mensajes ?? [];
+    Storage.setItemSync(CLAVE_CHATS, JSON.stringify(chats.filter((c) => c.id !== id)));
+  }
+  const suyos = new Set(borrado.flatMap((m) => (m.plan ? [m.plan.id] : [])));
+  if (suyos.size) guardarPlanes(leerPlanes().filter((p) => !suyos.has(p.id)));
+}
+
+/** Qué tan lleno está el chat: Lukia solo ve los últimos MAX_ENVIADOS mensajes; en 1, ya no ve el inicio. */
+export const llenadoDelChat = (mensajes: Mensaje[]) => Math.min(1, mensajes.length / MAX_ENVIADOS);
 
 export const nuevoMensaje = (rol: Mensaje['rol'], texto: string): Mensaje => ({ id: Crypto.randomUUID(), rol, texto });
 
@@ -110,10 +150,12 @@ export function respuestaDeLukia(texto: string, acciones: Accion[]): Mensaje {
     } else if (a.tipo === 'balance') {
       const hoy = new Date();
       m.balance = inicioDelMes(hoy).toISOString();
+    } else if (a.tipo === 'olvidar') {
+      olvidar(a);
     } else if (!m.plan) {
       const { tipo: _, ...datos } = a;
       m.plan = { id: Crypto.randomUUID(), ...datos };
-      Storage.setItemSync(CLAVE_PLANES, JSON.stringify([...leerPlanes(), m.plan].slice(-MAX_PLANES)));
+      guardarPlanes([...leerPlanes(), m.plan].slice(-MAX_PLANES));
     }
   }
   return m;
