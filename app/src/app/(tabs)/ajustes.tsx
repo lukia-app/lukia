@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, ToastAndroid, View } from 'react-native';
 import { router } from 'expo-router';
-import { ChevronRight, Info, LogOut, Share2, Trash2 } from 'lucide-react-native';
+import { ChevronRight, CirclePlus, Info, LogOut, Share2, Trash2 } from 'lucide-react-native';
+import LukiaConstancias from '../../../modules/lukia-constancias';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 import { Aviso, Boton, Chip, Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
 import { HojaInferior } from '../../componentes/HojaInferior';
@@ -97,6 +98,12 @@ function RecordatorioEfectivo() {
   );
 }
 
+/** Android muestra su propia pregunta; si ya estaba puesto, también cuenta como sí. */
+async function ponerMosaico() {
+  const puesto = await LukiaConstancias?.ofrecerMosaico().catch((e) => (console.warn(e), false));
+  if (puesto) ToastAndroid.show('Listo: baja la cortina de arriba y toca "Anotar gasto"', ToastAndroid.LONG);
+}
+
 export default function Ajustes() {
   const { c } = useTema();
   const [acerca, setAcerca] = useState(false);
@@ -159,6 +166,16 @@ export default function Ajustes() {
         <Separador />
         <CorreosDelBanco />
       </Tarjeta>
+      {LukiaConstancias?.puedeOfrecerMosaico && (
+        <>
+          <Etiqueta>ANOTAR MÁS RÁPIDO</Etiqueta>
+          <Tarjeta>
+            <Opcion texto="Botón en los ajustes rápidos" icono={CirclePlus} onPress={ponerMosaico}>
+              <ChevronRight size={20} color={c.suave} />
+            </Opcion>
+          </Tarjeta>
+        </>
+      )}
       <Etiqueta>RECORDATORIO DE EFECTIVO</Etiqueta>
       <RecordatorioEfectivo />
       <Etiqueta>CUENTA</Etiqueta>

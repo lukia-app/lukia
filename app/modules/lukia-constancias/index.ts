@@ -4,6 +4,8 @@ import type { Linea } from '../../src/constancias';
 type Nativo = {
   leerTexto(uri: string): Promise<Linea[]>;
   publicarAtajo(): void;
+  puedeOfrecerMosaico: boolean;
+  ofrecerMosaico(): Promise<boolean>;
   pintarBotonesDeAndroid(claro: boolean): Promise<void>;
 };
 

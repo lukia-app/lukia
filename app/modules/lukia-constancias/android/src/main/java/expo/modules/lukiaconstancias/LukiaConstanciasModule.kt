@@ -1,9 +1,12 @@
 package expo.modules.lukiaconstancias
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
@@ -75,16 +78,35 @@ class LukiaConstanciasModule : Module() {
     // Al mantener apretado el ícono de LukIA abre "Anotar efectivo".
     Function("publicarAtajo") {
       val context = appContext.reactContext ?: return@Function null
-      val abrir = Intent(Intent.ACTION_VIEW, Uri.parse("lukia://anotar-efectivo")).setPackage(context.packageName)
       val atajo = ShortcutInfoCompat.Builder(context, "anotar")
         .setShortLabel("Anotar en LukIA")
         .setIcon(IconCompat.createWithResource(context, context.applicationInfo.icon))
-        .setIntent(abrir)
+        .setIntent(abrirAnotar(context))
         .setLongLived(true)
         .setCategories(setOf(CATEGORIA))
         .build()
       ShortcutManagerCompat.pushDynamicShortcut(context, atajo)
     }
+
+    // Desde Android 13 se puede ofrecer el mosaico; antes solo lo agrega el usuario, editando los ajustes rápidos.
+    Constant("puedeOfrecerMosaico") { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
+
+    // Android pregunta con su propio cuadro. true si quedó puesto (o ya estaba).
+    AsyncFunction("ofrecerMosaico") { promise: Promise ->
+      val activity = appContext.throwingActivity
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@AsyncFunction promise.resolve(false)
+      activity.getSystemService(StatusBarManager::class.java).requestAddTileService(
+        ComponentName(activity, MosaicoAnotar::class.java),
+        activity.getString(R.string.mosaico_anotar),
+        Icon.createWithResource(activity, R.drawable.ic_anotar_gasto),
+        activity.mainExecutor,
+      ) { resultado ->
+        promise.resolve(
+          resultado == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+            resultado == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
+        )
+      }
+    }.runOnQueue(Queues.MAIN)
 
     // Los botones de Android (atrás, inicio, recientes) del color del tema de LukIA. React Native los pinta una sola
     // vez, con el modo del celular: en modo noche y con LukIA clara quedaban blancos sobre una franja gris.
