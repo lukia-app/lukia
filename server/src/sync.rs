@@ -1,5 +1,5 @@
 use axum::{Json, extract::State, http::StatusCode};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -28,8 +28,9 @@ pub struct Movimiento {
     version: i64,
 }
 
+/// Hasta `max` letras y sin \0: Postgres no guarda \0 en un text (era un 500).
 pub fn corto(texto: &str, max: usize) -> bool {
-    texto.chars().count() <= max
+    texto.chars().count() <= max && !texto.contains('\0')
 }
 
 /// Lo que llega del celular no se cree: se revisa cada campo antes de guardarlo.
@@ -44,11 +45,15 @@ fn valido(m: &Movimiento) -> bool {
             "notificacion" | "frase" | "manual" | "captura"
         )
         && m.centimos > 0
-        && !m.categoria.is_empty()
+        && !m.categoria.trim().is_empty()
         && corto(&m.categoria, 60)
         && m.comercio.as_deref().is_none_or(|t| corto(t, 120))
         && m.nota.as_deref().is_none_or(|t| corto(t, 500))
         && m.huella.as_deref().is_none_or(|t| corto(t, 200))
+        // fuera del rango de Postgres era un 500
+        && [m.fecha, m.actualizado_en]
+            .iter()
+            .all(|f| (1970..=9999).contains(&f.year()))
 }
 
 #[derive(Serialize)]

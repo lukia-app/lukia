@@ -43,6 +43,8 @@ const AJUSTES_MOVIMIENTOS: Ajustes = Ajustes {
 /// Un json de ~25 fichas por movimiento: unos 100 movimientos. Si no alcanzan, vuelve el texto crudo.
 const FICHAS_MOVIMIENTOS: u32 = 2500;
 const MAX_MOVIMIENTOS: usize = 200;
+/// S/ 9 999 999.99: con 200 movimientos la suma no desborda (una cifra gigante armada a propósito sí lo hacía).
+const MAX_CENTIMOS: i64 = 999_999_999;
 /// La IA lo dice cuando no ve nada: el usuario recibe "ilegible".
 const ILEGIBLE: &str = "ILEGIBLE";
 /// Fijo, byte a byte, por la caché del prompt.
@@ -150,7 +152,8 @@ fn limpiar(texto: &str) -> String {
         }
         // -layout alinea las columnas con muchos espacios: dos bastan para separarlas
         let mut espacios = 0;
-        for c in linea.chars() {
+        // sin \0: /ia/chat lo rechaza y el texto vuelve ahí
+        for c in linea.chars().filter(|c| *c != '\0') {
             espacios = if c == ' ' { espacios + 1 } else { 0 };
             if espacios <= 2 {
                 limpio.push(c);
@@ -324,9 +327,13 @@ fn validar_movimientos(crudo: &str, contenido: &str) -> Option<Vec<Movimiento>> 
         s.v.into_iter()
             .take(MAX_MOVIMIENTOS)
             .filter_map(|m| {
-                let monto = m.m.as_str().map_or_else(|| m.m.to_string(), str::to_owned);
-                let c = centimos(numeros(&monto).first()?.valor);
-                (c > 0 && escritos.contains(&c)).then(|| Movimiento {
+                // como número se lee entero: con numeros(), 1e308 era "1"
+                let soles = match &m.m {
+                    Value::Number(n) => n.as_f64()?.abs(),
+                    v => numeros(v.as_str()?).first()?.valor,
+                };
+                let c = centimos(soles);
+                ((1..=MAX_CENTIMOS).contains(&c) && escritos.contains(&c)).then(|| Movimiento {
                     fecha: una_linea(&m.f, 20),
                     detalle: una_linea(&m.d, 40),
                     centimos: c,
@@ -458,6 +465,23 @@ mod tests {
         // sin movimientos (no es un estado de cuenta) o json malo
         assert_eq!(validar_movimientos(CRUDO, r#"{"v":[]}"#), Some(vec![]));
         assert_eq!(validar_movimientos(CRUDO, "no es json"), None);
+    }
+
+    #[test]
+    fn montos_enormes_del_archivo_no_desbordan_los_totales() {
+        // un PDF armado a propósito con cifras gigantes: antes la suma desbordaba (panic)
+        let gigante = "9".repeat(400);
+        let crudo = format!("01/12 A {gigante}\n02/12 B {gigante}\n03/12 C 99999999999.99");
+        let respuesta = format!(
+            r#"{{"v":[{{"f":"01/12","d":"A","m":"{gigante}","t":"g"}},
+                {{"f":"02/12","d":"B","m":"{gigante}","t":"g"}},
+                {{"f":"03/12","d":"C","m":"99999999999.99","t":"g"}},
+                {{"f":"04/12","d":"D","m":1e308,"t":"g"}},
+                {{"f":"05/12","d":"E","m":"NaN","t":"g"}},
+                {{"f":"06/12","d":"F","m":"-0.00","t":"g"}}]}}"#
+        );
+        let m = validar_movimientos(&crudo, &respuesta).unwrap();
+        assert!(m.is_empty(), "{m:?}");
     }
 
     #[test]
