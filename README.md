@@ -126,7 +126,7 @@ cd pagina && npm install && npm run dev   # abre http://127.0.0.1:4321
 - `dev` es donde se junta el trabajo. `main` es la versión estable: de ahí salen el APK y el servidor de Render.
 - Cada uno trabaja en su propia rama creada desde `dev` (por ejemplo `pantalla-gastos`) y abre un pull request hacia `dev`.
 - Cuando `dev` funciona bien, se abre un pull request de `dev` a `main`.
-- Nadie sube directo a `dev` ni a `main`: un pull request entra solo si pasan las pruebas automáticas (CI).
+- Nadie sube directo a `dev` ni a `main`: un pull request entra solo si pasan las pruebas automáticas (CI) y otro compañero lo aprueba.
 - Las claves (IA, base de datos, firma) van en GitHub Secrets o en `.env`, nunca en el código.
 
 ### ¿Algo falló o tienes una idea?
