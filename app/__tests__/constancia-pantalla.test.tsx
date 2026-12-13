@@ -16,8 +16,10 @@ jest.mock('expo-sharing', () => ({
 }));
 jest.mock('expo-crypto', () => ({ digestStringAsync: async () => 'huella', CryptoDigestAlgorithm: { SHA256: 'SHA-256' } }));
 jest.mock('../modules/lukia-constancias', () => ({ __esModule: true, default: { leerTexto: jest.fn() } }));
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null } }));
 jest.mock('../src/datos/db', () => ({
   categoriaRecordada: () => null, constanciaRepetida: jest.fn(() => null), guardarConstancia: jest.fn(),
+  totalesDelMes: () => ({ entradas: 0, salidas: 0 }),
 }));
 jest.mock('../src/datos/sync', () => ({ sincronizar: jest.fn() }));
 

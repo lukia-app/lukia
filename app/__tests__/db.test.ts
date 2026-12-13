@@ -190,7 +190,7 @@ describe('con la base abierta', () => {
   test('limpiar borra las tablas, el cursor, el saldo, el dueño, lo de Lukia y lo de la 1.0', () => {
     limpiarDatosLocales();
     expect(abierta.sql.join(' ')).toMatch(/DELETE FROM movimientos;.*contrapartes_locales;.*avisos_procesados;.*pases_propios;/);
-    for (const clave of ['gastos', 'sync:cursor', 'saldo', 'usuario', 'lukia:perfil', 'lukia:planes', 'lukia:chat', 'lukia:conocida']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
+    for (const clave of ['gastos', 'sync:cursor', 'saldo', 'fijos', 'tope', 'usuario', 'lukia:perfil', 'lukia:planes', 'lukia:chat', 'lukia:conocida']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
   });
 });
 

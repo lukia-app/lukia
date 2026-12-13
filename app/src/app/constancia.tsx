@@ -10,11 +10,12 @@ import { LogoAnimado } from '../componentes/LogoLukia';
 import { TarjetaMovimiento } from '../componentes/TarjetaMovimiento';
 import { Texto } from '../componentes/Texto';
 import { categoriaDeConstancia, enRenglones, leerConstancia, textoDeHuellaConstancia, type ConstanciaLeida } from '../constancias';
-import { categoriaRecordada, constanciaRepetida, guardarConstancia } from '../datos/db';
+import { categoriaRecordada, constanciaRepetida, guardarConstancia, totalesDelMes } from '../datos/db';
 import { sincronizar } from '../datos/sync';
 import { leerMonto } from '../montos';
 import { FECHA_LARGA, HORA, METODOS, type Movimiento } from '../movimientos';
 import { useTema } from '../tema';
+import { avisoDeTope } from '../tope';
 
 type Borrador = Pick<Movimiento, 'tipo' | 'categoria' | 'por_revisar'> &
   Pick<ConstanciaLeida, 'metodo' | 'contraparte'> & { fecha: Date; huella: string };
@@ -64,7 +65,7 @@ function salir() {
 }
 
 /** El visto bueno al guardar: se nota que quedó anotada sin tener que buscarla. */
-function Listo() {
+function Listo({ tope }: { tope: string }) {
   const { c } = useTema();
   const [escala] = useState(() => new Animated.Value(0.6));
   useEffect(() => {
@@ -82,7 +83,7 @@ function Listo() {
         Anotado
       </Texto>
       <Texto tono="suave" className="text-sm">
-        Lo verás en tu inicio de LukIA
+        {tope || 'Lo verás en tu inicio de LukIA'}
       </Texto>
     </View>
   );
@@ -144,7 +145,7 @@ function UnaConstancia() {
   if (listo) {
     return (
       <Pantalla>
-        <Listo />
+        <Listo tope={vista?.tipo === 'gasto' ? avisoDeTope(totalesDelMes().salidas) : ''} />
       </Pantalla>
     );
   }

@@ -8,7 +8,8 @@ import { api } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
-jest.mock('../src/datos/db', () => ({ guardarMovimiento: jest.fn() }));
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null } }));
+jest.mock('../src/datos/db', () => ({ guardarMovimiento: jest.fn(), totalesDelMes: () => ({ entradas: 0, salidas: 0 }) }));
 jest.mock('../src/datos/sync', () => ({ sincronizar: jest.fn() }));
 jest.mock('../src/sesion', () => ({ api: jest.fn() }));
 

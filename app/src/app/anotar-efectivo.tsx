@@ -6,13 +6,14 @@ import { Aviso, Boton, Campo, Pantalla } from '../componentes/base';
 import { TarjetaMovimiento } from '../componentes/TarjetaMovimiento';
 import { Texto } from '../componentes/Texto';
 import { categoriasDe, otros } from '../categorias';
-import { guardarMovimiento } from '../datos/db';
+import { guardarMovimiento, totalesDelMes } from '../datos/db';
 import { sincronizar } from '../datos/sync';
 import { leerFrase, type Leido } from '../frase';
 import { METODOS, type Movimiento } from '../movimientos';
 import { formatearMonto } from '../montos';
 import { api } from '../sesion';
 import { useTema } from '../tema';
+import { avisoDeTope } from '../tope';
 
 type Borrador = Pick<Movimiento, 'tipo' | 'centimos' | 'categoria' | 'metodo' | 'nota' | 'por_revisar'>;
 type RespuestaIA = Omit<Borrador, 'centimos' | 'por_revisar'> & { centimos: number | null };
@@ -60,7 +61,9 @@ export default function AnotarEfectivo() {
     sincronizar();
     router.back();
     // confirmación que no frena: se ve sobre la pantalla a la que se vuelve
-    ToastAndroid.show(`Anotado: ${vista.tipo === 'gasto' ? '−' : '+'} ${formatearMonto(vista.centimos)}`, ToastAndroid.SHORT);
+    const tope = vista.tipo === 'gasto' && avisoDeTope(totalesDelMes().salidas);
+    const anotado = `Anotado: ${vista.tipo === 'gasto' ? '−' : '+'} ${formatearMonto(vista.centimos)}`;
+    ToastAndroid.show(tope ? `${anotado}. ${tope}` : anotado, tope ? ToastAndroid.LONG : ToastAndroid.SHORT);
   }
 
   return (

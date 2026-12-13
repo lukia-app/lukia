@@ -12,6 +12,7 @@ import { PagosFijos } from '../../componentes/PagosFijos';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { AvatarLukia, TarjetaPlan } from '../../componentes/Lukia';
 import { Texto } from '../../componentes/Texto';
+import { TopeDelMes } from '../../componentes/TopeDelMes';
 import { CLAVE_CONSTANCIAS, datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
 import type { EstadoFijos } from '../../fijos';
 import { useRecargar } from '../../datos/sync';
@@ -168,6 +169,7 @@ export default function Inicio() {
         <Resumen tipo="ingreso" centimos={totales.entradas} />
         <Resumen tipo="gasto" centimos={totales.salidas} />
       </View>
+      <TopeDelMes gastado={totales.salidas} />
       <View className="flex-row items-center justify-between">
         <Texto peso="negrita" className="text-lg" accessibilityRole="header">
           Lo último
