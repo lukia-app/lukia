@@ -397,10 +397,10 @@ def anota(tema, forma):
         if not frase:
             c += texto(p[3], w / 2 - 14, h / 2 - 18, 11, T['suave'], 500, 'd')
         (x0, y0, e0, o0), (x1, y1, e1, o1), (x2, y2, e2, o2) = cola
-        t = 3 * i
+        t = 3 * i  # la de adelante sale antes de que avance la fila: no se tapan
         viaje = L.viaje([(t, {'x': x0, 'y': y0 - 26, 'e': e0 - .08, 'o': 0}), (t + .8, {'y': y0, 'e': e0, 'o': o0}), (t + paso, {}),
                          (t + paso + .8, {'x': x1, 'y': y1, 'e': e1, 'o': o1}), (t + 2 * paso, {}), (t + 2 * paso + .8, {'x': x2, 'y': y2, 'e': e2, 'o': o2}),
-                         (t + 3 * paso, {}, 'cubic-bezier(.6,0,.6,1)'), (t + 3 * paso + 1, {'x': sx, 'y': sy, 'e': .12, 'o': 0})], ciclo)
+                         (t + 3 * paso - .7, {}, 'cubic-bezier(.6,0,.6,1)'), (t + 3 * paso + .3, {'x': sx, 'y': sy, 'e': .12, 'o': 0})], ciclo)
         L.pon(g(c, clase=viaje))
 
     # lo que LukIA saca de cada una
