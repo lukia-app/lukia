@@ -119,7 +119,7 @@ export function db(): SQLiteDatabase {
   return abierta;
 }
 
-const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar';
+const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar, huella';
 
 export function listarMovimientos(limite = 500): Movimiento[] {
   return db().getAllSync<Movimiento>(

@@ -167,19 +167,20 @@ fn montos_de(frase: &str) -> Vec<i32> {
     montos
 }
 
-/// El monto que dio la IA, en céntimos, si vale. Antiinvento: si el usuario escribió números,
-/// tiene que ser uno de ellos.
+/// El monto que dio la IA, en céntimos, si vale. Antiinvento: tiene que ser uno de los números
+/// que escribió el usuario; sin dígitos no vale ninguno.
 pub(crate) fn monto_del_usuario(dicho: &str, monto: &str) -> Option<i32> {
     let c = leer_monto(monto)?;
-    (!dicho.bytes().any(|b| b.is_ascii_digit()) || montos_de(dicho).contains(&c)).then_some(c)
+    montos_de(dicho).contains(&c).then_some(c)
 }
 
 /// Revisa la respuesta de la IA. `None` si no vale: se pasa al siguiente proveedor.
 fn validar(frase: &str, contenido: &str) -> Option<Interpretacion> {
     let s: Salida = serde_json::from_str(contenido).ok()?;
     let centimos = match &s.s {
-        Some(m) => Some(monto_del_usuario(frase, m)?),
-        None => None,
+        // sin dígitos ("luca y media") el monto lo lee la app; con "!?" la IA copiaba el 8.50 del ejemplo
+        Some(m) if frase.bytes().any(|b| b.is_ascii_digit()) => Some(monto_del_usuario(frase, m)?),
+        _ => None,
     };
     if s.n.as_deref().is_some_and(|n| !corto(n, 40)) {
         return None;
@@ -618,13 +619,30 @@ mod tests {
             (r.tipo, r.categoria, r.centimos),
             ("ingreso", "Otros ingresos", Some(2000))
         );
-        // sin dígitos en la frase no hay con qué comparar
+        // sin dígitos en la frase el monto de la IA no vale: lo lee la app con sus palabras
         let r = validar(
             "luca y media de caramelos",
             r#"{"t":"g","s":"1.50","k":"comida","m":"efectivo","n":null}"#,
         )
         .unwrap();
-        assert_eq!(r.centimos, Some(150));
+        assert_eq!(r.centimos, None);
+    }
+
+    #[test]
+    fn simbolos_y_textos_raros_no_dan_monto() {
+        let copiado = r#"{"t":"g","s":"8.50","k":"comida","m":"efectivo","n":"8 con 50"}"#;
+        for raro in [
+            "!?",
+            "🙂🙂",
+            "¿¿??",
+            "<script>",
+            "'; DROP TABLE movimientos;--",
+            "ñañañá",
+        ] {
+            assert_eq!(validar(raro, copiado).unwrap().centimos, None, "{raro}");
+        }
+        // un número pegado a símbolos sigue contando
+        assert_eq!(validar("menú=8.50!!", copiado).unwrap().centimos, Some(850));
     }
 
     #[test]

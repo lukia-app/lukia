@@ -232,7 +232,6 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
     if texto.is_empty() || !corto(&texto, MAX_RESPUESTA) {
         return None;
     }
-    let con_numeros = dicho.bytes().any(|b| b.is_ascii_digit());
     let minusculas = dicho.to_lowercase();
     let dichas: Vec<&str> = palabras(&minusculas).collect();
     // "no tengo nada ahorrado": un cero sin números (leer_monto no acepta 0)
@@ -246,7 +245,7 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
         if t.trim().parse::<f64>().is_ok_and(|v| v == 0.0) {
             return dijo_cero.then_some(0);
         }
-        con_numeros.then(|| monto_del_usuario(dicho, &t)).flatten()
+        monto_del_usuario(dicho, &t)
     };
     let pedidas = s.a.len().min(MAX_ACCIONES);
     let acciones: Vec<Accion> = s
