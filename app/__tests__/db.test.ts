@@ -1,7 +1,7 @@
 import { openDatabaseSync } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import {
-  aplicarSync, borrarMovimiento, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
+  aplicarSync, borrarMovimiento, totalesDesde, gastosPorDia, gastosViejosAFilas, guardarAvisos, guardarMovimiento, guardarSaldo, importarGastosViejos, leerSaldo,
   limpiarDatosLocales, migrar, type FilaSync,
 } from '../src/datos/db';
 
@@ -162,6 +162,17 @@ describe('con la base abierta', () => {
     abierta.runSync = runAntes;
   });
 
+  test('totalesDesde sin fin cuenta lo de hoy: SQLite compara las fechas como texto', () => {
+    const args: string[] = [];
+    const antes = abierta.getFirstSync;
+    abierta.getFirstSync = ((_: string, ...a: string[]) => (args.push(...a), { entradas: 0, salidas: 0 })) as never;
+    totalesDesde(new Date('2026-12-01T05:00:00Z'));
+    abierta.getFirstSync = antes;
+    const [desde, hasta] = args;
+    const hoy = '2026-12-12T15:35:00.000Z'; // así guarda la fecha un movimiento
+    expect(hoy >= desde && hoy < hasta).toBe(true);
+  });
+
   test('gastosPorDia suma por día local y deja en 0 los días sin gastos', () => {
     const local = (dia: number, hora: number) => new Date(2026, 1, dia, hora).toISOString();
     abierta.getAllSync = (() => [
@@ -179,7 +190,7 @@ describe('con la base abierta', () => {
   test('limpiar borra las tablas, el cursor, el saldo, el dueño, lo de Lukia y lo de la 1.0', () => {
     limpiarDatosLocales();
     expect(abierta.sql.join(' ')).toMatch(/DELETE FROM movimientos;.*contrapartes_locales;.*avisos_procesados;.*pases_propios;/);
-    for (const clave of ['gastos', 'sync:cursor', 'saldo', 'usuario', 'lukia:perfil', 'lukia:planes', 'lukia:chat', 'lukia:conocida']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
+    for (const clave of ['gastos', 'sync:cursor', 'saldo', 'fijos', 'tope', 'usuario', 'lukia:perfil', 'lukia:planes', 'lukia:chat', 'lukia:conocida']) expect(Storage.removeItemSync).toHaveBeenCalledWith(clave);
   });
 });
 

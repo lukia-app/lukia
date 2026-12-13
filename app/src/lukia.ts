@@ -3,7 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { calcularAlcance, type Alcance } from './alcanza';
 import { agruparCategorias, mayorCategoria } from './categorias';
 import {
-  borrarSaldo, CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+  borrarSaldo, CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_MODELO, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
   inicioDelMes, totalesDelMes, totalesPorMes,
 } from './datos/db';
 import { formatearMonto } from './montos';
@@ -61,6 +61,14 @@ export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, 'si');
 export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
 export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
+
+/** El modelo del chat. null: el gratis, con el candado de DeepSeek cerrado; con él abierto, el que eligió. */
+export type Modelo = 'gratis' | 'deepseek' | null;
+export function leerModelo(): Modelo {
+  const m = Storage.getItemSync(CLAVE_MODELO);
+  return m === 'gratis' || m === 'deepseek' ? m : null;
+}
+export const guardarModelo = (m: Modelo) => (m ? Storage.setItemSync(CLAVE_MODELO, m) : Storage.removeItemSync(CLAVE_MODELO));
 
 const guardarPlanes = (p: Plan[]) => Storage.setItemSync(CLAVE_PLANES, JSON.stringify(p));
 
@@ -220,7 +228,7 @@ export function caminoDelPlan(p: Cuota, cortes = 4): { periodo: number; juntado:
 /** Saldo día por día de hoy a fin de mes al ritmo actual. Sin saldo, parte de lo que sobra del mes. */
 export function proyeccion(alcance: Alcance, mes: { entradas: number; salidas: number }): number[] {
   const inicio = alcance.saldoHoy ?? mes.entradas - mes.salidas;
-  return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - alcance.ritmo * k);
+  return Array.from({ length: alcance.diasQueFaltan + 1 }, (_, k) => inicio - (k && alcance.porPagar) - alcance.ritmo * k);
 }
 
 const DIA_Y_MES = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'long' });
@@ -268,7 +276,9 @@ export function armarContexto(d: {
     `perfil: ${datosPerfil.length ? datosPerfil.join(', ') : 'vacío'}`,
     `plata hoy: ${alcance.saldoHoy === null ? 'no la dijo' : formatearMonto(alcance.saldoHoy)}`,
     `este mes: entró ${formatearMonto(d.mes.entradas)}, salió ${formatearMonto(d.mes.salidas)}`,
-    `gasta unos ${formatearMonto(alcance.ritmo)} al día`,
+    `gasta unos ${formatearMonto(alcance.ritmo)} al día, sin contar pagos fijos`,
+    // solo el total: el nombre puede ser de una persona y no sale del celular
+    `pagos fijos que le faltan este mes: ${formatearMonto(alcance.porPagar)}`,
     `¿me alcanza?: ${alcance.mensaje}`,
     `gasto por categoría este mes: ${lista(d.categorias)}`,
     `el mes pasado: entró ${formatearMonto(d.mesAntes.entradas)}, salió ${formatearMonto(d.mesAntes.salidas)}`,

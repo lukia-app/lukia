@@ -1,16 +1,20 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
+import Storage from 'expo-sqlite/kv-store';
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Sparkles, TriangleAlert, Wallet } from 'lucide-react-native';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 import { calcularAlcance, type Alcance } from '../../alcanza';
-import { avisoDeLectura } from '../../avisos';
+import { AVISO_CONSTANCIAS, avisoDeLectura } from '../../avisos';
 import { Aviso, Boton, Campo, Pantalla, Tarjeta, Titulo } from '../../componentes/base';
 import { FilaMovimiento } from '../../componentes/FilaMovimiento';
+import { PagosFijos } from '../../componentes/PagosFijos';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { AvatarLukia, TarjetaPlan } from '../../componentes/Lukia';
 import { Texto } from '../../componentes/Texto';
-import { datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
+import { TopeDelMes } from '../../componentes/TopeDelMes';
+import { CLAVE_CONSTANCIAS, datosAlcanza, guardarSaldo, listarMovimientos } from '../../datos/db';
+import type { EstadoFijos } from '../../fijos';
 import { useRecargar } from '../../datos/sync';
 import { leerPlanes, type Plan } from '../../lukia';
 import { formatearMonto, leerMonto, montoConSigno } from '../../montos';
@@ -51,6 +55,7 @@ export default function Inicio() {
   const [ultimos, setUltimos] = useState<Movimiento[]>([]);
   const [totales, setTotales] = useState({ entradas: 0, salidas: 0 });
   const [alcance, setAlcance] = useState<Alcance | null>(null);
+  const [fijos, setFijos] = useState<EstadoFijos>();
   const [hoja, setHoja] = useState(false);
   const [saldoEscrito, setSaldoEscrito] = useState('');
   const [errorSaldo, setErrorSaldo] = useState(false);
@@ -61,8 +66,10 @@ export default function Inicio() {
     const datos = datosAlcanza();
     setUltimos(listarMovimientos(3));
     if (LukiaNotificaciones) setLectura(avisoDeLectura(LukiaNotificaciones.tienePermiso(), LukiaNotificaciones.ultimoAviso()));
+    else setLectura(Storage.getItemSync(CLAVE_CONSTANCIAS) === 'si' ? null : AVISO_CONSTANCIAS);
     setTotales(datos.mes);
     setPlanes(leerPlanes().reverse());
+    setFijos(datos.fijos);
     setAlcance(calcularAlcance(datos));
   }, []);
   useRecargar(cargar);
@@ -84,14 +91,14 @@ export default function Inicio() {
   const hoy = FECHA_LARGA.format(new Date());
   const estado = ESTADOS[alcance?.estado ?? 'empezando'];
   return (
-    <Pantalla>
+    <Pantalla conBarra>
       <View>
         <Texto tono="suave" className="text-sm">
           {hoy.charAt(0).toUpperCase() + hoy.slice(1)}
         </Texto>
         <Titulo>¿Me alcanza?</Titulo>
       </View>
-      {lectura && <Aviso texto={lectura} accion="Revisar" onAccion={() => router.push('/activar')} />}
+      {lectura && <Aviso texto={lectura} accion={LukiaNotificaciones ? 'Revisar' : 'Ver cómo'} onAccion={() => router.push('/activar')} />}
       <View
         className="gap-2.5 rounded-[20px] border border-borde p-5"
         style={{
@@ -105,7 +112,7 @@ export default function Inicio() {
             {estado.texto}
           </Texto>
         </View>
-        <Texto peso="negrita" className="text-[22px] leading-7" accessibilityRole="summary">
+        <Texto peso="negrita" className="text-[22px] leading-[29px]" accessibilityRole="summary">
           {alcance?.mensaje}
         </Texto>
         {alcance && alcance.estado !== 'empezando' && (
@@ -118,14 +125,23 @@ export default function Inicio() {
             {alcance.saldoHoy === null ? cuantoFalta(alcance.diasQueFaltan) : `tienes ${formatearMonto(alcance.saldoHoy)}`}
           </Texto>
         )}
+        {!!alcance?.porPagar && alcance.estado !== 'empezando' && (
+          <Texto tono="suave" className="text-sm">
+            Ya aparté{' '}
+            <Texto peso="negrita" numeros>
+              {formatearMonto(alcance.porPagar)}
+            </Texto>{' '}
+            de los pagos fijos que te faltan.
+          </Texto>
+        )}
         <Boton variante="secundario" texto="Ajustar con mi saldo" icono={<Wallet size={20} color={c.texto} />} onPress={abrirHoja} />
       </View>
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Abre el chat con Lukia"
         onPress={() => router.push('/lukia')}
-        className="flex-row items-center gap-3 rounded-2xl border border-borde bg-tarjeta p-4"
-        style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+        className="flex-row items-center gap-3 overflow-hidden rounded-2xl border border-borde bg-tarjeta p-4"
+        android_ripple={{ color: c.glow, foreground: true }}
       >
         <AvatarLukia tamano={44} />
         <View className="flex-1">
@@ -148,10 +164,12 @@ export default function Inicio() {
           ))}
         </View>
       )}
+      {fijos && <PagosFijos estado={fijos} onCambio={cargar} />}
       <View className="flex-row gap-3">
         <Resumen tipo="ingreso" centimos={totales.entradas} />
         <Resumen tipo="gasto" centimos={totales.salidas} />
       </View>
+      <TopeDelMes gastado={totales.salidas} />
       <View className="flex-row items-center justify-between">
         <Texto peso="negrita" className="text-lg" accessibilityRole="header">
           Lo último
@@ -168,7 +186,7 @@ export default function Inicio() {
             Todavía no hay movimientos.
           </Texto>
         ) : (
-          ultimos.map((m) => <FilaMovimiento key={m.id} movimiento={m} onPress={() => router.navigate('/movimientos')} />)
+          ultimos.map((m) => <FilaMovimiento key={m.id} movimiento={m} conFecha onPress={() => router.navigate({ pathname: '/movimientos', params: { ver: m.id } })} />)
         )}
       </View>
       <HojaInferior visible={hoja} onCerrar={() => setHoja(false)}>
@@ -179,6 +197,7 @@ export default function Inicio() {
           Suma lo que tienes en Yape, en tus tarjetas y en efectivo. Desde ahora cuento lo que entra y sale.
         </Texto>
         <Campo
+          enHoja
           etiqueta="Tu plata hoy (S/)"
           value={saldoEscrito}
           onChangeText={(t) => {

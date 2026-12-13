@@ -1,0 +1,52 @@
+name: Página
+
+# Publica en https://lukia-app.github.io/lukia/ la página de presentación (pagina/) y la política de privacidad.
+on:
+  pull_request:
+    paths: [pagina/**, docs/privacidad.html, .github/workflows/pagina.yml]
+  push:
+    branches: [dev]
+    paths: [pagina/**, docs/privacidad.html, .github/workflows/pagina.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pagina
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pagina/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          SITIO: https://lukia-app.github.io/lukia
+      - run: cp ../docs/privacidad.html dist/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pagina/dist
+
+  publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    needs: construir
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - id: publicar
+        uses: actions/deploy-pages@v5

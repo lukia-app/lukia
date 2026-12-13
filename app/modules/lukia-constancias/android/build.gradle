@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.lukiapp'
+version = '1.0.0'
+
+expoModule {
+  v2 true
+}
+
+android {
+  namespace "expo.modules.lukiaconstancias"
+}
+
+dependencies {
+  // la versión con el modelo dentro del APK: funciona sin internet y sin Servicios de Google Play
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+  // atajo de Compartir (ShortcutManagerCompat): la app ya trae androidx.core, aquí solo se declara
+  implementation 'androidx.core:core-ktx:1.13.1'
+}

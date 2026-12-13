@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { leerAviso, textoDeHuella, type Aviso } from '../avisos';
 import { nombrePropio } from './avisos';
-import { CLAVE_ANALISIS, CLAVE_CORREOS, CLAVE_CORREOS_VISTOS, guardarAvisos, inicioDelMes } from './db';
+import { CLAVE_ANALISIS, CLAVE_CORREOS, CLAVE_CORREOS_VISTOS, CLAVE_GMAIL_PAUSA, guardarAvisos, inicioDelMes } from './db';
 import { configurarGoogle } from '../sesion';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
@@ -13,6 +13,8 @@ const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 const BANCOS = 'from:(bcp OR yape OR scotiabank OR interbank OR bbva OR banbif OR bn.com.pe) -from:novedadesyape.pe -from:medallia.com';
 const MAX_PRIMERA = 300; // correos en el primer análisis: un mes y medio de pagos de sobra
 const A_LA_VEZ = 2; // correos que se bajan juntos: con 10 y con 4, Gmail respondió 403 (12/12)
+// shortcut: si Gmail frena sin decir hasta cuándo, se supone 15 min; subirlo si vuelve a frenar al terminar
+const PAUSA_SIN_HORA = 15 * 60_000;
 // shortcut: dominios supuestos salvo scotiabank; los rechazados salen en el log para corregir la lista
 const DOMINIOS = [
   'bcp.com.pe', 'notificacionesbcp.com.pe', 'viabcp.com', 'yape.pe', 'yape.com.pe', 'scotiabank.com.pe',
@@ -32,6 +34,15 @@ export function paraOtraPersona(texto: string, nombre: string | null): boolean {
 }
 
 export const leeCorreos = () => Storage.getItemSync(CLAVE_CORREOS) === 'si';
+
+/** Hasta cuándo Gmail pidió no llamarlo, o null. Llamarlo antes alarga el bloqueo (13/12). */
+export function gmailEnPausaHasta(ahora = Date.now()): Date | null {
+  const hasta = Number(Storage.getItemSync(CLAVE_GMAIL_PAUSA));
+  return hasta > ahora ? new Date(hasta) : null;
+}
+
+/** Gmail frenó por muchos pedidos: lo leído hasta ahí se guarda y se sigue después de la pausa. */
+class GmailEnPausa extends Error {}
 /** true cuando ya se leyó el mes pasado completo (el primer análisis). */
 export const correosAnalizados = () => Storage.getItemSync(CLAVE_ANALISIS) === 'si';
 
@@ -111,14 +122,22 @@ const esperar = (ms: number) => new Promise((listo) => setTimeout(listo, ms));
 async function pedir<T>(url: string, token: string, intento = 0): Promise<T> {
   const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
   if (r.ok) return r.json();
-  // el motivo que da Gmail (p. ej. "rateLimitExceeded"): no trae datos del correo
-  const motivo: string | null = await Promise.resolve()
+  // el motivo que da Gmail (p. ej. "rateLimitExceeded") y su mensaje: no traen datos del correo
+  const error: { message?: string; status?: string; errors?: { reason?: string }[] } | null = await Promise.resolve()
     .then(() => r.json())
-    .then((j) => j?.error?.errors?.[0]?.reason ?? j?.error?.status ?? null, () => null);
-  // Gmail frena con 403/429 si se le pide muy rápido (pasó en el primer análisis, 12/12): espera 2, 4 y 8 s
-  if ((r.status === 403 || r.status === 429) && /rate|limit|quota|RESOURCE_EXHAUSTED/i.test(motivo ?? 'rate') && intento < 3) {
-    await esperar(2000 * 2 ** intento);
-    return pedir(url, token, intento + 1);
+    .then((j) => j?.error ?? null, () => null);
+  const motivo = error?.errors?.[0]?.reason ?? error?.status ?? null;
+  // Gmail frena con 403/429 si se le pide muy rápido (pasó en el primer análisis, 12/12)
+  if ((r.status === 403 || r.status === 429) && /rate|limit|quota|RESOURCE_EXHAUSTED/i.test(motivo ?? 'rate')) {
+    // "User-rate limit exceeded. Retry after 2026-12-13T17:30:00Z": hasta esa hora todo pedido falla
+    const hasta = Date.parse(/retry after (\S+)/i.exec(error?.message ?? '')?.[1] ?? '');
+    // sin hora suele ser un frenazo corto: espera 2, 4 y 8 s
+    if (!hasta && intento < 3) {
+      await esperar(2000 * 2 ** intento);
+      return pedir(url, token, intento + 1);
+    }
+    Storage.setItemSync(CLAVE_GMAIL_PAUSA, String(hasta || Date.now() + PAUSA_SIN_HORA));
+    throw new GmailEnPausa(`Gmail pidió esperar (${motivo ?? 'sin motivo'})`);
   }
   throw new Error(`Gmail respondió ${r.status} (${motivo ?? 'sin motivo'})`);
 }
@@ -146,10 +165,16 @@ async function listar(q: string, token: string, max: number): Promise<string[]> 
  * Devuelve cuántos movimientos creó.
  */
 export async function leerCorreos(): Promise<number> {
-  if (!leeCorreos()) return 0;
+  if (!leeCorreos() || gmailEnPausaHasta()) return 0;
   const primera = !correosAnalizados();
   const accessToken = await tokenDeGmail();
-  const ids = await listar(busqueda(primera), accessToken, primera ? MAX_PRIMERA : 25);
+  let ids: string[];
+  try {
+    ids = await listar(busqueda(primera), accessToken, primera ? MAX_PRIMERA : 25);
+  } catch (e) {
+    if (e instanceof GmailEnPausa) return 0;
+    throw e;
+  }
   const vistos: string[] = JSON.parse(Storage.getItemSync(CLAVE_CORREOS_VISTOS) ?? '[]');
   const nuevos = ids.filter((id) => !vistos.includes(id));
   const nombre = nombrePropio();
@@ -200,7 +225,8 @@ export async function leerCorreos(): Promise<number> {
   // después de guardar: si algo falla antes, se vuelven a bajar. Si Gmail cortó a la mitad, se guarda lo
   // avanzado y la próxima vez sigue con el resto (el primer análisis se marca solo cuando termina)
   Storage.setItemSync(CLAVE_CORREOS_VISTOS, JSON.stringify(fallo ? [...new Set([...vistos, ...hechos])] : ids));
-  if (fallo) throw fallo;
-  if (primera) Storage.setItemSync(CLAVE_ANALISIS, 'si');
+  // con Gmail en pausa no es un error: queda lo leído y se sigue solo después
+  if (fallo && !(fallo instanceof GmailEnPausa)) throw fallo;
+  if (primera && !fallo) Storage.setItemSync(CLAVE_ANALISIS, 'si');
   return creados;
 }

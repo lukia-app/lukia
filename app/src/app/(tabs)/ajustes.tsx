@@ -1,8 +1,10 @@
-import { Fragment, useState } from 'react';
-import { View } from 'react-native';
+import { Fragment, useEffect, useState } from 'react';
+import { AppState, ToastAndroid, View } from 'react-native';
 import { router } from 'expo-router';
-import { ChevronRight, Info, LogOut, Trash2 } from 'lucide-react-native';
-import { Aviso, Boton, Chip, Etiqueta, Interruptor, Opcion, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
+import { ChevronRight, CirclePlus, Info, LogOut, Share2, Trash2 } from 'lucide-react-native';
+import LukiaConstancias from '../../../modules/lukia-constancias';
+import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
+import { Aviso, Boton, Chip, Etiqueta, Opcion, OpcionInterruptor, Pantalla, Separador, Tarjeta, Titulo } from '../../componentes/base';
 import { HojaInferior } from '../../componentes/HojaInferior';
 import { SelectorTema } from '../../componentes/SelectorTema';
 import { Texto } from '../../componentes/Texto';
@@ -11,59 +13,74 @@ import { appLeida, ponerAppLeida } from '../../datos/avisos';
 import { dejarDeLeerCorreos, leeCorreos, permitirCorreos } from '../../datos/correos';
 import { contarPendientes } from '../../datos/db';
 import { sincronizar } from '../../datos/sync';
-import { guardarRecordatorio, HORAS, leerRecordatorio, type Recordatorio } from '../../recordatorio';
+import { guardarRecordatorio, HORAS, leerRecordatorio, permisoDeAvisos, type Recordatorio } from '../../recordatorio';
 import { borrarCuenta, cerrarSesion } from '../../sesion';
 import { useTema } from '../../tema';
 
 function AppLeida({ nombre }: { nombre: string }) {
   const [activa, setActiva] = useState(() => appLeida(nombre));
   return (
-    <Opcion texto={nombre}>
-      <Interruptor
-        etiqueta={`Leer avisos de ${nombre}`}
-        valor={activa}
-        onCambio={(v) => {
-          setActiva(v);
-          ponerAppLeida(nombre, v);
-        }}
-      />
-    </Opcion>
+    <OpcionInterruptor
+      texto={nombre}
+      etiqueta={`Leer avisos de ${nombre}`}
+      valor={activa}
+      onCambio={(v) => {
+        setActiva(v);
+        ponerAppLeida(nombre, v);
+      }}
+    />
   );
 }
 
 function CorreosDelBanco() {
   const [activa, setActiva] = useState(leeCorreos);
   return (
-    <Opcion texto="Correos del banco">
-      <Interruptor
-        etiqueta="Leer los correos del banco"
-        valor={activa}
-        onCambio={async (v) => {
-          if (!v) {
-            dejarDeLeerCorreos();
-            return setActiva(false);
-          }
-          const dado = await permitirCorreos().catch((e) => (console.warn('No se pudo dar permiso de Gmail', e?.code), false));
-          setActiva(dado);
-          if (dado) sincronizar(); // trae los correos de los últimos días
-        }}
-      />
-    </Opcion>
+    <OpcionInterruptor
+      texto="Correos del banco"
+      etiqueta="Leer los correos del banco"
+      valor={activa}
+      onCambio={async (v) => {
+        if (!v) {
+          dejarDeLeerCorreos();
+          return setActiva(false);
+        }
+        const dado = await permitirCorreos().catch((e) => (console.warn('No se pudo dar permiso de Gmail', e?.code), false));
+        setActiva(dado);
+        if (dado) sincronizar(); // trae los correos de los últimos días
+      }}
+    />
   );
 }
 
 function RecordatorioEfectivo() {
   const [r, setR] = useState(leerRecordatorio);
+  // sin el permiso de Android el aviso nunca sale: el interruptor no puede decir "encendido"
+  const [permiso, setPermiso] = useState(true);
+  useEffect(() => {
+    const revisar = () => permisoDeAvisos().then(setPermiso, () => {});
+    revisar();
+    const s = AppState.addEventListener('change', (e) => e === 'active' && revisar()); // al volver de los ajustes
+    return () => s.remove();
+  }, []);
   function cambiar(nuevo: Recordatorio) {
     setR(nuevo);
     guardarRecordatorio(nuevo).catch(console.warn);
   }
+  async function encender(v: boolean) {
+    if (v && !permiso && !(await permisoDeAvisos(true))) return; // fue a los ajustes del celular
+    setPermiso(true);
+    cambiar({ ...r, encendido: v });
+  }
+  const encendido = r.encendido && permiso;
   return (
     <Tarjeta>
-      <Opcion texto="Avisarme cada noche">
-        <Interruptor etiqueta="Recordatorio de efectivo" valor={r.encendido} onCambio={(v) => cambiar({ ...r, encendido: v })} />
-      </Opcion>
-      {r.encendido && (
+      <OpcionInterruptor texto="Avisarme cada noche" etiqueta="Avisarme cada noche para anotar el efectivo" valor={encendido} onCambio={encender} />
+      {r.encendido && !permiso && (
+        <Texto tono="suave" className="px-4 pb-4 text-sm">
+          Las notificaciones de LukIA están apagadas en tu celular. Enciende el interruptor para activarlas.
+        </Texto>
+      )}
+      {encendido && (
         <>
           <Separador />
           <View accessibilityRole="radiogroup" accessibilityLabel="Hora del recordatorio" className="flex-row flex-wrap gap-2 p-4">
@@ -75,6 +92,12 @@ function RecordatorioEfectivo() {
       )}
     </Tarjeta>
   );
+}
+
+/** Android muestra su propia pregunta; si ya estaba puesto, también cuenta como sí. */
+async function ponerMosaico() {
+  const puesto = await LukiaConstancias?.ofrecerMosaico().catch((e) => (console.warn(e), false));
+  if (puesto) ToastAndroid.show('Listo: baja la cortina de arriba y toca "Anotar gasto"', ToastAndroid.LONG);
 }
 
 export default function Ajustes() {
@@ -118,21 +141,37 @@ export default function Ajustes() {
   }
 
   return (
-    <Pantalla>
+    <Pantalla conBarra>
       <Titulo>Ajustes</Titulo>
       <Etiqueta>APARIENCIA</Etiqueta>
       <SelectorTema />
       <Etiqueta>LECTURA AUTOMÁTICA</Etiqueta>
       <Tarjeta>
-        {APPS.map(({ nombre }, i) => (
-          <Fragment key={nombre}>
-            {i > 0 && <Separador />}
-            <AppLeida nombre={nombre} />
-          </Fragment>
-        ))}
+        {LukiaNotificaciones ? (
+          APPS.map(({ nombre }, i) => (
+            <Fragment key={nombre}>
+              {i > 0 && <Separador />}
+              <AppLeida nombre={nombre} />
+            </Fragment>
+          ))
+        ) : (
+          <Opcion texto="Cómo anotar con tu constancia" icono={Share2} onPress={() => router.push('/activar')}>
+            <ChevronRight size={20} color={c.suave} />
+          </Opcion>
+        )}
         <Separador />
         <CorreosDelBanco />
       </Tarjeta>
+      {LukiaConstancias?.puedeOfrecerMosaico && (
+        <>
+          <Etiqueta>ANOTAR MÁS RÁPIDO</Etiqueta>
+          <Tarjeta>
+            <Opcion texto="Botón en los ajustes rápidos" icono={CirclePlus} onPress={ponerMosaico}>
+              <ChevronRight size={20} color={c.suave} />
+            </Opcion>
+          </Tarjeta>
+        </>
+      )}
       <Etiqueta>RECORDATORIO DE EFECTIVO</Etiqueta>
       <RecordatorioEfectivo />
       <Etiqueta>CUENTA</Etiqueta>

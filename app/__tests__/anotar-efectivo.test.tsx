@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 import { router } from 'expo-router';
 import AnotarEfectivo from '../src/app/anotar-efectivo';
 import { guardarMovimiento } from '../src/datos/db';
@@ -8,7 +9,8 @@ import { api } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
-jest.mock('../src/datos/db', () => ({ guardarMovimiento: jest.fn() }));
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemSync: () => null } }));
+jest.mock('../src/datos/db', () => ({ guardarMovimiento: jest.fn(), totalesDelMes: () => ({ entradas: 0, salidas: 0 }) }));
 jest.mock('../src/datos/sync', () => ({ sincronizar: jest.fn() }));
 jest.mock('../src/sesion', () => ({ api: jest.fn() }));
 const mockOyentes: Record<string, (e: unknown) => void> = {};
@@ -24,11 +26,13 @@ beforeEach(() => jest.clearAllMocks());
 async function escribir(frase: string) {
   await render(<AnotarEfectivo />);
   await fireEvent.changeText(screen.getByLabelText('¿Qué pagaste o te dieron?'), frase);
-  await fireEvent.press(screen.getByText('Listo'));
+  await fireEvent.press(screen.getByText('Siguiente'));
 }
 
 test('frase segura: vista previa sin servidor y Guardar guarda y sincroniza', async () => {
+  const cerrarTeclado = jest.spyOn(Keyboard, 'dismiss');
   await escribir('menú 8 lucas');
+  expect(cerrarTeclado).toHaveBeenCalled(); // el teclado no tapa Guardar
   expect(api).not.toHaveBeenCalled();
   expect(screen.getByText('− S/ 8.00')).toBeTruthy();
   expect(screen.getByText('Menú · Efectivo · hoy')).toBeTruthy();
@@ -88,7 +92,7 @@ test('Corregir vuelve a la frase sin guardar', async () => {
   await escribir('pasaje 2');
   await fireEvent.press(screen.getByText('Corregir'));
   expect(screen.queryByText('Guardar')).toBeNull();
-  expect(screen.getByText('Listo')).toBeTruthy();
+  expect(screen.getByText('Siguiente')).toBeTruthy();
   expect(guardarMovimiento).not.toHaveBeenCalled();
 });
 

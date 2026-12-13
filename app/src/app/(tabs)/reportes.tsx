@@ -29,7 +29,7 @@ export default function Reportes() {
 
   if (total === 0) {
     return (
-      <Pantalla>
+      <Pantalla conBarra>
         <Titulo>Reportes</Titulo>
         <Tarjeta className="items-center gap-3 p-6">
           <View className="h-14 w-14 items-center justify-center rounded-2xl bg-alta">
@@ -51,7 +51,7 @@ export default function Reportes() {
   const diaMaximo = dias.indexOf(maximo) + 1;
 
   return (
-    <Pantalla>
+    <Pantalla conBarra>
       <View>
         <Titulo>Reportes</Titulo>
         <Texto tono="suave" className="text-sm">

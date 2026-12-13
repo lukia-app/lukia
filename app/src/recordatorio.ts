@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications'; // por el namespace, eslint (import/namespace) no ve este enum
@@ -10,6 +10,7 @@ export type Recordatorio = { encendido: boolean; hora: number };
 const ID = 'recordatorio-efectivo'; // fijo: siempre hay a lo más un aviso programado
 const CANAL = 'recordatorio';
 const RUTA = '/anotar-efectivo';
+const RUTAS = [RUTA, '/reportes'] as const; // las de los avisos de LukIA: este y el del tope del mes
 const CLAVE = 'recordatorio'; // 'si' o 'no'
 const CLAVE_HORA = 'recordatorio:hora';
 const CLAVE_PEDIDO = 'recordatorio:permiso-pedido';
@@ -47,8 +48,13 @@ async function programarRecordatorio() {
   });
 }
 
-/** Al cerrar sesión: que no siga avisando. Al volver a entrar se programa otra vez. */
-export const apagarRecordatorio = () => Notifications.cancelScheduledNotificationAsync(ID);
+const apagarRecordatorio = () => Notifications.cancelScheduledNotificationAsync(ID);
+
+/** Al cerrar sesión: que no siga avisando ni queden montos en la cortina. Al volver a entrar se programa otra vez. */
+export async function quitarAvisos() {
+  await apagarRecordatorio();
+  await Notifications.dismissAllNotificationsAsync();
+}
 
 /**
  * Al entrar con sesión: crea el canal, pide permiso una sola vez en la vida de la app
@@ -69,12 +75,25 @@ export async function prepararRecordatorio() {
   await programarRecordatorio();
 }
 
-/** Al tocar el aviso se abre Anotar efectivo, también si la app estaba cerrada (patrón de la doc de Expo Router). */
+/**
+ * ¿Puede LukIA mostrar el aviso? Con `pedir`, lo pide; si Android ya no deja preguntar
+ * (dijo que no, o cerró el pedido con atrás), abre los ajustes de LukIA en el celular.
+ */
+export async function permisoDeAvisos(pedir = false): Promise<boolean> {
+  const actual = await Notifications.getPermissionsAsync();
+  if (actual.granted || !pedir) return actual.granted;
+  if (actual.canAskAgain && (await Notifications.requestPermissionsAsync()).granted) return true;
+  await Linking.openSettings();
+  return false;
+}
+
+/** Al tocar un aviso se abre su pantalla (Anotar efectivo o Reportes), también si la app estaba cerrada (patrón de la doc de Expo Router). */
 export function escucharToques() {
   const abrir = (r: Notifications.NotificationResponse | null) => {
-    if (r?.notification.request.content.data?.url !== RUTA) return;
+    const ruta = RUTAS.find((x) => x === r?.notification.request.content.data?.url);
+    if (!ruta) return;
     Notifications.clearLastNotificationResponse(); // para que no se vuelva a abrir al montar otra vez
-    router.navigate(RUTA); // si ya está abierta, no apila otra igual
+    router.navigate(ruta); // si ya está abierta, no apila otra igual
   };
   abrir(Notifications.getLastNotificationResponse());
   return Notifications.addNotificationResponseReceivedListener(abrir);

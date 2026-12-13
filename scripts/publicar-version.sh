@@ -9,8 +9,8 @@ TAG="v$VERSION"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$RAIZ/app"
 REPO="lukia-app/lukia"
-export JAVA_HOME="$HOME/.local/share/jdk21/jdk-21.0.13.1+2"
-export ANDROID_HOME="$HOME/Android/Sdk"
+# shellcheck source=entorno-android.sh
+source "$RAIZ/scripts/entorno-android.sh"
 BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
 
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "La versión debe ser tipo 1.2.3"; exit 1; }
@@ -36,20 +36,7 @@ console.log("app.json: versión " + j.expo.version + ", versionCode " + j.expo.a
 ' "$APP/app.json" "$VERSION"
 
 # 3. Compilar
-echo "Generando android/..."
-(cd "$APP" && npx expo prebuild -p android --clean)
-
-# La API está en http (IP local): sin esto Android bloquea las peticiones en el APK de release.
-if grep -q '^EXPO_PUBLIC_API_URL=http://' "$APP/.env" 2>/dev/null; then
-  MANIFEST="$APP/android/app/src/main/AndroidManifest.xml"
-  grep -q 'usesCleartextTraffic' "$MANIFEST" \
-    || sed -i 's|<application |<application android:usesCleartextTraffic="true" |' "$MANIFEST"
-  grep -q 'usesCleartextTraffic="true"' "$MANIFEST" || { echo "No pude activar http en el manifiesto."; exit 1; }
-fi
-
-echo "Compilando APK (tarda varios minutos)..."
-(cd "$APP/android" && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a \
-  -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=512m" --max-workers=3)
+"$RAIZ/scripts/compilar.sh" web
 
 # 4. Volver a firmar con la llave real (el build sale firmado con la llave de prueba)
 SALIDA="$APP/android/app/build/outputs/apk/release"
@@ -72,3 +59,4 @@ echo "Firma correcta."
 gh release create "$TAG" "$FINAL" -R "$REPO" --title "LukIA $VERSION" --notes "$NOTAS" --latest
 echo "Listo: https://github.com/$REPO/releases/latest/download/lukia.apk"
 echo "Recuerda guardar el cambio de app/app.json en git."
+echo "Último paso (docs/instalar-sin-avisos.md): baja el APK con Chrome en un celular y toca \"Analizar app\" una vez."

@@ -1,13 +1,14 @@
 import { Pressable, View } from 'react-native';
 import { Check } from 'lucide-react-native';
-import { IconoCategoria } from '../categorias';
+import { IconoCategoria, tieneIcono } from '../categorias';
 import { montoConSigno } from '../montos';
 import { detalleDeMovimiento, origenDeMovimiento, type Movimiento } from '../movimientos';
 import { useTema } from '../tema';
+import { LogoMedio, tieneLogo } from './LogoMedio';
 import { Texto } from './Texto';
 
 export function FilaMovimiento({
-  movimiento: m, onPress, onLongPress, pista, seleccionada,
+  movimiento: m, onPress, onLongPress, pista, seleccionada, conFecha,
 }: {
   movimiento: Movimiento;
   onPress?: () => void;
@@ -15,11 +16,15 @@ export function FilaMovimiento({
   pista?: string;
   /** Si es booleano, la fila se puede marcar para borrar varias a la vez. */
   seleccionada?: boolean;
+  /** Para las listas que no van agrupadas por día. */
+  conFecha?: boolean;
 }) {
   const marcando = seleccionada !== undefined;
   const { c } = useTema();
   const origen = origenDeMovimiento(m);
-  const detalle = detalleDeMovimiento(m);
+  const detalle = detalleDeMovimiento(m, conFecha);
+  // sin una categoría que dibujar, dice más el medio que un signo de pregunta (que queda para lo que falta revisar)
+  const logoGrande = !m.por_revisar && !tieneIcono(m.categoria) && tieneLogo(origen);
   const monto = montoConSigno(m.tipo, m.centimos);
   return (
     <Pressable
@@ -29,8 +34,8 @@ export function FilaMovimiento({
       accessibilityHint={pista}
       onPress={onPress}
       onLongPress={onLongPress}
-      className="flex-row items-center gap-3 rounded-2xl border border-borde bg-tarjeta px-3 py-2.5"
-      style={({ pressed }) => pressed && { transform: [{ scale: 0.98 }] }}
+      className="flex-row items-center gap-3 overflow-hidden rounded-2xl border border-borde bg-tarjeta px-3 py-2.5"
+      android_ripple={{ color: c.glow, foreground: true }}
     >
       {marcando ? (
         <View
@@ -40,9 +45,17 @@ export function FilaMovimiento({
         >
           {seleccionada && <Check size={22} color={c['sobre-principal']} />}
         </View>
+      ) : logoGrande ? (
+        <LogoMedio origen={origen} tamano={40} />
       ) : (
         <View className="h-10 w-10 items-center justify-center rounded-xl bg-alta">
           <IconoCategoria categoria={m.categoria} color={c.brillo} />
+          {/* el medio de pago va en la esquina: el dibujo grande dice en qué se gastó */}
+          {tieneLogo(origen) && (
+            <View className="absolute -bottom-1.5 -right-1.5 rounded-lg bg-tarjeta p-0.5">
+              <LogoMedio origen={origen} tamano={20} />
+            </View>
+          )}
         </View>
       )}
       <View className="min-w-0 flex-1">

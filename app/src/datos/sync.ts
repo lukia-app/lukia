@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
+import { avisarTope } from '../avisoTope';
 import { api, tokenActual } from '../sesion';
 import { categorizarComercios, procesarAvisos } from './avisos';
 import { leerCorreos } from './correos';
@@ -31,7 +32,9 @@ export function useRecargar(cargar: () => void) {
  * Sin internet no pasa nada: lo pendiente se queda para la próxima.
  */
 export function sincronizar(): Promise<void> {
+  avisarTope().catch(console.warn); // por lo recién anotado, sin esperar a la red
   enCurso ??= vuelta()
+    .then(() => avisarTope()) // por lo que llegó del banco
     .catch(console.warn)
     .finally(() => {
       enCurso = null;

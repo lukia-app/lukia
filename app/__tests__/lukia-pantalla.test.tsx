@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import Lukia from '../src/app/lukia';
-import { borrarChat, cambiarDeChat, guardarChat, marcarConocida } from '../src/lukia';
+import { borrarChat, cambiarDeChat, guardarChat, guardarModelo, leerModelo, marcarConocida } from '../src/lukia';
 import { api, ErrorServidor } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -48,6 +48,8 @@ jest.mock('../src/lukia', () => {
     cambiarDeChat: jest.fn((ch: { mensajes: unknown[] } | null) => ch?.mensajes ?? []),
     borrarChat: jest.fn(),
     marcarConocida: jest.fn(),
+    leerModelo: jest.fn(() => null),
+    guardarModelo: jest.fn(),
     // como la de verdad, pero sin guardar: el plan va en el mensaje si Lukia lo mandó
     respuestaDeLukia: jest.fn((texto: string, acciones: { tipo: string }[]) => {
       const plan = acciones.find((a) => a.tipo === 'plan');
@@ -87,7 +89,7 @@ test('saluda sola, manda la conversación con el resumen y muestra el plan', asy
   );
   expect(screen.getByText('ármame un plan')).toBeTruthy();
   expect(screen.getByText('Te armé un plan')).toBeTruthy();
-  expect(screen.getByText(/juntas S\/ 1200.00 en 30 semanas \(unos 7 meses\)/)).toBeTruthy();
+  expect(screen.getByText(/juntas S\/ 1,200.00 en 30 semanas \(unos 7 meses\)/)).toBeTruthy();
   // se guarda una vez por vuelta, con la respuesta
   expect(guardarChat).toHaveBeenCalledTimes(1);
   expect(jest.mocked(guardarChat).mock.calls[0][0]).toHaveLength(3);
@@ -259,4 +261,54 @@ test('mientras escucha, el menú de chats no se abre', async () => {
   await fireEvent.press(screen.getByLabelText('Hablarle a Lukia'));
   await act(async () => mockOyentes.start({}));
   expect(screen.getByLabelText(/^Chats/)).toBeDisabled();
+});
+
+async function pedirDeepSeek(codigo: string) {
+  await fireEvent.press(screen.getByLabelText('Modelo: gratis. Cambiar'));
+  await fireEvent.press(screen.getByText('DeepSeek Flash'));
+  await fireEvent.changeText(screen.getByLabelText('Código de acceso'), codigo);
+  await fireEvent.press(screen.getByText('Desbloquear'));
+}
+
+test('DeepSeek pide el código y, con el correcto, el chat lo usa', async () => {
+  jest.mocked(api).mockResolvedValueOnce(undefined);
+  await render(<Lukia />);
+  await pedirDeepSeek(' codigo-secreto ');
+  expect(api).toHaveBeenCalledWith('POST', '/ia/desbloquear', { codigo: 'codigo-secreto' });
+  expect(guardarModelo).toHaveBeenCalledWith('deepseek');
+  expect(screen.getByLabelText('Modelo: DeepSeek. Cambiar')).toBeTruthy();
+
+  jest.mocked(api).mockResolvedValueOnce({ texto: 'Hola', acciones: [] });
+  await escribir('hola');
+  expect(api).toHaveBeenLastCalledWith('POST', '/ia/chat', expect.objectContaining({ modelo: 'deepseek' }), 35_000);
+});
+
+test.each([
+  [403, /Ese código no es/],
+  [429, /Probaste muchas veces hoy/],
+  [503, /DeepSeek no está disponible/],
+])('un código que no abre (%s) avisa y sigue el gratis', async (estado, aviso) => {
+  jest.mocked(api).mockRejectedValueOnce(new ErrorServidor(estado, '/ia/desbloquear'));
+  await render(<Lukia />);
+  await pedirDeepSeek('otro');
+  expect(screen.getByText(aviso)).toBeTruthy();
+  expect(guardarModelo).not.toHaveBeenCalled();
+});
+
+test('elegir el gratis con el candado cerrado no guarda nada', async () => {
+  await render(<Lukia />);
+  await fireEvent.press(screen.getByLabelText('Modelo: gratis. Cambiar'));
+  await fireEvent.press(screen.getByText(/Sin costo/));
+  expect(guardarModelo).not.toHaveBeenCalled();
+  expect(api).not.toHaveBeenCalled();
+});
+
+test('si el equipo cambió el código, el chat vuelve al gratis y lo dice', async () => {
+  jest.mocked(leerModelo).mockReturnValueOnce('deepseek');
+  jest.mocked(api).mockRejectedValueOnce(new ErrorServidor(403, '/ia/chat'));
+  await render(<Lukia />);
+  await escribir('hola');
+  expect(screen.getByText(/El código de DeepSeek cambió/)).toBeTruthy();
+  expect(guardarModelo).toHaveBeenCalledWith(null);
+  expect(screen.getByLabelText('Modelo: gratis. Cambiar')).toBeTruthy();
 });

@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { router } from 'expo-router';
-import { BatteryMedium, Check, Lock, Mail, X } from 'lucide-react-native';
+import Storage from 'expo-sqlite/kv-store';
+import { BatteryMedium, Check, Lock, Mail, Plus, Share2, X } from 'lucide-react-native';
 import LukiaNotificaciones from '../../modules/lukia-notificaciones';
 import { Aviso, Boton, Etiqueta, Pantalla, Tarjeta, Titulo } from '../componentes/base';
 import { Esperando } from '../componentes/Esperando';
 import { AvatarLukia } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import { avisarAppsAlLector } from '../datos/avisos';
-import { leerCorreos, permitirCorreos } from '../datos/correos';
-import { inicioDelMes, movimientosEntre } from '../datos/db';
-import { MES } from '../movimientos';
+import { gmailEnPausaHasta, leerCorreos, permitirCorreos } from '../datos/correos';
+import { CLAVE_CONSTANCIAS, inicioDelMes, movimientosEntre } from '../datos/db';
+import { HORA, MES } from '../movimientos';
 import { sincronizar } from '../datos/sync';
 import { useTema } from '../tema';
 
+// La versión de GitHub va sin el lector de avisos (ver package.json): su paso 1 son las constancias y no hay paso 3
+const PASOS = LukiaNotificaciones ? 3 : 2;
 // La entrada (src/app/index.tsx) decide: el inicio, o Lukia si es la primera vez
 const alInicio = () => router.replace('/');
 // Desde Android 13, a una app instalada por APK (no desde Play) Android le bloquea este permiso hasta que el usuario lo permite
@@ -59,8 +62,48 @@ function PasoBateria() {
 }
 
 
+function PasoConstancias({ seguir }: { seguir: () => void }) {
+  const { c } = useTema();
+  return (
+    <Pantalla>
+      <Etiqueta tono="brillo">PASO 1 DE 2</Etiqueta>
+      <Titulo>Paga, comparte y listo</Titulo>
+      <Texto tono="suave" className="text-base">
+        Yape, Plin y tu banco te muestran una constancia al terminar. Compártela conmigo y la anoto.
+      </Texto>
+      <Tarjeta className="gap-2.5 p-4">
+        <View className="flex-row gap-2.5">
+          <Share2 size={20} color={c.brillo} />
+          <Texto peso="negrita" className="flex-1 text-[15px]">
+            En la constancia:
+          </Texto>
+        </View>
+        <Paso n={1} texto="Toca el botón “Compartir” de la constancia. Si no lo ves, toma una captura y compártela desde la Galería." />
+        <Paso n={2} texto="Elige “Anotar en LukIA” o LukIA. Si no sale, toca “Más”." />
+        <Paso n={3} texto="Revisa el monto y toca “Guardar”." />
+      </Tarjeta>
+      <View className="flex-row gap-3 rounded-2xl border border-borde bg-hero px-4 py-3.5">
+        <Lock size={24} color={c.brillo} />
+        <Texto className="flex-1 text-sm">
+          La imagen se lee en tu celular, sin internet. Ni ella ni los nombres de personas se suben.
+        </Texto>
+      </View>
+      <View className="flex-row gap-3 px-1">
+        <Plus size={22} color={c.brillo} />
+        <Texto tono="suave" className="flex-1 text-sm">
+          ¿Pagaste en efectivo? Toca el botón + de abajo en tu inicio y escríbelo como hablas: “menú 8 soles”.
+        </Texto>
+      </View>
+      <View className="mt-auto gap-3 pt-4">
+        <Boton texto="Entendido" onPress={seguir} />
+      </View>
+    </Pantalla>
+  );
+}
+
 /** Mientras se leen los correos desde el mes pasado (el primer análisis), y cuántos movimientos salieron. */
 function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; seguir: () => void }) {
+  const pausa = encontrados === 'leyendo' ? null : gmailEnPausaHasta();
   const hoy = new Date();
   const meses = `${MES.format(inicioDelMes(hoy, -1)).toLowerCase()} y ${MES.format(hoy).toLowerCase()}`;
   return (
@@ -85,6 +128,11 @@ function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; se
             ya conoce tus gastos.
           </Texto>
         )}
+        {pausa && (
+          <Texto tono="suave" className="text-center text-base">
+            Gmail me pidió esperar un rato. Desde las {HORA.format(pausa)} sigo leyendo el resto de tus correos, sin que hagas nada.
+          </Texto>
+        )}
       </View>
       {encontrados !== 'leyendo' && <Boton texto="Seguir" onPress={seguir} />}
     </Pantalla>
@@ -93,12 +141,13 @@ function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; se
 
 function PasoCorreos({ seguir }: { seguir: () => void }) {
   const { c } = useTema();
-  const [error, setError] = useState(false);
+  // 'permiso': no marcó la casilla de Gmail o canceló; 'red': falló la lectura
+  const [error, setError] = useState<'permiso' | 'red' | null>(null);
   const [analisis, setAnalisis] = useState<'leyendo' | number | null>(null);
   async function permitir() {
-    setError(false);
+    setError(null);
     try {
-      if (!(await permitirCorreos())) return;
+      if (!(await permitirCorreos())) return setError('permiso');
       setAnalisis('leyendo');
       await sincronizar(); // baja lo del servidor (y quizá ya lee los correos)
       // aquí y no solo dentro de sincronizar, que se traga los errores: si Gmail falla, se avisa
@@ -108,13 +157,13 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
     } catch (e) {
       console.warn(e);
       setAnalisis(null);
-      setError(true);
+      setError('red');
     }
   }
   if (analisis !== null) return <Analisis encontrados={analisis} seguir={seguir} />;
   return (
     <Pantalla>
-      <Etiqueta tono="brillo">PASO 2 DE 3</Etiqueta>
+      <Etiqueta tono="brillo">{`PASO 2 DE ${PASOS}`}</Etiqueta>
       <Titulo>Lo que pagas tú</Titulo>
       <Texto tono="suave" className="text-base">
         Cuando pagas con tu tarjeta, con Yape o con Plin, muchos bancos solo te avisan por correo. Si me dejas leer esos
@@ -130,10 +179,19 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
           <Texto className="flex-1 text-[15px]">Los leo en tu celular. El correo no se sube a ningún lado: solo el monto y el comercio.</Texto>
         </View>
       </Tarjeta>
-      <Texto tono="suave" className="text-sm">
-        Google te dirá que LukIA no está verificada: es porque todavía está en prueba. Toca “Continuar”.
+      <Texto className="text-[15px]">
+        Google te avisará que LukIA no está verificada: es normal, todavía está en prueba. Toca “Continuar” (o
+        “Avanzado” y luego “Ir a LukIA”) y marca la casilla de Gmail.
       </Texto>
-      {error && <Aviso texto="No pude leer tus correos. Revisa tu internet y prueba otra vez." />}
+      {error && (
+        <Aviso
+          texto={
+            error === 'permiso'
+              ? 'No me diste permiso para leer Gmail. Si quieres, prueba otra vez y marca la casilla de Gmail.'
+              : 'No pude leer tus correos. Revisa tu internet y prueba otra vez.'
+          }
+        />
+      )}
       <View className="mt-auto gap-3 pt-4">
         <Boton texto="Leer mis correos del banco" onPress={permitir} />
         <Boton variante="secundario" texto="Ahora no" onPress={seguir} />
@@ -144,8 +202,7 @@ function PasoCorreos({ seguir }: { seguir: () => void }) {
 
 export default function Activar() {
   const { c } = useTema();
-  // sin el lector (versión de GitHub, ver package.json) se empieza en Gmail
-  const [paso, setPaso] = useState<1 | 2 | 3>(LukiaNotificaciones ? 1 : 2);
+  const [paso, setPaso] = useState<1 | 2 | 3>(1);
   const [intento, setIntento] = useState(false); // ya fue a los ajustes y volvió sin el permiso
 
   // Al volver de los ajustes de Android, se mira si dio el permiso
@@ -159,14 +216,20 @@ export default function Activar() {
   }, []);
 
   function pedirPermiso() {
-    if (!LukiaNotificaciones) return setPaso(2);
     avisarAppsAlLector();
-    if (LukiaNotificaciones.tienePermiso()) return setPaso(2);
-    LukiaNotificaciones.abrirAjustesDeAvisos();
+    if (LukiaNotificaciones?.tienePermiso()) return setPaso(2);
+    LukiaNotificaciones?.abrirAjustesDeAvisos();
   }
 
-  if (paso === 2) return <PasoCorreos seguir={() => setPaso(3)} />;
+  if (paso === 2) return <PasoCorreos seguir={() => (LukiaNotificaciones ? setPaso(3) : alInicio())} />;
   if (paso === 3) return <PasoBateria />;
+  if (!LukiaNotificaciones) {
+    const seguir = () => {
+      Storage.setItemSync(CLAVE_CONSTANCIAS, 'si');
+      setPaso(2);
+    };
+    return <PasoConstancias seguir={seguir} />;
+  }
   return (
     <Pantalla>
       <Etiqueta tono="brillo">PASO 1 DE 3</Etiqueta>
