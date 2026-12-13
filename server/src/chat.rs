@@ -185,7 +185,21 @@ pub enum Olvido {
 
 /// Palabras con las que el usuario pide olvidar algo: sin ellas, un "olvidar" es la IA obedeciendo
 /// a otra cosa (un archivo, un error) y no se manda.
-const PIDE_OLVIDAR: [&str; 5] = ["olvid", "borr", "elimin", "quit", "sac"];
+const PIDE_OLVIDAR: [&str; 4] = ["olvid", "borr", "elimin", "quit"];
+
+impl Olvido {
+    /// Cómo nombra el usuario lo que quiere olvidar (inicios de palabra): tiene que decirlo él.
+    fn nombres(self) -> &'static [&'static str] {
+        match self {
+            Olvido::Saldo => &["saldo"],
+            Olvido::Ahorro => &["ahorr"],
+            Olvido::Ingreso => &["ingreso", "sueldo", "mesada", "entra"],
+            Olvido::Meta => &["meta"],
+            Olvido::Plan => &["plan"],
+            Olvido::Planes => &["planes"],
+        }
+    }
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Respuesta {
@@ -319,12 +333,18 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
             AccionIa::Grafico { g } => Some(Accion::Grafico { grafico: g }),
             AccionIa::Balance => Some(Accion::Balance),
             AccionIa::Olvidar { que, plan } => {
-                let pidio = dichas
-                    .iter()
-                    .any(|p| PIDE_OLVIDAR.iter().any(|v| p.starts_with(v)));
+                let dice = |inicios: &[&str]| {
+                    dichas
+                        .iter()
+                        .any(|p| inicios.iter().any(|v| p.starts_with(v)))
+                };
+                let pidio = dice(&PIDE_OLVIDAR) && dice(que.nombres());
                 let plan = plan.map(|n| n.trim().to_owned());
                 let bien = match (que, &plan) {
-                    (Olvido::Plan, Some(n)) => !n.is_empty() && corto(n, 40),
+                    // el nombre del plan también tiene que salir de su mensaje
+                    (Olvido::Plan, Some(n)) => {
+                        corto(n, 40) && palabras(&n.to_lowercase()).any(|p| dichas.contains(&p))
+                    }
                     (Olvido::Plan, None) => false,
                     (_, p) => p.is_none(),
                 };
@@ -870,7 +890,20 @@ mod tests {
         );
         // un plan sin nombre, o un nombre en algo que no es plan, no vale
         let malos = r#"{"r":"Ok","a":[{"x":"olvidar","que":"plan"},{"x":"olvidar","que":"meta","plan":"X"}]}"#;
-        assert!(validar(&[], "olvídalo", malos).unwrap().acciones.is_empty());
+        assert!(
+            validar(&[], "olvida el plan y la meta", malos)
+                .unwrap()
+                .acciones
+                .is_empty()
+        );
+        // tiene que nombrar lo que se olvida: "borra eso" no basta para borrar el ingreso ni otro plan
+        let otro = r#"{"r":"Ok","a":[{"x":"olvidar","que":"ingreso"},{"x":"olvidar","que":"plan","plan":"Viaje"}]}"#;
+        assert!(
+            validar(&[], "borra el plan laptop", otro)
+                .unwrap()
+                .acciones
+                .is_empty()
+        );
     }
 
     #[test]
