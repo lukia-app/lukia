@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import AnotarEfectivo from '../src/app/anotar-efectivo';
 import { guardarMovimiento } from '../src/datos/db';
 import { sincronizar } from '../src/datos/sync';
+import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { api } from '../src/sesion';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
@@ -10,6 +11,13 @@ jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
 jest.mock('../src/datos/db', () => ({ guardarMovimiento: jest.fn() }));
 jest.mock('../src/datos/sync', () => ({ sincronizar: jest.fn() }));
 jest.mock('../src/sesion', () => ({ api: jest.fn() }));
+const mockOyentes: Record<string, (e: unknown) => void> = {};
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: { requestPermissionsAsync: jest.fn(async () => ({ granted: true })), start: jest.fn(), stop: jest.fn() },
+  useSpeechRecognitionEvent: (nombre: string, fn: (e: unknown) => void) => {
+    mockOyentes[nombre] = fn;
+  },
+}));
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -82,4 +90,39 @@ test('Corregir vuelve a la frase sin guardar', async () => {
   expect(screen.queryByText('Guardar')).toBeNull();
   expect(screen.getByText('Listo')).toBeTruthy();
   expect(guardarMovimiento).not.toHaveBeenCalled();
+});
+
+test('el micrófono propio dicta y, al terminar de hablar, lo interpreta solo', async () => {
+  await render(<AnotarEfectivo />);
+  expect(screen.getByText('«almuerzo 12 soles»')).toBeTruthy(); // ejemplos con la caja vacía
+  await fireEvent.press(screen.getByLabelText('Dictar con el micrófono'));
+  expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith({ lang: 'es-PE', interimResults: true });
+  await act(async () => {
+    mockOyentes.start({});
+    mockOyentes.result({ results: [{ transcript: 'menú 8 lucas' }] });
+  });
+  expect(screen.getByLabelText('Dejar de escuchar')).toBeTruthy();
+  expect(screen.getByDisplayValue('menú 8 lucas')).toBeTruthy();
+  await act(async () => mockOyentes.end({}));
+  expect(screen.getByText('− S/ 8.00')).toBeTruthy();
+  expect(screen.queryByText('«almuerzo 12 soles»')).toBeNull();
+});
+
+test('sin permiso del micrófono lo dice', async () => {
+  jest.mocked(ExpoSpeechRecognitionModule.requestPermissionsAsync).mockResolvedValueOnce({ granted: false } as never);
+  await render(<AnotarEfectivo />);
+  await fireEvent.press(screen.getByLabelText('Dictar con el micrófono'));
+  expect(await screen.findByText(/dale permiso al micrófono/)).toBeTruthy();
+  expect(ExpoSpeechRecognitionModule.start).not.toHaveBeenCalled();
+});
+
+test('no atiende un dictado que empezó otra pantalla (el chat de Lukia)', async () => {
+  await render(<AnotarEfectivo />);
+  await act(async () => {
+    mockOyentes.start({});
+    mockOyentes.result({ results: [{ transcript: 'hola lukia' }] });
+    mockOyentes.end({});
+  });
+  expect(screen.queryByDisplayValue('hola lukia')).toBeNull();
+  expect(screen.getByLabelText('Dictar con el micrófono')).toBeTruthy();
 });

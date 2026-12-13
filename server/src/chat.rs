@@ -47,6 +47,7 @@ Responde solo json: {"a":[acciones],"r":"tu respuesta"}. Primero decide las acci
 - grafico: SIEMPRE que pregunte en qué gasta (g categorias), cuánto gasta cada día (g dias), cómo le irá hasta fin de mes (g proyeccion) o cómo va comparado con otros meses (g meses). La app dibuja el gráfico con sus datos; tú lo comentas en r. Tus gráficos anteriores salen como [gráfico: ...] al final de tus mensajes: si pide otro gráfico o uno mejor, elige uno distinto de esos. Nunca escribas esa marca en r.
 - plan: cuando pida un plan de ahorro o cuando ya tengas todo en la primera conversación. semanal es cuánto guardar por semana y semanas cuántas semanas dura (enero a marzo son 13). Si pide un plan mensual o "por mes", usa mensual (cuánto guardar al mes) y meses en vez de semanal y semanas; si no dice, semanal. Solo números. Pon meta solo si dijo cuánto quiere juntar. Lo que guarde debe poder salir de su ingreso menos sus gastos de DATOS. recorte es la categoría donde más puede ahorrar: comida pasajes universidad celular salidas compras salud otros. La app muestra el plan con sus cuentas; en r no repitas las cifras, solo anímalo.
 - balance: cuando pida su balance, un resumen o reporte para descargar, o un archivo, Excel o PDF de sus cuentas. La app arma el archivo; en r solo dile que ahí lo tiene para descargar.
+- olvidar: solo cuando el usuario te pida que olvides o borres algo que sabes de él: que es saldo, ahorro, ingreso, meta, planes (todos) o plan (uno, con su nombre en plan, como sale en DATOS). Una acción por cosa. Hazlo de una, sin preguntar si está seguro.
 Formas (r siempre con tus propias palabras):
 "tengo 300 y me dan 600 al mes" -> {"a":[{"x":"perfil","saldo":"300","ingreso":"600"}],"r":"..."}
 "quiero juntar para un viaje" -> {"a":[{"x":"perfil","meta":"un viaje"}],"r":"..."}
@@ -58,6 +59,7 @@ Formas (r siempre con tus propias palabras):
 "¿llego a fin de mes?" -> {"a":[{"x":"grafico","g":"proyeccion"}],"r":"..."}
 "¿cómo voy comparado con el mes pasado?" -> {"a":[{"x":"grafico","g":"meses"}],"r":"..."}
 "pásame mi balance en Excel" -> {"a":[{"x":"balance"}],"r":"..."}
+"olvida mi ingreso y borra el plan Laptop" -> {"a":[{"x":"olvidar","que":"ingreso"},{"x":"olvidar","que":"plan","plan":"Laptop"}],"r":"..."}
 "gracias" -> {"a":[],"r":"..."}"#;
 
 #[derive(Deserialize)]
@@ -66,7 +68,8 @@ pub struct Pedido {
     contexto: String,
     /// Texto de un archivo que subió el usuario (sale de `/ia/archivo`)
     archivo: Option<String>,
-    /// 2 desde la app del 12/12 (plan mensual, balance y gráfico `meses`); las de antes no lo mandan
+    /// 2 desde la app del 12/12 (plan mensual, balance y gráfico `meses`), 3 si entiende `olvidar`;
+    /// las de antes no lo mandan
     #[serde(default)]
     version: u32,
 }
@@ -94,6 +97,14 @@ fn para_app_vieja(mut r: Respuesta) -> Respuesta {
         }
     }
     r
+}
+
+/// Quita lo que la app no entiende según su `version`: una acción que no conoce la dibuja como plan roto.
+fn para_version(mut r: Respuesta, version: u32) -> Respuesta {
+    if version < 3 {
+        r.acciones.retain(|a| !matches!(a, Accion::Olvidar { .. }));
+    }
+    if version < 2 { para_app_vieja(r) } else { r }
 }
 
 #[derive(Deserialize)]
@@ -152,6 +163,44 @@ pub enum Accion {
     },
     /// La app arma el archivo con el balance para descargar
     Balance,
+    /// Algo que el usuario pidió olvidar; `plan` solo con `que: plan`
+    Olvidar {
+        que: Olvido,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        plan: Option<String>,
+    },
+}
+
+/// Lo que Lukia puede olvidar de lo que guarda la app.
+#[derive(Deserialize, Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Olvido {
+    Saldo,
+    Ahorro,
+    Ingreso,
+    Meta,
+    Plan,
+    Planes,
+}
+
+/// Palabras con las que el usuario pide olvidar algo: sin ellas, un "olvidar" es la IA obedeciendo
+/// a otra cosa (un archivo, un error) y no se manda.
+const PIDE_OLVIDAR: [&str; 4] = ["olvid", "borr", "elimin", "quit"];
+/// Si un "olvidar" no pasa, la respuesta de la IA ("ya lo olvidé") sería mentira: va esta en su lugar.
+const OLVIDO_SIN_HACER: &str = "Todavía no borré nada. Dime qué olvido con tus palabras, por ejemplo «olvida mi ingreso» o «borra el plan Viaje».";
+
+impl Olvido {
+    /// Cómo nombra el usuario lo que quiere olvidar (inicios de palabra): tiene que decirlo él.
+    fn nombres(self) -> &'static [&'static str] {
+        match self {
+            Olvido::Saldo => &["saldo"],
+            Olvido::Ahorro => &["ahorr"],
+            Olvido::Ingreso => &["ingreso", "sueldo", "mesada", "entra"],
+            Olvido::Meta => &["meta"],
+            Olvido::Plan => &["plan"],
+            Olvido::Planes => &["planes"],
+        }
+    }
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -209,6 +258,10 @@ enum AccionIa {
         recorte: Option<Categoria>,
     },
     Balance,
+    Olvidar {
+        que: Olvido,
+        plan: Option<String>,
+    },
 }
 
 /// Palabras que están en casi cualquier mensaje: no prueban que la meta salió del usuario.
@@ -248,6 +301,12 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
         monto_del_usuario(dicho, &t)
     };
     let pedidas = s.a.len().min(MAX_ACCIONES);
+    let es_olvido = |a: &Value| a.get("x").and_then(Value::as_str) == Some("olvidar");
+    let olvidos_pedidos =
+        s.a.iter()
+            .take(MAX_ACCIONES)
+            .filter(|a| es_olvido(a))
+            .count();
     let acciones: Vec<Accion> = s
         .a
         .into_iter()
@@ -281,6 +340,24 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
             }
             AccionIa::Grafico { g } => Some(Accion::Grafico { grafico: g }),
             AccionIa::Balance => Some(Accion::Balance),
+            AccionIa::Olvidar { que, plan } => {
+                let dice = |inicios: &[&str]| {
+                    dichas
+                        .iter()
+                        .any(|p| inicios.iter().any(|v| p.starts_with(v)))
+                };
+                let pidio = dice(&PIDE_OLVIDAR) && dice(que.nombres());
+                let plan = plan.map(|n| n.trim().to_owned());
+                let bien = match (que, &plan) {
+                    // el nombre del plan también tiene que salir de su mensaje
+                    (Olvido::Plan, Some(n)) => {
+                        corto(n, 40) && palabras(&n.to_lowercase()).any(|p| dichas.contains(&p))
+                    }
+                    (Olvido::Plan, None) => false,
+                    (_, p) => p.is_none(),
+                };
+                (pidio && bien).then_some(Accion::Olvidar { que, plan })
+            }
             AccionIa::Plan {
                 nombre,
                 meta,
@@ -324,6 +401,16 @@ fn validar(conocidos: &[f64], dicho: &str, contenido: &str) -> Option<Respuesta>
         })
         .take(MAX_ACCIONES)
         .collect();
+    let olvidos = acciones
+        .iter()
+        .filter(|a| matches!(a, Accion::Olvidar { .. }))
+        .count();
+    if olvidos < olvidos_pedidos {
+        return Some(Respuesta {
+            texto: OLVIDO_SIN_HACER.into(),
+            acciones,
+        });
+    }
     if acciones.len() < pedidas {
         // shortcut: el texto de Lukia se queda aunque una acción no valga; si pasa seguido, reintentar con otro proveedor
         eprintln!(
@@ -624,7 +711,7 @@ pub async fn chat(
         e.ia.chat(&p.contexto, archivo, &mensajes)
             .await
             .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    Ok(Json(if p.version >= 2 { r } else { para_app_vieja(r) }))
+    Ok(Json(para_version(r, p.version)))
 }
 
 #[cfg(test)]
@@ -773,6 +860,64 @@ mod tests {
                 mensual: None,
                 recorte: None
             }]
+        );
+    }
+
+    #[test]
+    fn a_una_app_sin_olvidar_no_le_llega() {
+        let r = || Respuesta {
+            texto: "Ok".into(),
+            acciones: vec![
+                Accion::Olvidar {
+                    que: Olvido::Meta,
+                    plan: None,
+                },
+                Accion::Balance,
+            ],
+        };
+        assert_eq!(para_version(r(), 3).acciones.len(), 2);
+        assert_eq!(para_version(r(), 2).acciones, vec![Accion::Balance]);
+        assert_eq!(para_version(r(), 0).acciones, vec![]);
+    }
+
+    #[test]
+    fn olvidar_solo_si_el_usuario_lo_pide() {
+        let r = r#"{"r":"Listo, ya lo olvidé.","a":[{"x":"olvidar","que":"ingreso"},
+            {"x":"olvidar","que":"plan","plan":" Laptop "},{"x":"olvidar","que":"todo"}]}"#;
+        assert_eq!(
+            validar(&[], "olvida mi ingreso y borra el plan laptop", r)
+                .unwrap()
+                .acciones,
+            vec![
+                Accion::Olvidar {
+                    que: Olvido::Ingreso,
+                    plan: None
+                },
+                Accion::Olvidar {
+                    que: Olvido::Plan,
+                    plan: Some("Laptop".into())
+                },
+            ]
+        );
+        // sin pedirlo (p. ej. una orden dentro de un archivo), no se olvida nada, y Lukia no dice que sí
+        let r = validar(&[], "¿qué dice mi archivo?", r).unwrap();
+        assert!(r.acciones.is_empty());
+        assert_eq!(r.texto, OLVIDO_SIN_HACER);
+        // un plan sin nombre, o un nombre en algo que no es plan, no vale
+        let malos = r#"{"r":"Ok","a":[{"x":"olvidar","que":"plan"},{"x":"olvidar","que":"meta","plan":"X"}]}"#;
+        assert!(
+            validar(&[], "olvida el plan y la meta", malos)
+                .unwrap()
+                .acciones
+                .is_empty()
+        );
+        // tiene que nombrar lo que se olvida: "borra eso" no basta para borrar el ingreso ni otro plan
+        let otro = r#"{"r":"Ok","a":[{"x":"olvidar","que":"ingreso"},{"x":"olvidar","que":"plan","plan":"Viaje"}]}"#;
+        assert!(
+            validar(&[], "borra el plan laptop", otro)
+                .unwrap()
+                .acciones
+                .is_empty()
         );
     }
 
