@@ -371,6 +371,9 @@ impl Ia {
                 pago: true,
             });
         }
+        if !proveedores.is_empty() && proveedores.iter().all(|p| p.pago) {
+            eprintln!("ia: solo hay DeepSeek; sin el candado abierto la IA responderá 503");
+        }
         if proveedores.is_empty() {
             eprintln!("ia: no hay claves de IA; /ia/interpretar responderá 503");
         }

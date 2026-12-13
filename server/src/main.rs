@@ -769,19 +769,9 @@ mod tests {
             StatusCode::TOO_MANY_REQUESTS
         );
         assert_eq!(chat_de_pago(&app, &t).await, StatusCode::FORBIDDEN);
-        // muchas cuentas no sirven: con 100 intentos entre todos se cierra para todos
-        sqlx::query(
-            "UPDATE uso_ia SET intentos_codigo = 100
-             WHERE dia = (now() AT TIME ZONE 'America/Lima')::date",
-        )
-        .execute(&db)
-        .await
-        .unwrap();
+        // el tope es de cada uno: otra cuenta sí puede abrir
         let b = entrar(&app, "beto").await;
-        assert_eq!(
-            desbloquear(&app, &b, CODIGO).await,
-            StatusCode::TOO_MANY_REQUESTS
-        );
+        assert_eq!(desbloquear(&app, &b, CODIGO).await, StatusCode::NO_CONTENT);
         // un código larguísimo no se procesa
         let c = entrar(&app, "caro").await;
         assert_eq!(

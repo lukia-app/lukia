@@ -6,10 +6,9 @@ use sha2::{Digest, Sha256};
 
 use crate::{Estado, auth::Sesion, error_db};
 
-/// Intentos por usuario y día, acierte o no.
+/// Intentos por usuario y día, acierte o no. Sin tope entre todos: con uno, unas pocas cuentas falsas
+/// dejarían a todos sin poder abrir; con 5 al día y 12 letras como mínimo, adivinar no es posible.
 const INTENTOS_POR_DIA: i32 = 5;
-/// Intentos entre todos por día: crear muchas cuentas no sirve para probar códigos al azar.
-const INTENTOS_DE_TODOS: i64 = 100;
 /// Uno más corto se puede adivinar: el servidor no lo acepta.
 const MIN_CODIGO: usize = 12;
 const MAX_CODIGO: usize = 64;
@@ -50,7 +49,7 @@ pub struct Pedido {
 }
 
 /// POST /ia/desbloquear: abre el modelo de pago si el código es el correcto.
-/// 403 si no lo es; 429 si ya probó mucho hoy (él o todos juntos); 503 si el servidor no tiene código.
+/// 403 si no lo es; 429 si ya probó mucho hoy; 503 si el servidor no tiene código.
 pub async fn desbloquear(
     State(e): State<Estado>,
     s: Sesion,
@@ -61,16 +60,6 @@ pub async fn desbloquear(
     };
     if p.codigo.chars().count() > MAX_CODIGO {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
-    }
-    let de_todos: i64 = sqlx::query_scalar(
-        "SELECT coalesce(sum(intentos_codigo), 0)::bigint FROM uso_ia
-         WHERE dia = (now() AT TIME ZONE 'America/Lima')::date",
-    )
-    .fetch_one(&e.db)
-    .await
-    .map_err(error_db)?;
-    if de_todos >= INTENTOS_DE_TODOS {
-        return Err(StatusCode::TOO_MANY_REQUESTS);
     }
     // se cuenta antes de comparar, como en `contar_uso`: dos pedidos a la vez no pasan el tope
     sqlx::query_scalar::<_, i32>(
@@ -89,6 +78,8 @@ pub async fn desbloquear(
     let h = hash(&p.codigo);
     // se comparan hashes: lo que tarde la comparación no da pistas del código
     if &h != correcto {
+        // en los logs de Render se ve si alguien está probando códigos
+        eprintln!("candado: código equivocado de {}", s.usuario_id);
         return Err(StatusCode::FORBIDDEN);
     }
     sqlx::query("UPDATE usuarios SET codigo_ia = $1 WHERE id = $2")
