@@ -1,5 +1,5 @@
 import { Pressable, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Banknote, Check, CreditCard } from 'lucide-react-native';
 import { IconoCategoria } from '../categorias';
 import { montoConSigno } from '../montos';
 import { detalleDeMovimiento, origenDeMovimiento, type Movimiento } from '../movimientos';
@@ -43,6 +43,7 @@ export function FilaMovimiento({
       ) : (
         <View className="h-10 w-10 items-center justify-center rounded-xl bg-alta">
           <IconoCategoria categoria={m.categoria} color={c.brillo} />
+          <MarcaDeMetodo metodo={m.metodo} color={c.principal} />
         </View>
       )}
       <View className="min-w-0 flex-1">
@@ -57,5 +58,21 @@ export function FilaMovimiento({
         {monto}
       </Texto>
     </Pressable>
+  );
+}
+
+/** Distintivo chico con el medio de pago, sobre el ícono de la categoría. */
+const ICONO_METODO = { efectivo: Banknote, tarjeta: CreditCard } as const;
+
+function MarcaDeMetodo({ metodo, color }: { metodo: Movimiento['metodo']; color: string }) {
+  const Icono = ICONO_METODO[metodo as keyof typeof ICONO_METODO];
+  if (!Icono) return null;
+  return (
+    <View
+      testID={`metodo-${metodo}`}
+      className="absolute -bottom-1 -right-1 h-5 w-5 items-center justify-center rounded-full border border-borde bg-tarjeta"
+    >
+      <Icono size={12} color={color} strokeWidth={2.5} />
+    </View>
   );
 }
