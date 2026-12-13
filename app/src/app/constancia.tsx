@@ -185,6 +185,8 @@ function UnaConstancia() {
                 maxLength={9}
                 placeholder="20.00"
                 autoFocus // sin monto o al tocar "Corregir monto": se viene a escribir
+                returnKeyType="done"
+                onSubmitEditing={guardar} // el botón del teclado guarda: no hay que cerrarlo para buscar Guardar
               />
             </>
           )}

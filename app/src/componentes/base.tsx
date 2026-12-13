@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { colores } from '../colores';
@@ -11,7 +11,8 @@ export function Pantalla({ children, conBarra }: { children: ReactNode; conBarra
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={conBarra ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       {/* con el teclado abierto, los botones de abajo suben en vez de quedar tapados, y se tocan al primer intento */}
-      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      {/* 'padding', como el chat: con 'height' el celular (edge-to-edge) no achicaba la pantalla y Guardar quedaba tapado */}
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
         <ScrollView
           // con la barra de pestañas, la burbuja de Lukia flota abajo a la derecha: el final de la lista tiene que pasar por encima
           contentContainerClassName={`grow gap-4 px-5 pt-6 ${conBarra ? 'pb-28' : 'pb-8'}`}
