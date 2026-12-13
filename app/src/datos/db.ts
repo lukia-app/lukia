@@ -30,6 +30,8 @@ const MIGRACIONES = [
   CREATE TABLE avisos_procesados (huella TEXT PRIMARY KEY NOT NULL);`,
   // shortcut: los pases entre cuentas propias solo viven en el celular; si hacen falta en otro, sincronizarlos
   'CREATE TABLE pases_propios (fecha TEXT NOT NULL, centimos INTEGER NOT NULL);',
+  // para buscar repetidos por huella sin recorrer toda la tabla (12/12)
+  'CREATE INDEX movimientos_huella ON movimientos (huella);',
 ];
 
 type GastoViejo = { centimos: number; descripcion: string; fecha: number };
@@ -79,10 +81,12 @@ export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuari
 export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
 export const CLAVE_CORREOS = 'leer:correos'; // 'si' si dio permiso para leer los correos del banco
 export const CLAVE_CORREOS_VISTOS = 'correos:vistos'; // ids de Gmail ya revisados, para no bajarlos otra vez
+export const CLAVE_ANALISIS = 'correos:analisis'; // 'si' tras leer los correos desde el mes pasado (la primera vez)
 // Lo de Lukia: solo del celular, no se sincroniza (como el saldo)
 export const CLAVE_PERFIL = 'lukia:perfil';
 export const CLAVE_PLANES = 'lukia:planes';
 export const CLAVE_CHAT = 'lukia:chat';
+export const CLAVE_CHATS = 'lukia:chats'; // los chats anteriores; el abierto va en CLAVE_CHAT
 export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
 
 /**
@@ -116,7 +120,7 @@ export function db(): SQLiteDatabase {
   return abierta;
 }
 
-const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar';
+const COLUMNAS = 'id, tipo, centimos, categoria, metodo, origen, comercio, nota, contraparte, fecha, por_revisar, huella';
 
 export function listarMovimientos(limite = 500): Movimiento[] {
   return db().getAllSync<Movimiento>(
@@ -125,22 +129,41 @@ export function listarMovimientos(limite = 500): Movimiento[] {
   );
 }
 
-/** Entradas y salidas desde `desde`. */
-export function totalesDesde(desde: Date): { entradas: number; salidas: number } {
+/** Los movimientos entre `desde` y `hasta`, del más viejo al más nuevo (para el balance). */
+export function movimientosEntre(desde: Date, hasta: Date): Movimiento[] {
+  return db().getAllSync<Movimiento>(
+    `SELECT ${COLUMNAS} FROM movimientos WHERE borrado = 0 AND fecha >= ? AND fecha < ? ORDER BY fecha`,
+    desde.toISOString(), hasta.toISOString(),
+  );
+}
+
+const SIN_FIN = new Date(8.64e15); // la fecha más lejana que existe
+
+/** Entradas y salidas desde `desde` (y antes de `hasta`, si viene). */
+export function totalesDesde(desde: Date, hasta?: Date): { entradas: number; salidas: number } {
   const fila = db().getFirstSync<{ entradas: number | null; salidas: number | null }>(
     `SELECT SUM(CASE WHEN tipo = 'ingreso' THEN centimos END) AS entradas,
             SUM(CASE WHEN tipo = 'gasto' THEN centimos END) AS salidas
-     FROM movimientos WHERE borrado = 0 AND fecha >= ?`,
-    desde.toISOString(),
+     FROM movimientos WHERE borrado = 0 AND fecha >= ? AND fecha < ?`,
+    desde.toISOString(), (hasta ?? SIN_FIN).toISOString(),
   );
   return { entradas: fila?.entradas ?? 0, salidas: fila?.salidas ?? 0 };
 }
 
-const inicioDelMes = (hoy: Date) => new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+/** El día 1 del mes de `hoy`, o de `meses` antes o después (-1: el mes pasado). */
+export const inicioDelMes = (hoy: Date, meses = 0) => new Date(hoy.getFullYear(), hoy.getMonth() + meses, 1);
 
-/** Entradas y salidas desde el primer día del mes local de `hoy`. */
+/** Entradas y salidas del mes local de `hoy`. */
 export function totalesDelMes(hoy = new Date()): { entradas: number; salidas: number } {
-  return totalesDesde(inicioDelMes(hoy));
+  return totalesDesde(inicioDelMes(hoy), new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1));
+}
+
+/** Entradas y salidas de los últimos `n` meses (el de `hoy` al final), desde el primero con movimientos. */
+export function totalesPorMes(n: number, hoy = new Date()): { mes: string; entradas: number; salidas: number }[] {
+  const primero = primerMovimiento();
+  return Array.from({ length: n }, (_, i) => new Date(hoy.getFullYear(), hoy.getMonth() - n + 1 + i, 1))
+    .filter((mes) => primero && new Date(mes.getFullYear(), mes.getMonth() + 1, 1) > primero)
+    .map((mes) => ({ mes: mes.toISOString(), ...totalesDelMes(mes) }));
 }
 
 export function primerMovimiento(): Date | null {
@@ -216,7 +239,7 @@ const TRES_MINUTOS = 3 * 60_000;
 
 /**
  * Guarda los avisos ya leídos, todos juntos. Se salta los ya vistos (misma huella) y el mismo pago avisado
- * por otra app (mismo monto y dirección a ± 3 minutos). Una salida a una persona con `nombrePropio` (el nombre
+ * por otra app (mismo monto y dirección a ± 3 minutos). Los correos de cada banco cuentan como una app aparte. Una salida a una persona con `nombrePropio` (el nombre
  * del usuario, en mayúsculas y sin tildes) es un pase entre cuentas propias: no es gasto ni ingreso, se anota en
  * `pases_propios` y su entrada (mismo monto a ± 3 minutos, llegue antes o después) tampoco se guarda.
  * Devuelve cuántos movimientos creó.
@@ -229,10 +252,11 @@ export function guardarAvisos(avisos: { huella: string; aviso: Aviso; leido: Avi
       if (base.runSync('INSERT OR IGNORE INTO avisos_procesados (huella) VALUES (?)', huella).changes === 0) continue;
       const desde = new Date(aviso.hora - TRES_MINUTOS).toISOString();
       const hasta = new Date(aviso.hora + TRES_MINUTOS).toISOString();
+      // la misma huella: un correo releído tras volver a entrar (avisos_procesados se limpió, el movimiento bajó)
       const repetido = base.getFirstSync(
-        `SELECT 1 FROM movimientos WHERE origen = 'notificacion' AND tipo = ? AND centimos = ?
-           AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1 LIMIT 1`,
-        leido.tipo, leido.centimos, desde, hasta, `${aviso.app}:`,
+        `SELECT 1 FROM movimientos WHERE huella = ? OR (origen = 'notificacion' AND tipo = ? AND centimos = ?
+           AND fecha BETWEEN ? AND ? AND instr(huella, ?) <> 1) LIMIT 1`,
+        `${aviso.app}:${huella}`, leido.tipo, leido.centimos, desde, hasta, `${aviso.app}:`,
       );
       if (repetido) continue;
       const hayPase = () =>
@@ -368,8 +392,33 @@ export function aplicarSync(subidas: FilaSync[], llegadas: FilaSync[]): number {
         new Date(l.fecha).toISOString(), l.huella, new Date(l.actualizado_en).toISOString(), l.borrado ? 1 : 0,
       ).changes;
     }
+    // una vez al abrir (limpia los de antes) y después solo si bajó algo: lo que baja puede traer un repetido nuevo
+    if (llegadas.length || !repetidosRevisados) cambiadas += quitarRepetidos(base);
+    repetidosRevisados = true;
   });
   return cambiadas;
+}
+
+let repetidosRevisados = false;
+const PREFIJO = (t: string) => `substr(${t}.huella, 1, instr(${t}.huella, ':'))`;
+
+/**
+ * Borra los movimientos que repiten un pago ya anotado, con la misma regla que `guardarAvisos`: misma huella,
+ * o mismo monto y dirección a ± 3 minutos desde otra app (o entre correos). Se queda el de id menor, así todos
+ * los celulares de la cuenta borran el mismo. Limpia los repetidos de antes del 12/12 y los que bajan de otro celular.
+ */
+export function quitarRepetidos(base = db()): number {
+  return base.runSync(
+    `UPDATE movimientos SET borrado = 1, pendiente_sync = 1, actualizado_en = ?
+     WHERE borrado = 0 AND origen = 'notificacion' AND huella IS NOT NULL AND EXISTS (
+       SELECT 1 FROM movimientos o WHERE o.borrado = 0 AND o.origen = 'notificacion' AND o.id < movimientos.id
+         AND (o.huella = movimientos.huella OR (o.tipo = movimientos.tipo AND o.centimos = movimientos.centimos
+           AND o.fecha BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', movimientos.fecha, '-3 minutes')
+                           AND strftime('%Y-%m-%dT%H:%M:%fZ', movimientos.fecha, '+3 minutes')
+           -- 'gmail:' es de antes del 12/12, sin el banco: esos correos se comparan todos entre sí
+           AND ((o.huella LIKE 'gmail:%' AND movimientos.huella LIKE 'gmail:%') OR ${PREFIJO('o')} <> ${PREFIJO('movimientos')}))))`,
+    new Date().toISOString(),
+  ).changes;
 }
 
 /** Deja el celular como recién instalado (salvo tema y apps leídas): al cerrar sesión o borrar la cuenta. */
@@ -387,9 +436,11 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_COMERCIOS);
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_CORREOS_VISTOS);
+  Storage.removeItemSync(CLAVE_ANALISIS);
   Storage.removeItemSync(CLAVE_PERFIL);
   Storage.removeItemSync(CLAVE_PLANES);
   Storage.removeItemSync(CLAVE_CHAT);
+  Storage.removeItemSync(CLAVE_CHATS);
   Storage.removeItemSync(CLAVE_CONOCIDA);
   Storage.removeItemSync(CLAVE_USUARIO);
 }

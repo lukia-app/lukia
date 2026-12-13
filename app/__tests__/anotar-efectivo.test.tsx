@@ -47,11 +47,20 @@ test('frase dudosa: usa lo que responde la IA', async () => {
   expect(guardarMovimiento).toHaveBeenCalledWith(expect.objectContaining({ centimos: 4000, categoria: 'Salud', por_revisar: 0 }));
 });
 
-test('sin monto y sin IA: pide escribirlo con números', async () => {
-  jest.mocked(api).mockRejectedValue(new TypeError('Network request failed'));
-  await escribir('almuerzo con los patas');
-  expect(await screen.findByText('No entendí el monto, escríbelo con números.')).toBeTruthy();
-  expect(screen.queryByText('Guardar')).toBeNull();
+test('sin monto: pide escribirlo y ni pregunta a la IA', async () => {
+  for (const raro of ['almuerzo con los patas', '!?', '🙂🙂🙂', '<b>hola</b>', "'; DROP TABLE x;--"]) {
+    await escribir(raro);
+    expect(await screen.findByText('No entendí, escribe cuánto fue.')).toBeTruthy();
+    expect(screen.queryByText('Guardar')).toBeNull();
+  }
+  expect(api).not.toHaveBeenCalled();
+});
+
+test('dos montos distintos: la IA elige; si no responde, pide el monto', async () => {
+  jest.mocked(api).mockRejectedValue(new Error('503'));
+  await escribir('menú 8 y pasaje 2');
+  expect(api).toHaveBeenCalled();
+  expect(await screen.findByText('No entendí, escribe cuánto fue.')).toBeTruthy();
 });
 
 test('con monto y sin IA: queda en Otros por revisar hasta elegir categoría', async () => {

@@ -13,6 +13,9 @@ const PESTANAS: Record<string, { texto: string; Icono: LucideIcon }> = {
 };
 
 /** Cuatro pestañas y, al medio, el botón grande para anotar efectivo (abre una pantalla sin barra). */
+/** Alto de la barra sin el borde de abajo del celular. */
+export const ALTO_BARRA = 80;
+
 export function BarraAbajo({ state, navigateToTab, insets }: BottomTabBarProps) {
   const { c } = useTema();
   const { bottom } = insets;
@@ -39,7 +42,7 @@ export function BarraAbajo({ state, navigateToTab, insets }: BottomTabBarProps) 
     <View
       accessibilityRole="tablist"
       className="flex-row items-center justify-around border-t border-borde bg-barra px-2"
-      style={{ height: 80 + bottom, paddingBottom: bottom }}
+      style={{ height: ALTO_BARRA + bottom, paddingBottom: bottom }}
     >
       {pestanas.slice(0, 2)}
       <Pressable

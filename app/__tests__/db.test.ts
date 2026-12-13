@@ -47,9 +47,9 @@ test('migrar crea las tablas una sola vez', () => {
   migrar(nueva as never);
   expect(nueva.sql[0]).toContain('CREATE TABLE movimientos');
   expect(nueva.sql).toContain('CREATE TABLE pases_propios (fecha TEXT NOT NULL, centimos INTEGER NOT NULL);');
-  expect(nueva.sql.at(-1)).toBe('PRAGMA user_version = 2');
+  expect(nueva.sql.at(-1)).toBe('PRAGMA user_version = 3');
 
-  const alDia = dbFalsa(2);
+  const alDia = dbFalsa(3);
   migrar(alDia as never);
   expect(alDia.sql).toEqual([]);
 });
@@ -92,7 +92,8 @@ describe('con la base abierta', () => {
   };
 
   test('aplicarSync marca solo lo no editado y guarda las fechas como toISOString', () => {
-    expect(aplicarSync([{ ...fila, actualizado_en: 'x' }], [fila])).toBe(1);
+    // la fila que llegó más la limpieza de repetidos (esta base falsa siempre responde 1 cambio)
+    expect(aplicarSync([{ ...fila, actualizado_en: 'x' }], [fila])).toBe(2);
     expect(abierta.llamadas[0]).toEqual(['UPDATE', 'a', 'x']);
     expect(abierta.llamadas[1]).toEqual([
       'INSERT', 'a', 'gasto', 850, 'Salidas', 'yape', 'notificacion', null, null,

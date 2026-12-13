@@ -107,6 +107,45 @@ export function Barras({ dias, hoy }: { dias: number[]; hoy: Date }) {
   );
 }
 
+const MES_CORTO = new Intl.DateTimeFormat('es-PE', { month: 'short' });
+
+/** Lo que entró y salió cada mes, una barra verde y una roja por mes. */
+export function BarrasMeses({ meses }: { meses: { mes: string; entradas: number; salidas: number }[] }) {
+  const { c } = useTema();
+  const maximo = Math.max(1, ...meses.flatMap((m) => [m.entradas, m.salidas]));
+  const alto = (v: number) => Math.max(2, Math.round((v / maximo) * ALTO_BARRAS));
+  return (
+    <View className="gap-2">
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={meses
+          .map((m) => `${MES_CORTO.format(new Date(m.mes))}: entró ${formatearMonto(m.entradas)}, salió ${formatearMonto(m.salidas)}`)
+          .join('; ')}
+        className="flex-row items-end gap-3"
+        style={{ height: ALTO_BARRAS }}
+      >
+        {meses.map((m) => (
+          <View key={m.mes} className="flex-1 flex-row items-end justify-center gap-1">
+            <View className="flex-1 rounded-sm" style={{ height: alto(m.entradas), backgroundColor: c.entra }} />
+            <View className="flex-1 rounded-sm" style={{ height: alto(m.salidas), backgroundColor: c.sale }} />
+          </View>
+        ))}
+      </View>
+      <View className="flex-row gap-3">
+        {meses.map((m) => (
+          <Texto key={m.mes} tono="suave" className="flex-1 text-center text-xs">
+            {MES_CORTO.format(new Date(m.mes))}
+          </Texto>
+        ))}
+      </View>
+      <Texto tono="suave" className="text-xs">
+        ▲ Verde: lo que entró · ▼ Rojo: lo que salió
+      </Texto>
+    </View>
+  );
+}
+
 const ANCHO = 300;
 const ALTO = 110;
 

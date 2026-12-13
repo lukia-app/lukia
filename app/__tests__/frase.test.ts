@@ -22,6 +22,10 @@ const GASTOS: [string, number | null, string | null, boolean][] = [
   ['veinticinco lucas recarga', 2500, 'Celular e internet', true],
   ['treinta y cinco soles de internet', 3500, 'Celular e internet', true],
   ['un sol de pan', 100, 'Comida y menú', true],
+  ['doscientos soles de matrícula', 20000, 'Universidad', true],
+  ['ciento treinta y cinco de pasajes', 13500, 'Pasajes', true],
+  ['matrícula dos mil quinientos', 250000, 'Universidad', true],
+  ['mil doscientos cincuenta de matrícula', 125000, 'Universidad', true],
   ['una gaseosa 3 soles', 300, 'Comida y menú', true],
   ['cine 15 mangos', 1500, 'Salidas', true],
   ['chelas 20', 2000, 'Salidas', true],
@@ -81,4 +85,9 @@ test('la nota es la palabra que dio la categoría, como se escribió', () => {
   expect(leerFrase('menú 8').nota).toBe('Menú');
   expect(leerFrase('8 en plaza vea').nota).toBe('Plaza vea');
   expect(leerFrase('gasté 8').nota).toBeNull();
+});
+
+test('palabras de número sueltas o al revés no se suman mal', () => {
+  expect(leerFrase('cinco cuatro pasaje').centimos).toBeNull(); // dos montos: que lo vea la IA
+  expect(leerFrase('novecientos mil mil soles').centimos).toBeNull(); // pasa el tope
 });

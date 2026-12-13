@@ -1,4 +1,4 @@
-import { agruparPorDia, filtrar, nombreDeMovimiento, type Movimiento } from '../src/movimientos';
+import { agruparPorDia, filtrar, nombreDeMovimiento, origenDeMovimiento, type Movimiento } from '../src/movimientos';
 
 function mov(cambios: Partial<Movimiento>): Movimiento {
   return {
@@ -35,10 +35,23 @@ test('nombreDeMovimiento prefiere comercio, luego persona y nota', () => {
   expect(nombreDeMovimiento(mov({ contraparte: 'Carla', nota: 'x' }))).toBe('Carla');
   expect(nombreDeMovimiento(mov({ nota: 'Menú' }))).toBe('Menú');
   expect(nombreDeMovimiento(mov({ categoria: 'Pasajes' }))).toBe('Pasajes');
-  expect(nombreDeMovimiento(mov({ comercio: 'Tambo', por_revisar: 1 }))).toBe('¿En qué fue esto?');
+  expect(nombreDeMovimiento(mov({ comercio: 'Tambo', por_revisar: 1 }))).toBe('Tambo');
 });
 
 test('agruparPorDia agrega el año si no es el actual', () => {
   const [dia] = agruparPorDia([mov({ fecha: new Date(2025, 10, 24, 8).toISOString() })], hoy);
   expect(dia.titulo).toMatch(/2025/);
+});
+
+test('origenDeMovimiento saca el banco o la app de la huella', () => {
+  expect(origenDeMovimiento(mov({ huella: 'gmail.notificacionesbcp.com.pe:abc' }))).toBe('BCP');
+  expect(origenDeMovimiento(mov({ huella: 'gmail.yape.com.pe:abc' }))).toBe('Yape');
+  expect(origenDeMovimiento(mov({ huella: 'gmail.scotiabank.com.pe:abc' }))).toBe('Scotiabank');
+  expect(origenDeMovimiento(mov({ huella: 'gmail.bn.com.pe:abc' }))).toBe('Banco de la Nación');
+  expect(origenDeMovimiento(mov({ huella: 'com.bcp.innovacxion.yapeapp:abc' }))).toBe('Yape');
+  expect(origenDeMovimiento(mov({ huella: 'pe.com.interbank.mobilebanking:abc' }))).toBe('Interbank');
+  // correos de antes del 12/12 y lo anotado a mano: el método
+  expect(origenDeMovimiento(mov({ huella: 'gmail:abc', metodo: 'plin' }))).toBe('Plin');
+  expect(origenDeMovimiento(mov({ huella: null, metodo: 'efectivo', origen: 'frase' }))).toBe('Efectivo');
+  expect(origenDeMovimiento(mov({ huella: 'v1:importado', metodo: 'otro' }))).toBe('Otro');
 });

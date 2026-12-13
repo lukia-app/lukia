@@ -15,13 +15,15 @@ const pendiente: Movimiento = {
   id: 'a', tipo: 'gasto', centimos: 2500, categoria: 'Otros', metodo: 'tarjeta', origen: 'notificacion', comercio: null,
   nota: null, contraparte: null, fecha: new Date().toISOString(), por_revisar: 1,
 };
+// sin huella, el origen es el método; abajo va la categoría (no hay comercio) y la hora
+const FILA = /^Tarjeta, Otros · .+, − S\/ 25\.00$/;
 
 test('muestra lo pendiente y guarda la categoría elegida', async () => {
   jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
   await render(<Movimientos />);
   expect(screen.getByText('Revisar 1')).toBeTruthy();
 
-  await fireEvent.press(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'));
+  await fireEvent.press(screen.getByLabelText(FILA));
   await fireEvent.press(screen.getByText('Pasajes'));
   await fireEvent.press(screen.getByText('Guardar'));
 
@@ -39,7 +41,7 @@ test('Guardar no hace nada hasta elegir categoría', async () => {
   jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
   jest.mocked(cambiarCategoria).mockClear();
   await render(<Movimientos />);
-  await fireEvent.press(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'));
+  await fireEvent.press(screen.getByLabelText(FILA));
   await fireEvent.press(screen.getByText('Guardar'));
   expect(cambiarCategoria).not.toHaveBeenCalled();
 });
@@ -47,10 +49,10 @@ test('Guardar no hace nada hasta elegir categoría', async () => {
 test('Borrar quita el movimiento de la lista y lo sincroniza', async () => {
   jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
   await render(<Movimientos />);
-  await fireEvent.press(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'));
+  await fireEvent.press(screen.getByLabelText(FILA));
   await fireEvent.press(screen.getByText('Borrar este movimiento'));
   expect(borrarMovimiento).toHaveBeenCalledWith('a');
-  expect(screen.queryByLabelText('¿En qué fue esto?, − S/ 25.00')).toBeNull();
+  expect(screen.queryByLabelText(FILA)).toBeNull();
 });
 
 test('los pases entre tus cuentas van aparte, en su propio filtro', async () => {
@@ -61,7 +63,7 @@ test('los pases entre tus cuentas van aparte, en su propio filtro', async () => 
   await fireEvent.press(screen.getByText('Entre tus cuentas'));
   expect(screen.getByText('S/ 1.00')).toBeTruthy();
   expect(screen.getByText(/No cuenta como gasto ni como ingreso/)).toBeTruthy();
-  expect(screen.queryByLabelText('¿En qué fue esto?, − S/ 25.00')).toBeNull();
+  expect(screen.queryByLabelText(FILA)).toBeNull();
 });
 
 test('Seleccionar permite borrar varios a la vez, después de confirmar', async () => {
@@ -72,22 +74,22 @@ test('Seleccionar permite borrar varios a la vez, después de confirmar', async 
   await render(<Movimientos />);
 
   await fireEvent.press(screen.getByText('Seleccionar'));
-  await fireEvent.press(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'));
-  await fireEvent.press(screen.getByLabelText('TAMBO, − S/ 10.00'));
+  await fireEvent.press(screen.getByLabelText(FILA));
+  await fireEvent.press(screen.getByLabelText(/^Tarjeta, TAMBO · .+, − S\/ 10\.00$/));
   await fireEvent.press(screen.getByText('Borrar 2 movimientos'));
   expect(borrarMovimiento).not.toHaveBeenCalled(); // todavía falta confirmar
   await fireEvent.press(screen.getByText('Sí, borrar'));
 
   expect(jest.mocked(borrarMovimiento).mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
-  expect(screen.queryByLabelText('TAMBO, − S/ 10.00')).toBeNull();
-  expect(screen.getByLabelText('OXXO, − S/ 3.00')).toBeTruthy();
+  expect(screen.queryByLabelText(/TAMBO/)).toBeNull();
+  expect(screen.getByLabelText(/^Tarjeta, OXXO · .+, − S\/ 3\.00$/)).toBeTruthy();
   expect(screen.getByText('Seleccionar')).toBeTruthy(); // vuelve al modo normal
 });
 
 test('mantener presionado un movimiento empieza a seleccionar con ese marcado', async () => {
   jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
   await render(<Movimientos />);
-  await fireEvent(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'), 'longPress');
+  await fireEvent(screen.getByLabelText(FILA), 'longPress');
   expect(screen.getByText('Borrar 1 movimiento')).toBeTruthy();
   expect(screen.getByRole('checkbox', { checked: true })).toBeTruthy();
 });
@@ -95,7 +97,7 @@ test('mantener presionado un movimiento empieza a seleccionar con ese marcado', 
 test('cambiar de filtro deja de seleccionar, para no borrar lo que ya no se ve', async () => {
   jest.mocked(listarMovimientos).mockReturnValue([pendiente]);
   await render(<Movimientos />);
-  await fireEvent(screen.getByLabelText('¿En qué fue esto?, − S/ 25.00'), 'longPress');
+  await fireEvent(screen.getByLabelText(FILA), 'longPress');
   await fireEvent.press(screen.getByText('Entradas'));
   expect(screen.queryByText(/^Borrar/)).toBeNull();
   await fireEvent.press(screen.getByText('Todo'));

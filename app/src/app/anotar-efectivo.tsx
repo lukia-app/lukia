@@ -16,7 +16,7 @@ import { useTema } from '../tema';
 type Borrador = Pick<Movimiento, 'tipo' | 'centimos' | 'categoria' | 'metodo' | 'nota' | 'por_revisar'>;
 type RespuestaIA = Omit<Borrador, 'centimos' | 'por_revisar'> & { centimos: number | null };
 
-const SIN_MONTO = 'No entendí el monto, escríbelo con números.';
+const SIN_MONTO = 'No entendí, escribe cuánto fue.';
 
 export default function AnotarEfectivo() {
   const { c } = useTema();
@@ -32,6 +32,9 @@ export default function AnotarEfectivo() {
     if (!texto || pensando) return;
     setError(null);
     const leido = leerFrase(texto);
+    // sin monto en números ni en palabras no hay qué anotar: la IA lo inventaba ("!?" daba S/ 8.50).
+    // Con dos montos distintos (centimos null) sí va a la IA, que elige uno de ellos.
+    if (!leido.centimos && !/\d/.test(texto)) return setError(SIN_MONTO);
     let r: RespuestaIA | Leido = leido;
     if (!leido.seguro) {
       setPensando(true);

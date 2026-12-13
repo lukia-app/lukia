@@ -175,7 +175,7 @@ export default function Movimientos() {
           <>
             <View className="flex-row items-center gap-3">
               <View className="h-11 w-11 items-center justify-center rounded-xl bg-alta">
-                <IconoCategoria categoria={abierto.por_revisar ? null : abierto.categoria} color={c.brillo} />
+                <IconoCategoria categoria={abierto.categoria} color={c.brillo} />
               </View>
               <Texto peso="negrita" className="flex-1 text-lg" numberOfLines={1} accessibilityRole="header">
                 {nombreDeMovimiento(abierto)}
