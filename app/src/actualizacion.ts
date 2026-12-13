@@ -2,6 +2,8 @@ import { Platform } from 'react-native';
 import { nativeApplicationVersion } from 'expo-application';
 
 const ULTIMA = 'https://api.github.com/repos/lukia-app/lukia/releases/latest';
+// solo se abre una descarga de este repositorio: nunca una URL cualquiera que llegue en la respuesta
+const DESCARGAS = 'https://github.com/lukia-app/lukia/releases/download/';
 
 export type Nueva = { version: string; notas: string; apk: string };
 
@@ -30,7 +32,8 @@ export async function buscarActualizacion(): Promise<Nueva | null> {
     const { tag_name, body, assets } = await r.json();
     // Sin el APK subido todavía no hay nada que instalar
     const apk = assets?.find((a: { name: string }) => a.name === 'lukia.apk')?.browser_download_url;
-    if (typeof tag_name !== 'string' || !apk || !esMasNueva(tag_name, nativeApplicationVersion)) return null;
+    if (typeof tag_name !== 'string' || typeof apk !== 'string' || !apk.startsWith(DESCARGAS)) return null;
+    if (!esMasNueva(tag_name, nativeApplicationVersion)) return null;
     return { version: tag_name.replace(/^v/, ''), notas: body ?? '', apk };
   } catch {
     return null;

@@ -43,6 +43,13 @@ test('sin APK subido, misma versión, error o sin internet: nada', async () => {
   expect(await buscarActualizacion()).toBeNull();
 });
 
+test('un enlace que no es una descarga de LukIA en GitHub no se ofrece', async () => {
+  for (const url of ['https://evil.example/lukia.apk', 'http://github.com/lukia-app/lukia/releases/download/v1.0.10/lukia.apk', 'intent://x']) {
+    globalThis.fetch = respuesta(true, { tag_name: 'v1.0.10', assets: [{ name: 'lukia.apk', browser_download_url: url }] });
+    expect(await buscarActualizacion()).toBeNull();
+  }
+});
+
 test('fuera de Android no consulta', async () => {
   jest.replaceProperty(Platform, 'OS', 'ios');
   globalThis.fetch = jest.fn() as never;
