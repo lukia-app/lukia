@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ToastAndroid, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ToastAndroid, View } from 'react-native';
 import { router } from 'expo-router';
 import { Mic, Sparkles, X } from 'lucide-react-native';
 import { Aviso, Boton, Campo, Pantalla } from '../componentes/base';
@@ -31,6 +31,7 @@ export default function AnotarEfectivo() {
   async function interpretar() {
     const texto = frase.trim();
     if (!texto || pensando) return;
+    Keyboard.dismiss(); // si no, el teclado tapa la vista previa y el botón Guardar
     setError(null);
     const leido = leerFrase(texto);
     // sin monto en números ni en palabras no hay qué anotar: la IA lo inventaba ("!?" daba S/ 8.50).

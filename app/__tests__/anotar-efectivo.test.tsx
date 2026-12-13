@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 import { router } from 'expo-router';
 import AnotarEfectivo from '../src/app/anotar-efectivo';
 import { guardarMovimiento } from '../src/datos/db';
@@ -20,7 +21,9 @@ async function escribir(frase: string) {
 }
 
 test('frase segura: vista previa sin servidor y Guardar guarda y sincroniza', async () => {
+  const cerrarTeclado = jest.spyOn(Keyboard, 'dismiss');
   await escribir('menú 8 lucas');
+  expect(cerrarTeclado).toHaveBeenCalled(); // el teclado no tapa Guardar
   expect(api).not.toHaveBeenCalled();
   expect(screen.getByText('− S/ 8.00')).toBeTruthy();
   expect(screen.getByText('Menú · Efectivo · hoy')).toBeTruthy();
