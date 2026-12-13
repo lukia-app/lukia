@@ -33,12 +33,14 @@ const AJUSTES: Ajustes = Ajustes {
     cadena: Duration::from_secs(25),
     temperatura: 0.0,
     imagen: true,
+    pago: false,
 };
 const AJUSTES_MOVIMIENTOS: Ajustes = Ajustes {
     proveedor: Duration::from_secs(25),
     cadena: Duration::from_secs(30),
     temperatura: 0.0,
     imagen: false,
+    pago: false,
 };
 /// Un json de ~25 fichas por movimiento: unos 100 movimientos. Si no alcanzan, vuelve el texto crudo.
 const FICHAS_MOVIMIENTOS: u32 = 2500;

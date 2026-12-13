@@ -3,7 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { calcularAlcance, type Alcance } from './alcanza';
 import { agruparCategorias, mayorCategoria } from './categorias';
 import {
-  borrarSaldo, CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
+  borrarSaldo, CLAVE_CHAT, CLAVE_CHATS, CLAVE_CONOCIDA, CLAVE_MODELO, CLAVE_PERFIL, CLAVE_PLANES, datosAlcanza, gastosPorCategoria, gastosPorDia, guardarSaldo,
   inicioDelMes, totalesDelMes, totalesPorMes,
 } from './datos/db';
 import { formatearMonto } from './montos';
@@ -61,6 +61,14 @@ export const marcarConocida = () => Storage.setItemSync(CLAVE_CONOCIDA, 'si');
 export const leerPlanes = () => leer<Plan[]>(CLAVE_PLANES, []);
 export const leerChat = () => leer<Mensaje[]>(CLAVE_CHAT, []);
 export const guardarChat = (m: Mensaje[]) => Storage.setItemSync(CLAVE_CHAT, JSON.stringify(m.slice(-MAX_CHAT)));
+
+/** El modelo del chat. null: el gratis, con el candado de DeepSeek cerrado; con él abierto, el que eligió. */
+export type Modelo = 'gratis' | 'deepseek' | null;
+export function leerModelo(): Modelo {
+  const m = Storage.getItemSync(CLAVE_MODELO);
+  return m === 'gratis' || m === 'deepseek' ? m : null;
+}
+export const guardarModelo = (m: Modelo) => (m ? Storage.setItemSync(CLAVE_MODELO, m) : Storage.removeItemSync(CLAVE_MODELO));
 
 const guardarPlanes = (p: Plan[]) => Storage.setItemSync(CLAVE_PLANES, JSON.stringify(p));
 

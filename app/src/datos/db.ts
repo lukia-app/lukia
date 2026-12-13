@@ -83,6 +83,7 @@ export const CLAVE_SALDO = 'saldo'; // { centimos, fecha }: lo escribe el usuari
 export const CLAVE_COMERCIOS = 'ia:comercios'; // comercios ya preguntados al servidor
 export const CLAVE_CORREOS = 'leer:correos'; // 'si' si dio permiso para leer los correos del banco
 export const CLAVE_CORREOS_VISTOS = 'correos:vistos'; // ids de Gmail ya revisados, para no bajarlos otra vez
+export const CLAVE_GMAIL_PAUSA = 'correos:pausa'; // hasta cuándo (ms) Gmail pidió no llamarlo: frenó por muchos pedidos
 export const CLAVE_ANALISIS = 'correos:analisis'; // 'si' tras leer los correos desde el mes pasado (la primera vez)
 // Lo de Lukia: solo del celular, no se sincroniza (como el saldo)
 export const CLAVE_PERFIL = 'lukia:perfil';
@@ -91,6 +92,7 @@ export const CLAVE_CHAT = 'lukia:chat';
 export const CLAVE_CHATS = 'lukia:chats'; // los chats anteriores; el abierto va en CLAVE_CHAT
 export const CLAVE_CONSTANCIAS = 'constancias:vistas'; // 'si' tras ver cómo se comparten (versión sin lector de avisos)
 export const CLAVE_CONOCIDA = 'lukia:conocida'; // 'si' tras la primera conversación (o si la saltó)
+export const CLAVE_MODELO = 'lukia:modelo'; // 'gratis' o 'deepseek' cuando ya abrió el candado; sin valor, cerrado
 
 /**
  * Pasa los gastos de la 1.0 una sola vez: la marca va en la misma transacción que las filas.
@@ -486,10 +488,12 @@ export function limpiarDatosLocales(): void {
   Storage.removeItemSync(CLAVE_CORREOS); // el permiso de Gmail es de la cuenta que sale
   Storage.removeItemSync(CLAVE_CORREOS_VISTOS);
   Storage.removeItemSync(CLAVE_ANALISIS);
+  Storage.removeItemSync(CLAVE_GMAIL_PAUSA);
   Storage.removeItemSync(CLAVE_PERFIL);
   Storage.removeItemSync(CLAVE_PLANES);
   Storage.removeItemSync(CLAVE_CHAT);
   Storage.removeItemSync(CLAVE_CHATS);
   Storage.removeItemSync(CLAVE_CONOCIDA);
+  Storage.removeItemSync(CLAVE_MODELO); // el candado se abrió con la cuenta que sale
   Storage.removeItemSync(CLAVE_USUARIO);
 }
