@@ -2,6 +2,16 @@
 
 > Parte del [diagnóstico del backend](../README.md). Investigado el 13-dic-2026 para el PR #31. **No es asesoría legal:** si se quiere seguir con los logos oficiales, conviene confirmarlo con un abogado de propiedad intelectual o con INDECOPI.
 
+## Decisión (13-dic-2026)
+
+**Opción A: íconos propios.** La tomó el usuario después de leer esta investigación. El commit que la aplica cambia `app/src/componentes/LogoMedio.tsx` y borra `trazosLogos.ts`; los trazos oficiales ya no están en la app.
+
+**Por qué:**
+- LukIA se va a publicar en Google Play, y la política de Play pide permiso escrito para usar logos ajenos aunque la app sea gratis. Sin ese permiso, el riesgo es que se suspenda la app o la cuenta de desarrollador, y eso frenaría toda la publicación por un detalle visual.
+- Para decir de dónde vino un pago basta con el color y las letras del medio de pago. Ese es el uso informativo que permite la Decisión 486, sin copiar el dibujo de nadie.
+- Volver a los logos oficiales cuesta un solo commit, si algún día llegan los permisos (opción B).
+- **Ojo con el historial:** el commit `6594443` con los trazos oficiales sigue en la rama del PR. Si el PR se integra con **"Squash and merge"**, a `dev` solo llega el estado final, sin esos trazos. Al borrar la rama después del merge, dejan de verse en el repo.
+
 ## Respuesta corta
 
 **No cobrar ni lucrar no basta para usar los logos.** Ni Google Play ni la norma andina de marcas hacen una excepción para las apps gratuitas. La forma segura de mostrar de dónde vino un pago es:
@@ -9,9 +19,9 @@
 1. Usar **íconos propios** que evoquen el medio de pago (color y letras, como en el commit `908529f`), sin copiar los trazos del logo.
 2. Si se quieren los logos oficiales, pedir **permiso por escrito** a cada dueño y avisar a Google Play **antes** de enviar la app.
 
-## Qué logos usa hoy la app
+## Qué logos usaba la app
 
-`app/src/componentes/trazosLogos.ts` (commit `6594443`) guarda los trazos de 8 marcas: Yape, BCP, BBVA, BanBif, Banco de la Nación, Interbank, Scotiabank y Plin. Según el propio archivo, salen de vectores de Wikimedia Commons o de sus íconos de Play. `LogoMedio.tsx` los dibuja en la esquina de cada movimiento y en el detalle.
+Hasta el 13-dic-2026, `app/src/componentes/trazosLogos.ts` (commit `6594443`) guardaba los trazos de 8 marcas: Yape, BCP, BBVA, BanBif, Banco de la Nación, Interbank, Scotiabank y Plin. Según el propio archivo, salen de vectores de Wikimedia Commons o de sus íconos de Play. `LogoMedio.tsx` los dibujaba en la esquina de cada movimiento y en el detalle.
 
 ## 1. Google Play
 
@@ -66,6 +76,6 @@ Fuentes:
 
 ## Pendiente
 
-- Decisión del usuario entre A, B y C.
+- ~~Decisión del usuario entre A, B y C.~~ Se eligió A el 13-dic-2026.
 - Leer el texto oficial de los artículos 155 a 158 de la Decisión 486.
 - Si se elige B: escribir a BCP (Yape), a Plin y a cada banco, y guardar las respuestas fuera del repo público.
