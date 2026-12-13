@@ -1,4 +1,4 @@
-import { agruparPorDia, filtrar, nombreDeMovimiento, origenDeMovimiento, type Movimiento } from '../src/movimientos';
+import { agruparPorDia, detalleDeMovimiento, filtrar, nombreDeMovimiento, origenDeMovimiento, type Movimiento } from '../src/movimientos';
 
 function mov(cambios: Partial<Movimiento>): Movimiento {
   return {
@@ -54,4 +54,13 @@ test('origenDeMovimiento saca el banco o la app de la huella', () => {
   expect(origenDeMovimiento(mov({ huella: 'gmail:abc', metodo: 'plin' }))).toBe('Plin');
   expect(origenDeMovimiento(mov({ huella: null, metodo: 'efectivo', origen: 'frase' }))).toBe('Efectivo');
   expect(origenDeMovimiento(mov({ huella: 'v1:importado', metodo: 'otro' }))).toBe('Otro');
+});
+
+test('con fecha, solo lo de hoy muestra la hora', () => {
+  const detalle = (fecha: Date, conFecha = true) => detalleDeMovimiento(mov({ fecha: fecha.toISOString() }), conFecha, hoy);
+  expect(detalle(new Date(2026, 11, 1, 13))).toMatch(/^Otros · 1:00/);
+  expect(detalle(new Date(2026, 10, 30, 23, 59))).toBe('Otros · ayer');
+  expect(detalle(new Date(2026, 10, 28, 18))).toMatch(/^Otros · 28 nov/);
+  // agrupada por día, la fecha ya está en el título
+  expect(detalle(new Date(2026, 10, 28, 18), false)).toMatch(/^Otros · 6:00/);
 });

@@ -8,7 +8,7 @@ import { LogoMedio, tieneLogo } from './LogoMedio';
 import { Texto } from './Texto';
 
 export function FilaMovimiento({
-  movimiento: m, onPress, onLongPress, pista, seleccionada,
+  movimiento: m, onPress, onLongPress, pista, seleccionada, conFecha,
 }: {
   movimiento: Movimiento;
   onPress?: () => void;
@@ -16,11 +16,13 @@ export function FilaMovimiento({
   pista?: string;
   /** Si es booleano, la fila se puede marcar para borrar varias a la vez. */
   seleccionada?: boolean;
+  /** Para las listas que no van agrupadas por día. */
+  conFecha?: boolean;
 }) {
   const marcando = seleccionada !== undefined;
   const { c } = useTema();
   const origen = origenDeMovimiento(m);
-  const detalle = detalleDeMovimiento(m);
+  const detalle = detalleDeMovimiento(m, conFecha);
   // sin una categoría que dibujar, dice más el medio que un signo de pregunta (que queda para lo que falta revisar)
   const logoGrande = !m.por_revisar && !tieneIcono(m.categoria) && tieneLogo(origen);
   const monto = montoConSigno(m.tipo, m.centimos);

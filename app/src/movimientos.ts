@@ -22,6 +22,8 @@ export type Movimiento = {
 export const FECHA_LARGA = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
 const FECHA_CON_ANIO = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const MES = new Intl.DateTimeFormat('es-PE', { month: 'long' });
+/** "28 nov." */
+const DIA_CORTO = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short' });
 export const HORA = new Intl.DateTimeFormat('es-PE', { hour: 'numeric', minute: '2-digit' });
 
 export type Filtro = 'todo' | 'entra' | 'sale' | 'revisar';
@@ -89,6 +91,13 @@ export function origenDeMovimiento(m: Movimiento): string {
   return nombre ?? METODOS[m.metodo];
 }
 
-export function detalleDeMovimiento(m: Movimiento): string {
-  return `${nombreDeMovimiento(m)} · ${HORA.format(new Date(m.fecha))}`;
+/** Con `conFecha`, lo que no es de hoy dice su día en vez de la hora: en Inicio parecía que todo era de hoy. */
+export function detalleDeMovimiento(m: Movimiento, conFecha = false, hoy = new Date()): string {
+  const fecha = new Date(m.fecha);
+  const ayer = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1);
+  const cuando =
+    !conFecha || claveDia(fecha) === claveDia(hoy)
+      ? HORA.format(fecha)
+      : claveDia(fecha) === claveDia(ayer) ? 'ayer' : DIA_CORTO.format(fecha);
+  return `${nombreDeMovimiento(m)} · ${cuando}`;
 }

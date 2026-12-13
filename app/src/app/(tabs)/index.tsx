@@ -170,7 +170,7 @@ export default function Inicio() {
             Todavía no hay movimientos.
           </Texto>
         ) : (
-          ultimos.map((m) => <FilaMovimiento key={m.id} movimiento={m} onPress={() => router.navigate({ pathname: '/movimientos', params: { ver: m.id } })} />)
+          ultimos.map((m) => <FilaMovimiento key={m.id} movimiento={m} conFecha onPress={() => router.navigate({ pathname: '/movimientos', params: { ver: m.id } })} />)
         )}
       </View>
       <HojaInferior visible={hoja} onCerrar={() => setHoja(false)}>
