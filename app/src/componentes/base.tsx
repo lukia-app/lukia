@@ -12,7 +12,11 @@ export function Pantalla({ children, conBarra }: { children: ReactNode; conBarra
     <SafeAreaView className="flex-1 bg-fondo" edges={conBarra ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       {/* con el teclado abierto, los botones de abajo suben en vez de quedar tapados, y se tocan al primer intento */}
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerClassName="grow gap-4 px-5 pb-8 pt-6" keyboardShouldPersistTaps="handled">
+        <ScrollView
+          // con la barra de pestañas, la burbuja de Lukia flota abajo a la derecha: el final de la lista tiene que pasar por encima
+          contentContainerClassName={`grow gap-4 px-5 pt-6 ${conBarra ? 'pb-28' : 'pb-8'}`}
+          keyboardShouldPersistTaps="handled"
+        >
           {children}
         </ScrollView>
       </KeyboardAvoidingView>

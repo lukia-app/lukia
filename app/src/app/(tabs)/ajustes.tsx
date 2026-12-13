@@ -1,5 +1,5 @@
-import { Fragment, useState } from 'react';
-import { View } from 'react-native';
+import { Fragment, useEffect, useState } from 'react';
+import { AppState, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight, Info, LogOut, Share2, Trash2 } from 'lucide-react-native';
 import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
@@ -12,7 +12,7 @@ import { appLeida, ponerAppLeida } from '../../datos/avisos';
 import { dejarDeLeerCorreos, leeCorreos, permitirCorreos } from '../../datos/correos';
 import { contarPendientes } from '../../datos/db';
 import { sincronizar } from '../../datos/sync';
-import { guardarRecordatorio, HORAS, leerRecordatorio, type Recordatorio } from '../../recordatorio';
+import { guardarRecordatorio, HORAS, leerRecordatorio, permisoDeAvisos, type Recordatorio } from '../../recordatorio';
 import { borrarCuenta, cerrarSesion } from '../../sesion';
 import { useTema } from '../../tema';
 
@@ -55,16 +55,35 @@ function CorreosDelBanco() {
 
 function RecordatorioEfectivo() {
   const [r, setR] = useState(leerRecordatorio);
+  // sin el permiso de Android el aviso nunca sale: el interruptor no puede decir "encendido"
+  const [permiso, setPermiso] = useState(true);
+  useEffect(() => {
+    const revisar = () => permisoDeAvisos().then(setPermiso, () => {});
+    revisar();
+    const s = AppState.addEventListener('change', (e) => e === 'active' && revisar()); // al volver de los ajustes
+    return () => s.remove();
+  }, []);
   function cambiar(nuevo: Recordatorio) {
     setR(nuevo);
     guardarRecordatorio(nuevo).catch(console.warn);
   }
+  async function encender(v: boolean) {
+    if (v && !permiso && !(await permisoDeAvisos(true))) return; // fue a los ajustes del celular
+    setPermiso(true);
+    cambiar({ ...r, encendido: v });
+  }
+  const encendido = r.encendido && permiso;
   return (
     <Tarjeta>
       <Opcion texto="Avisarme cada noche">
-        <Interruptor etiqueta="Recordatorio de efectivo" valor={r.encendido} onCambio={(v) => cambiar({ ...r, encendido: v })} />
+        <Interruptor etiqueta="Recordatorio de efectivo" valor={encendido} onCambio={encender} />
       </Opcion>
-      {r.encendido && (
+      {r.encendido && !permiso && (
+        <Texto tono="suave" className="px-4 pb-4 text-sm">
+          Las notificaciones de LukIA están apagadas en tu celular. Enciende el interruptor para activarlas.
+        </Texto>
+      )}
+      {encendido && (
         <>
           <Separador />
           <View accessibilityRole="radiogroup" accessibilityLabel="Hora del recordatorio" className="flex-row flex-wrap gap-2 p-4">

@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications'; // por el namespace, eslint (import/namespace) no ve este enum
@@ -67,6 +67,18 @@ export async function prepararRecordatorio() {
     await Notifications.requestPermissionsAsync();
   }
   await programarRecordatorio();
+}
+
+/**
+ * ¿Puede LukIA mostrar el aviso? Con `pedir`, lo pide; si Android ya no deja preguntar
+ * (dijo que no, o cerró el pedido con atrás), abre los ajustes de LukIA en el celular.
+ */
+export async function permisoDeAvisos(pedir = false): Promise<boolean> {
+  const actual = await Notifications.getPermissionsAsync();
+  if (actual.granted || !pedir) return actual.granted;
+  if (actual.canAskAgain && (await Notifications.requestPermissionsAsync()).granted) return true;
+  await Linking.openSettings();
+  return false;
 }
 
 /** Al tocar el aviso se abre Anotar efectivo, también si la app estaba cerrada (patrón de la doc de Expo Router). */

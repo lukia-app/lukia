@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { escucharToques, guardarRecordatorio, leerRecordatorio, prepararRecordatorio } from '../src/recordatorio';
+import { Linking } from 'react-native';
+import { escucharToques, guardarRecordatorio, leerRecordatorio, permisoDeAvisos, prepararRecordatorio } from '../src/recordatorio';
 
 const mockKv = new Map<string, string>();
 jest.mock('expo-sqlite/kv-store', () => ({
@@ -14,6 +15,7 @@ jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: { DAILY: 'daily' },
   setNotificationChannelAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
+  getPermissionsAsync: jest.fn(),
   scheduleNotificationAsync: jest.fn(),
   cancelScheduledNotificationAsync: jest.fn(),
   getLastNotificationResponse: jest.fn(),
@@ -62,4 +64,21 @@ test('tocar el aviso abre Anotar efectivo', () => {
   escucharToques();
   expect(router.navigate).toHaveBeenCalledWith('/anotar-efectivo');
   expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+});
+
+test('permisoDeAvisos: con permiso no pregunta; sin él pregunta, y si Android ya no deja, abre los ajustes', async () => {
+  const abrirAjustes = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+  jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: true } as never);
+  expect(await permisoDeAvisos(true)).toBe(true);
+  expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+
+  jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: false, canAskAgain: true } as never);
+  expect(await permisoDeAvisos()).toBe(false); // sin pedir, solo mira
+  jest.mocked(Notifications.requestPermissionsAsync).mockResolvedValue({ granted: true } as never);
+  expect(await permisoDeAvisos(true)).toBe(true);
+  expect(abrirAjustes).not.toHaveBeenCalled();
+
+  jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: false, canAskAgain: false } as never);
+  expect(await permisoDeAvisos(true)).toBe(false);
+  expect(abrirAjustes).toHaveBeenCalledTimes(1);
 });
