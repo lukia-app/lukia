@@ -61,12 +61,11 @@ export function Boton({
       onPress={onPress}
       disabled={desactivado}
       accessibilityState={{ disabled: !!desactivado }}
-      className={`flex-row items-center justify-center gap-2.5 rounded-full px-6 ${estilo.caja}`}
-      style={({ pressed }) => [
-        variante === 'principal' && !desactivado && { boxShadow: `0 0 24px ${c.glow}` },
-        desactivado && { opacity: 0.5 },
-        pressed && { transform: [{ scale: 0.98 }], opacity: 0.9 },
-      ]}
+      className={`flex-row items-center justify-center gap-2.5 overflow-hidden rounded-full px-6 ${estilo.caja}`}
+      // style fijo y no una función: con className, NativeWind ignoraba la función y el botón
+      // desactivado se veía igual que el activo (en el celular, "Guardar" sin monto no hacía nada y no se notaba)
+      style={[variante === 'principal' && !desactivado && { boxShadow: `0 0 24px ${c.glow}` }, desactivado && { opacity: 0.45 }]}
+      android_ripple={{ color: c.glow, foreground: true }}
     >
       {icono}
       <Texto

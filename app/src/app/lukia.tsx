@@ -332,7 +332,7 @@ export default function Lukia() {
               onPress={conversar}
               disabled={pensando}
               className="h-12 w-12 items-center justify-center rounded-full bg-alta"
-              style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }, pensando && { opacity: 0.5 }]}
+              style={pensando && { opacity: 0.5 }}
             >
               <AudioLines size={22} color={c.brillo} />
             </Pressable>
@@ -439,11 +439,7 @@ export default function Lukia() {
                   onPress={tocarMicrofono}
                   disabled={pensando}
                   className={`h-20 w-20 items-center justify-center rounded-full ${escuchando ? 'bg-sale' : 'bg-principal'}`}
-                  style={({ pressed }) => [
-                    { boxShadow: `0 0 0 ${escuchando || hablando ? 10 : 0}px ${c.glow}` },
-                    pressed && { transform: [{ scale: 0.95 }] },
-                    pensando && { opacity: 0.5 },
-                  ]}
+                  style={[{ boxShadow: `0 0 0 ${escuchando || hablando ? 10 : 0}px ${c.glow}` }, pensando && { opacity: 0.5 }]}
                 >
                   {pensando ? (
                     <ActivityIndicator color="#FFFFFF" />
@@ -488,11 +484,7 @@ export default function Lukia() {
               onPress={tocarMicrofono}
               disabled={pensando}
               className={`h-12 w-12 items-center justify-center rounded-full ${escuchando ? 'bg-sale' : 'bg-alta'}`}
-              style={({ pressed }) => [
-                escuchando && { boxShadow: `0 0 0 6px ${c.glow}` },
-                pressed && { transform: [{ scale: 0.95 }] },
-                pensando && { opacity: 0.5 },
-              ]}
+              style={[escuchando && { boxShadow: `0 0 0 6px ${c.glow}` }, pensando && { opacity: 0.5 }]}
             >
               {escuchando ? <Square size={18} color="#FFFFFF" fill="#FFFFFF" /> : <Mic size={22} color={c.brillo} />}
             </Pressable>
@@ -503,7 +495,7 @@ export default function Lukia() {
               onPress={() => enviar(texto)}
               disabled={listo}
               className="h-12 w-12 items-center justify-center rounded-full bg-principal"
-              style={({ pressed }) => [listo && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.95 }] }]}
+              style={listo && { opacity: 0.4 }} // fijo: con className, NativeWind ignora el style en forma de función
             >
               <ArrowUp size={22} color="#FFFFFF" />
             </Pressable>

@@ -79,7 +79,7 @@ function PasoConstancias({ seguir }: { seguir: () => void }) {
           </Texto>
         </View>
         <Paso n={1} texto="Toca “Compartir”. También sirve una captura o el PDF del banco." />
-        <Paso n={2} texto="Elige “Anotar en LukIA” o LukIA en la lista." />
+        <Paso n={2} texto="Elige “Anotar en LukIA” o LukIA. La primera vez puede estar en “Más”." />
         <Paso n={3} texto="Revisa el monto y toca “Guardar”." />
       </Tarjeta>
       <View className="flex-row gap-3 rounded-2xl border border-borde bg-hero px-4 py-3.5">

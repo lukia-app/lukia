@@ -66,7 +66,7 @@ test('si no se puede leer, deja escribir el monto y guardar', async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.mocked(LukiaConstancias!.leerTexto).mockRejectedValue(new Error('imagen dañada'));
   await render(<Constancia />);
-  expect(await screen.findByText(/No encontré el monto/)).toBeTruthy();
+  expect(await screen.findByText(/No veo una constancia en esta imagen/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Guardar'));
   expect(guardarConstancia).not.toHaveBeenCalled();
   await fireEvent.changeText(screen.getByLabelText('¿Cuánto fue?'), '7.5');

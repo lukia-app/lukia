@@ -96,6 +96,7 @@ function UnaConstancia() {
   const [vista, setVista] = useState<Borrador | null>(null);
   const [monto, setMonto] = useState('');
   const [corrigiendo, setCorrigiendo] = useState(false);
+  const [sinTexto, setSinTexto] = useState(false); // una foto cualquiera, no una constancia
   const [listo, setListo] = useState(false);
   const guardado = useRef(false); // un doble toque en Guardar no debe anotarlo dos veces
 
@@ -109,6 +110,7 @@ function UnaConstancia() {
       if (!vigente) return; // ya se compartió otra
       setMonto(leida.centimos ? (leida.centimos / 100).toFixed(2) : '');
       setCorrigiendo(!leida.centimos);
+      setSinTexto(!texto.trim());
       setVista({
         tipo: leida.tipo, categoria, por_revisar: porRevisar ? 1 : 0, metodo: leida.metodo,
         contraparte: leida.contraparte, fecha: leida.fecha ?? new Date(), huella,
@@ -166,7 +168,15 @@ function UnaConstancia() {
         <>
           {corrigiendo && (
             <>
-              {!centimos && <Aviso texto="No encontré el monto. Escríbelo tú y lo anoto igual." />}
+              {!centimos && (
+                <Aviso
+                  texto={
+                    sinTexto
+                      ? 'No veo una constancia en esta imagen. Si fue un pago, escribe el monto y lo anoto igual.'
+                      : 'No encontré el monto. Escríbelo tú y lo anoto igual.'
+                  }
+                />
+              )}
               <Campo
                 etiqueta="¿Cuánto fue?"
                 value={monto}
@@ -174,6 +184,7 @@ function UnaConstancia() {
                 keyboardType="decimal-pad"
                 maxLength={9}
                 placeholder="20.00"
+                autoFocus // sin monto o al tocar "Corregir monto": se viene a escribir
               />
             </>
           )}
