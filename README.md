@@ -26,7 +26,7 @@
 
 </div>
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-que-es-claro.svg"><img src="docs/readme/svg/titulo-que-es.svg" width="320" alt=""></picture><br>¿Qué es LukIA?</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-que-es-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-que-es-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-que-es-claro.svg"><img src="docs/readme/svg/titulo-que-es.svg" width="100%" alt=""></picture><br>¿Qué es LukIA?</h2>
 
 <p align="center"><i>Tus lucas, ordenadas por una IA que habla como tú.</i></p>
 
@@ -43,7 +43,7 @@ Su idea central: **la app lleva la cuenta sola**. No tienes que llenar formulari
 
 El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena tus gastos y te los explica en simple.
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-anota-claro.svg"><img src="docs/readme/svg/titulo-anota.svg" width="320" alt=""></picture><br>Cómo anota</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-anota-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-anota-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-anota-claro.svg"><img src="docs/readme/svg/titulo-anota.svg" width="100%" alt=""></picture><br>Cómo anota</h2>
 
 <p align="center"><i>Tú pagas y compartes. El resto va solo.</i></p>
 
@@ -57,18 +57,18 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 > [!TIP]
 > El efectivo también cuenta: di “menú 8 lucas efectivo” y LukIA pone el monto y la categoría.
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-hace-claro.svg"><img src="docs/readme/svg/titulo-hace.svg" width="320" alt=""></picture><br>Lo que hace</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-hace-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-hace-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-hace-claro.svg"><img src="docs/readme/svg/titulo-hace.svg" width="100%" alt=""></picture><br>Lo que hace</h2>
 
 <p align="center"><i>Seis cosas que notas desde el primer día.</i></p>
 
-<div align="center">
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/hace-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/hace-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-claro.svg">
+  <img src="docs/readme/svg/hace.svg" width="100%" alt="¿Me alcanza? Te dice hasta qué día te dura la plata. Un tope para el mes que avisa al llegar al 80 %. Pregúntale a Lukia y responde con tus números. En qué se fue la plata, por categoría. Efectivo con una frase. Funciona sin señal y sincroniza después.">
+</picture></p>
 
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-alcanza-claro.svg"><img src="docs/readme/svg/hace-alcanza.svg" width="412" alt="¿Me alcanza? Te dice hasta qué día te dura la plata."></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-tope-claro.svg"><img src="docs/readme/svg/hace-tope.svg" width="412" alt="Un tope para el mes: te avisa al llegar al 80 %."></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-lukia-claro.svg"><img src="docs/readme/svg/hace-lukia.svg" width="412" alt="Pregúntale a Lukia: responde con tus números, por escrito o en voz alta."></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-reportes-claro.svg"><img src="docs/readme/svg/hace-reportes.svg" width="412" alt="En qué se fue la plata, por categoría y día por día."></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-frase-claro.svg"><img src="docs/readme/svg/hace-frase.svg" width="412" alt="Efectivo con una frase: la escribes o la dices."></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/hace-sin-senal-claro.svg"><img src="docs/readme/svg/hace-sin-senal.svg" width="412" alt="Funciona sin señal y sincroniza después."></picture>
+<div align="center">
 
 <sub>Los paneles recrean la app con datos inventados.</sub>
 
@@ -97,7 +97,7 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 
 </details>
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-instalar-claro.svg"><img src="docs/readme/svg/titulo-instalar.svg" width="320" alt=""></picture><br>Instalarla</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-instalar-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-instalar-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-instalar-claro.svg"><img src="docs/readme/svg/titulo-instalar.svg" width="100%" alt=""></picture><br>Instalarla</h2>
 
 <p align="center"><i>Cuatro toques y la tienes.</i></p>
 
@@ -116,7 +116,7 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 > [!IMPORTANT]
 > Necesitas Android 7 o más nuevo. En iPhone no funciona por ahora. La [página](https://lukia-app.github.io/lukia/) tiene una guía en video y las preguntas más comunes.
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-privacidad-claro.svg"><img src="docs/readme/svg/titulo-privacidad.svg" width="320" alt=""></picture><br>Tu privacidad</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-privacidad-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-privacidad-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-privacidad-claro.svg"><img src="docs/readme/svg/titulo-privacidad.svg" width="100%" alt=""></picture><br>Tu privacidad</h2>
 
 <p align="center"><i>Qué se queda contigo y qué sale de tu celular.</i></p>
 
@@ -134,7 +134,7 @@ El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena t
 
 Detalle completo en la [política de privacidad](https://lukia-app.github.io/lukia/privacidad.html).
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-dentro-claro.svg"><img src="docs/readme/svg/titulo-dentro.svg" width="320" alt=""></picture><br>Por dentro</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-dentro-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-dentro-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-dentro-claro.svg"><img src="docs/readme/svg/titulo-dentro.svg" width="100%" alt=""></picture><br>Por dentro</h2>
 
 <p align="center"><i>Un celular que hace casi todo y un servidor que ayuda.</i></p>
 
@@ -192,7 +192,7 @@ Sigue la moneda: cada gasto se detiene en el primero que lo reconoce. Los que la
   <img src="docs/readme/svg/laminas.svg" width="100%" alt="Seis láminas de la presentación de LukIA: la portada, las herramientas, las categorías, las cuentas, la privacidad y las pruebas.">
 </picture></p>
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-camino-claro.svg"><img src="docs/readme/svg/titulo-camino.svg" width="320" alt=""></picture><br>Camino a Google Play</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-camino-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-camino-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-camino-claro.svg"><img src="docs/readme/svg/titulo-camino.svg" width="100%" alt=""></picture><br>Camino a Google Play</h2>
 
 <p align="center"><i>Lo que ya pasó y lo que falta.</i></p>
 
@@ -205,20 +205,20 @@ Sigue la moneda: cada gasto se detiene en el primero que lo reconoce. Los que la
 
 Mientras tanto se instala con la [descarga directa](https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk). <sub>Estado al 13 de diciembre de 2026.</sub>
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-origen-claro.svg"><img src="docs/readme/svg/titulo-origen.svg" width="320" alt=""></picture><br>De dónde viene</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-origen-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-origen-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-origen-claro.svg"><img src="docs/readme/svg/titulo-origen.svg" width="100%" alt=""></picture><br>De dónde viene</h2>
 
 <p align="center"><i>Parte de un estudio publicado, no de una corazonada.</i></p>
 
-<div align="center">
-
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/cifras-articulo-claro.svg"><img src="docs/readme/svg/cifras-articulo.svg" width="412" alt="Resultados del artículo: fácil 81 %, intuitivo 80.9 %, útil 71.4 %, organizado 42.9 %, atractivo 33.4 %."></picture>
-<picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/cifras-riesgo-claro.svg"><img src="docs/readme/svg/cifras-riesgo.svg" width="412" alt="39 de cada 100 estudiantes encuestados sintieron que la plata ponía en riesgo su carrera."></picture>
-
-</div>
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/cifras-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/cifras-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/cifras-claro.svg">
+  <img src="docs/readme/svg/cifras.svg" width="100%" alt="Resultados del artículo: fácil 81 %, intuitivo 80.9 %, útil 71.4 %, organizado 42.9 %, atractivo 33.4 %. Y 39 de cada 100 estudiantes encuestados sintieron que la plata ponía en riesgo su carrera.">
+</picture></p>
 
 LukIA parte de la investigación de Grados-Espinoza y Velasquez-Jimenez, [*Design and Implementation of Personal Finance Software for Controlling Financial Efficiency*](https://doi.org/10.14445/22315381/IJETT-V73I2P109) (IJETT, 2025). Quienes probaron ese software lo encontraron fácil (cerca del 81 %) y útil (cerca del 71 %), pero el diseño convenció solo a un 33 %. LukIA construye su “trabajo futuro”: IA, un diseño mucho más cuidado y análisis de tendencias.
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-desarrolladores-claro.svg"><img src="docs/readme/svg/titulo-desarrolladores.svg" width="320" alt=""></picture><br>Para desarrolladores</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-desarrolladores-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-desarrolladores-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-desarrolladores-claro.svg"><img src="docs/readme/svg/titulo-desarrolladores.svg" width="100%" alt=""></picture><br>Para desarrolladores</h2>
 
 <p align="center"><i>Abre el código, pruébalo y propón cambios.</i></p>
 
@@ -231,16 +231,16 @@ LukIA parte de la investigación de Grados-Espinoza y Velasquez-Jimenez, [*Desig
 
 <h3 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-hecha-claro.svg"><img src="docs/readme/svg/titulo-hecha.svg" width="220" alt=""></picture><br>Cómo está hecha</h3>
 
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/partes-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/partes-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/partes-claro.svg">
+  <img src="docs/readme/svg/partes.svg" width="100%" alt="Cómo está hecha. App: React Native, Expo, TypeScript, NativeWind, SQLite y Kotlin con ML Kit. Servidor: Rust, Axum, PostgreSQL en Supabase, Docker y Render. IA: Z.ai, Cloudflare Workers AI y DeepSeek por turnos. Página: Vite, Tailwind, GSAP y Three.js. Pruebas: GitHub Actions, 284 de la app y 59 del servidor. Documentos: el mapa, las decisiones y la privacidad.">
+</picture></p>
+
 <div align="center">
 
-<a href="app"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/parte-app-claro.svg"><img src="docs/readme/svg/parte-app.svg" width="412" alt="App: React Native, Expo, TypeScript, NativeWind y SQLite; módulos propios en Kotlin leen la constancia con ML Kit dentro del celular."></picture></a>
-<a href="server"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/parte-servidor-claro.svg"><img src="docs/readme/svg/parte-servidor.svg" width="412" alt="Servidor: Rust, Axum y PostgreSQL en Supabase, publicado en Render."></picture></a>
-<a href="server/src"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/parte-ia-claro.svg"><img src="docs/readme/svg/parte-ia.svg" width="412" alt="IA: Z.ai, Cloudflare Workers AI y DeepSeek, por turnos; se revisa cada cifra para que no invente montos."></picture></a>
-<a href="pagina"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/parte-pagina-claro.svg"><img src="docs/readme/svg/parte-pagina.svg" width="412" alt="Página: Vite, Tailwind, GSAP y Three.js."></picture></a>
-<a href=".github/workflows"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/parte-pruebas-claro.svg"><img src="docs/readme/svg/parte-pruebas.svg" width="412" alt="Pruebas: GitHub Actions corre 284 de la app y 59 del servidor en cada pull request."></picture></a>
-<a href="docs"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/parte-documentos-claro.svg"><img src="docs/readme/svg/parte-documentos.svg" width="412" alt="Documentos: el mapa de la app, las decisiones del backend y la política de privacidad."></picture></a>
-
-<sub>Toca una tarjeta para abrir su carpeta.</sub>
+<sub>Abre su carpeta: <a href="app"><code>app/</code></a> · <a href="server"><code>server/</code></a> · <a href="server/src"><code>server/src/</code></a> · <a href="pagina"><code>pagina/</code></a> · <a href=".github/workflows"><code>.github/</code></a> · <a href="docs"><code>docs/</code></a></sub>
 
 </div>
 
@@ -318,6 +318,13 @@ npm run dev
 </picture></summary>
 <br>
 
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/taller-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/taller-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/taller-claro.svg">
+  <img src="docs/readme/svg/taller.svg" width="100%" alt="Cómo se dibujan: los colores de app/src/colores.js, la letra Plus Jakarta Sans y los íconos entran a docs/readme/generar.py; cada panel sale en cuatro versiones (oscuro y claro, computadora y celular) y revisar.mjs comprueba que ningún bucle salte, que todo quede quieto con menos movimiento y que nada se pida a otros sitios.">
+</picture></p>
+
 Son SVG animados que genera Python con los colores de [`app/src/colores.js`](app/src/colores.js). No usan JavaScript ni piden nada a otros sitios, y se quedan quietos si tu equipo pide reducir el movimiento.
 
 ```bash
@@ -333,14 +340,20 @@ Los textos y las cifras están en [`docs/readme/generar.py`](docs/readme/generar
 
 [Abre un issue](https://github.com/lukia-app/lukia/issues/new). Cuéntanos qué celular usas y qué estabas haciendo; si mandas una captura, tapa antes los nombres y los montos.
 
-<h2 align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-equipo-claro.svg"><img src="docs/readme/svg/titulo-equipo.svg" width="320" alt=""></picture><br>Hecha por</h2>
+<h2 align="center"><picture><source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-equipo-angosto-claro.svg"><source media="(max-width: 860px)" srcset="docs/readme/svg/titulo-equipo-angosto.svg"><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/titulo-equipo-claro.svg"><img src="docs/readme/svg/titulo-equipo.svg" width="100%" alt=""></picture><br>Hecha por</h2>
 
 <p align="center"><i>Dos estudiantes y muchas lucas sin apuntar.</i></p>
 
+<p><picture>
+  <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/equipo-angosto-claro.svg">
+  <source media="(max-width: 860px)" srcset="docs/readme/svg/equipo-angosto.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/equipo-claro.svg">
+  <img src="docs/readme/svg/equipo.svg" width="100%" alt="Sebastian Rabanal, Full-stack e IA, @CoreCodev. Alex Ynocencio, Backend, datos e IA, @LimitCodev.">
+</picture></p>
+
 <div align="center">
 
-<a href="https://github.com/CoreCodev"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/equipo-sebastian-claro.svg"><img src="docs/readme/svg/equipo-sebastian.svg" width="412" alt="Sebastian Rabanal, Full-stack e IA, @CoreCodev"></picture></a>
-<a href="https://github.com/LimitCodev"><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/svg/equipo-alex-claro.svg"><img src="docs/readme/svg/equipo-alex.svg" width="412" alt="Alex Ynocencio, Backend, datos e IA, @LimitCodev"></picture></a>
+<a href="https://github.com/CoreCodev">@CoreCodev</a> · <a href="https://github.com/LimitCodev">@LimitCodev</a>
 
 Estudiantes de Ingeniería de Sistemas de la UNAC, en Lima.
 

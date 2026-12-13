@@ -16,6 +16,7 @@ Las marcas son de sus dueños.
 """
 import math
 import random
+import re
 import sys
 import xml.dom.minidom
 from functools import cache
@@ -24,7 +25,7 @@ import numpy as np
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from scipy.optimize import linear_sum_assignment
 
-from lienzo import (AQUI, ESTRELLA, FUENTES, ICONOS, LOGO_PUNTOS, MEDIOS, PAUSA, RAIZ, VAIVEN, Lienzo, ancho, caja, circulo, estrella, g, icono,
+from lienzo import (AQUI, ESTRELLA, FUENTES, ICONOS, LOGO_PUNTOS, MEDIOS, PAUSA, RAIZ, TEMAS, VAIVEN, Lienzo, ancho, caja, circulo, estrella, g, icono,
                     imagen, linea, logo, marca, medio, n, parrafo, texto)
 
 SVG = AQUI / 'svg'
@@ -1259,11 +1260,22 @@ EMBLEMAS = {  # nombre: (qué muestra, dibujo del centro, satélites o None si e
 
 def _emblema(nombre, titulo, dibujo, satelites):
     def f(tema, forma):
-        W, H, k = (320, 108, 1) if satelites else (220, 72, .72)
+        if satelites:  # título de sección: ocupa todo el ancho y cierra con una línea, paralela a la que GitHub pone debajo
+            W, H, k, cy = (838 if forma == 'ancho' else 400), 126, 1, 56
+        else:
+            W, H, k, cy = 220, 72, .72, 36
         L = Lienzo(W, H, tema, titulo, cielo=False)
-        T, cx, cy = L.T, W / 2, H / 2
+        T, cx = L.T, W / 2
+        if satelites:
+            y = H - 2.5
+            luz = L.degradado((0, T['lila'], 0), (.3, T['lila'], .55), (.5, T['brillo'], 1), (.7, T['lila'], .55), (1, T['lila'], 0), hacia='x2="1" y2="0"')
+            L.pon(caja(6, y - 1, W - 12, 2, 1, luz))
+            for lado in (-1, 1):  # dos luces que salen del centro hacia las puntas
+                d = f'M{n(cx)} {n(y)}H{n(cx + lado * (W / 2 - 6))}'
+                L.pon(L.pulso(d, T['brillo'], 4.8, 0, 14, 2.4))
+            L.pon(linea(f'M{n(cx)} {cy + 47}V{n(y - 4)}', T['lila'], 1.4, 'stroke-dasharray="1 4" stroke-opacity=".7"'), estrella(cx, y, 6, T['brillo']))
         for lado in (-1, 1):  # dos estelas que llegan al medallón desde los bordes
-            x0, x1 = cx + lado * (W / 2 - 4), cx + lado * 40 * k
+            x0, x1 = cx + lado * min(W / 2 - 4, 190), cx + lado * 40 * k
             d = f'M{n(x0)} {n(cy + 13 * k)}Q{n((x0 + x1) / 2)} {n(cy + 13 * k)} {n(x1)} {n(cy)}'
             luz = L.degradado((0, T['lila'], 0 if lado < 0 else .8), (1, T['lila'], .8 if lado < 0 else 0), hacia='x2="1" y2="0"')
             L.pon(linea(d, luz, 1.6), L.pulso(d, T['brillo'], 3.6, 0 if lado < 0 else 1.8, 16, 2.4))
@@ -1284,7 +1296,7 @@ def _emblema(nombre, titulo, dibujo, satelites):
 
 
 for _n, _a in EMBLEMAS.items():
-    panel(f'titulo-{_n}', ('ancho',))(_emblema(_n, *_a))
+    panel(f'titulo-{_n}', ('ancho', 'angosto') if _a[2] else ('ancho',))(_emblema(_n, *_a))
 
 
 # ---------- 14. barras que se despliegan ----------
@@ -1404,7 +1416,7 @@ def recorrido(tema, forma):
         L.pon(caja(x, y, w, h, 16, T['tarjeta'], T['borde']))
         brilla(x, y, w, h, [(j * turno - .2, j * turno + 1) for j in range(4) if DE[j] == k], 16)
         cx, cy = (x + w / 2, y + 27) if chico else (x + 29, y + h / 2)
-        dibujo = [medio('plin', -4, -8, 22) + medio('yape', -16, -15, 25), medio('correo', -15, -15, 30), caja(-15, -15, 30, 30, 9, T['principal']) + icono('mic', 0, 0, 17, '#fff', 2.2)][k]
+        dibujo = [medio('yape', -21, -18, 21) + medio('plin', -1, -2, 21), medio('correo', -15, -15, 30), caja(-15, -15, 30, 30, 9, T['principal']) + icono('mic', 0, 0, 17, '#fff', 2.2)][k]
         L.pon(g(g(dibujo, clase=L.flota(1.5, 4, retraso=-k)), cx, cy))
         L.pon(texto(t, x + w / 2, y + 60, 13, T['texto'], 800, 'c') + texto(sub, x + w / 2, y + 75, 10.5, T['suave'], 500, 'c') if chico else texto(t, x + 54, y + 24, 14, T['texto'], 800) + texto(sub, x + 54, y + 41, 11.5, T['suave']))
 
@@ -1720,6 +1732,154 @@ def reglas(tema, forma):
         nota(entra, cd, 'Entra a dev', 'aquí se junta todo', 'i', dx=16, dy=28)
         nota(sube + 46, cm, 'Llega a main', 'de ahí salen el APK y el servidor', 'c', dx=-40, dy=-34)
     return L
+
+
+# ---------- 19b. cómo se dibujan estos paneles ----------
+
+@panel('taller')
+def taller(tema, forma):
+    """De dónde salen los paneles: lo que usan, el programa que los dibuja, las cuatro versiones y la revisión."""
+    chico = forma == 'angosto'
+    W, H = (400, 1158) if chico else (838, 476)
+    L = Lienzo(W, H, tema, 'Cómo se dibujan los paneles: los colores de la app, la letra y los íconos entran a generar.py, que saca cada panel en cuatro versiones; revisar.mjs comprueba que ningún bucle salte', semilla=55)
+    T = L.T
+    archivos = sum(len(a) * len(t) for _, a, t in PANELES.values())
+    if chico:
+        cartas, alto = [(16, 64 + k * 88, 368) for k in range(3)], 76
+        editor, vistas, checks = (16, 376, 368, 260), (16, 696, 368, 290), [(16, 1034 + k * 36, 368) for k in range(3)]
+        titulos = [(16, 40), (16, 352), (16, 672)]
+    else:
+        cartas, alto = [(24, 76 + k * 104, 236) for k in range(3)], 92
+        editor, vistas, checks = (300, 76, 250, 300), (590, 76, 224, 300), [(x, 408, 200) for x in (166, 360, 618)]
+        titulos = [(24, 50), (300, 50), (590, 50)]
+    for k, ((x, y), t) in enumerate(zip(titulos, ('Lo que usa', 'Lo dibuja', 'Sale en cuatro versiones'))):
+        L.pon(circulo(x + 12, y - 6, 12, T['principal']), texto(str(k + 1), x + 12, y - 1.5, 13, '#fff', 800, 'c'), texto(t, x + 32, y, 17.5, T['texto'], 800))
+
+    # 1. los ingredientes: la paleta de la app, la letra y los íconos
+    colores = [T[c] for c in ('fondo', 'principal', 'brillo', 'entra', 'sale', 'aviso')]
+    for k, (x, y, w) in enumerate(cartas):
+        L.pon(caja(x, y, w, alto, 16, T['tarjeta'], T['borde']))
+        if k == 0:
+            L.pon(texto('app/src/colores.js', x + 16, y + 26, 12, T['brillo'], 'mono'))
+            for j, c in enumerate(colores):
+                L.pon(g(circulo(0, 0, 11, c, f'stroke="{T["borde"]}" stroke-width="1.5"'), x + 28 + j * 32, y + alto - 26, L.flota(2, 3.2, retraso=-j * .45)))
+        elif k == 1:
+            L.pon(texto('Aa', x + 16, y + alto / 2 + 13, 36, T['brillo'], 800), texto('Plus Jakarta Sans', x + 84, y + alto / 2 - 4, 14, T['texto'], 800), texto('va en contornos: se ve igual', x + 84, y + alto / 2 + 15, 11.5, T['suave']))
+        else:
+            L.pon(texto('Íconos Lucide y logos', x + 16, y + 26, 13, T['texto'], 800))
+            for j, (lg, col) in enumerate((('chispas', T['brillo']), ('celular', T['entra']), ('react', '#61DAFB' if L.oscuro else '#087EA4'), ('rust', '#F0A37A' if L.oscuro else '#A8421C'), ('github', T['texto']), ('sqlite', '#6FC3EE' if L.oscuro else '#0F80CC'))):
+                d = caja(-14, -14, 28, 28, 9, T['alta'], T['borde']) + (icono(lg, 0, 0, 16, col, 2) if lg in ICONOS and lg != 'github' else marca(lg, 0, 0, 16, col))
+                L.pon(g(d, x + 30 + j * 34, y + alto - 24, L.flota(1.8, 3.6, retraso=-j * .6)))
+
+    # 2. el programa
+    ex, ey, ew, eh = editor
+    L.pon(caja(ex, ey, ew, eh, 18, T['tarjeta'], T['borde']), caja(ex, ey, ew, 34, 0, T['alta'], extra=f'{L.recorte(f"""<rect x="{ex}" y="{ey}" width="{ew}" height="{eh}" rx="18"/>""")}'))
+    L.pon(*(circulo(ex + 18 + j * 14, ey + 17, 4.5, c) for j, c in enumerate((T['sale'], T['aviso'], T['entra']))), texto('docs/readme/generar.py', ex + ew / 2 + 22, ey + 21.5, 11.5, T['suave'], 'mono', 'c'))
+    codigo = [("@panel('recorrido')", T['brillo']), ('def recorrido(tema, forma):', T['texto']), ('  L = Lienzo(838, 622, tema)', T['suave']),
+              ("  L.pon(texto('Llega', 32, 46))", T['suave']), ('  L.pon(L.pulso(ruta, 2.4))', T['suave']), ('  return L', T['entra'])]
+    for j, (t, col) in enumerate(codigo):
+        L.pon(texto(str(j + 1), ex + 20, ey + 62 + j * 24, 11, T['borde'] if L.oscuro else '#B4AFCF', 'mono', 'd'), texto(t, ex + 32, ey + 62 + j * 24, 11.5, col, 'mono'))
+    marcador = L.viaje([(0, {'y': 0}), (1.6, {'y': 0}), (2, {'y': 24}), (3.6, {'y': 24}), (4, {'y': 48}), (5.6, {'y': 48}), (6, {'y': 72}), (7.6, {'y': 72}), (8, {'y': 96}), (9.6, {'y': 96}), (10, {'y': 120}), (11.6, {'y': 120}), (12, {'y': 0})], 12)
+    L.pon(g(caja(ex + 8, ey + 46, ew - 16, 22, 6, T['principal'], extra='fill-opacity=".18"'), clase=marcador))
+    px = ex + 16
+    for t in ('texto en contornos', 'solo CSS'):
+        d, w_ = pastilla(T, t, px, ey + eh - 40, 11, T['brillo'], T['alta'], 700, 24)
+        L.pon(d)
+        px += w_ + 10
+
+    # 3. cuatro versiones de cada panel
+    vx, vy, vw, vh = vistas
+    L.pon(caja(vx, vy, vw, vh, 18, T['tarjeta'], T['borde']))
+    oscuro, claro = TEMAS['oscuro'], TEMAS['claro']
+    def mini(x, y, w, h, t, celu, k):
+        d = caja(x, y, w, h, 7 if not celu else 9, t['fondo'], t['borde'], 'stroke-width="1.2"')
+        d += caja(x + 7, y + 8, w * .5, 5, 2.5, t['texto']) + caja(x + 7, y + 17, w * .32, 4, 2, t['suave'])
+        d += caja(x + 7, y + h - 14, w - 14, 6, 3, t['borde']) + caja(x + 7, y + h - 14, (w - 14) * .62, 6, 3, t['principal'])
+        d += estrella(x + w - 11, y + 12, 4.5, t['brillo'])
+        return g(d, clase=L.flota(1.5, 4, retraso=-k * .8))
+    a, b = (vw - 36) / 2, 64
+    L.pon(mini(vx + 12, vy + 16, a, b, oscuro, False, 0), mini(vx + 24 + a, vy + 16, a, b, claro, False, 1))
+    L.pon(texto('computadora', vx + vw / 2, vy + 98, 11.5, T['suave'], 700, 'c'))
+    for j, t in enumerate((oscuro, claro)):
+        L.pon(mini(vx + vw / 2 - 52 + j * 62, vy + 110, 42, 70, t, True, 2 + j))
+    L.pon(texto('celular', vx + vw / 2, vy + 198, 11.5, T['suave'], 700, 'c'))
+    L.pon(texto(f'{archivos} SVG', vx + vw / 2, vy + 248, 30, T['texto'], 800, 'c'), texto(f'de {len(PANELES)} paneles, oscuros y claros', vx + vw / 2, vy + 272, 12, T['suave'], 500, 'c'))
+
+    # cómo pasa de una columna a otra
+    if chico:
+        rutas = [f'M200 {64 + 3 * 88 - 12}V{titulos[1][1] - 26}', f'M200 {editor[1] + editor[3]}V{titulos[2][1] - 26}']
+    else:
+        rutas = [f'M260 {y + alto / 2}C280 {y + alto / 2} 280 226 300 226' for x, y, w in cartas] + ['M550 226H590']
+    for k, d in enumerate(rutas):
+        L.pon(linea(d, T['lila'], 2, 'stroke-opacity=".4"'), L.pulso(d, T['brillo'], 2.8, k * .5, 40, 2.6))
+
+    # 4. la revisión
+    if chico:
+        L.pon(texto('Antes de subirlo, revisar.mjs comprueba:', 16, 1018, 13.5, T['texto'], 800))
+    else:
+        L.pon(caja(24, 396, 790, 56, 18, T['tarjeta'], T['borde']), texto('revisar.mjs', 40, 429, 13, T['brillo'], 'mono'))
+    for k, ((x, y, w), t) in enumerate(zip(checks, ('Ningún bucle salta', 'Quieto con menos movimiento', 'Nada de otros sitios'))):
+        d = circulo(0, 0, 12, T['entra'], 'fill-opacity=".16"') + icono('check', 0, 0, 14, T['entra'], 2.8)
+        L.pon(g(d, x + 14, y + 16, L.late(.92, 1.08, 2.4, -k * .8, 'transform')), texto(t, x + 34, y + 21, 13, T['texto'], 700))
+    return L
+
+
+# ---------- 20. tarjetas que comparten un solo cielo ----------
+
+def rejilla(nombre, titulo, piezas, semilla):
+    """Junta tarjetas en un panel: un solo fondo y divisiones finas, en vez del mismo fondo repetido.
+
+    Cada tarjeta se dibuja como siempre y aquí se le quita su cielo. Sus ids, keyframes y clases se renombran
+    para que no choquen, y cada una se recorta a su celda: un halo no pasa a la vecina.
+    """
+    dibujos = [PANELES.pop(p)[0] for p in piezas]  # cada tarjeta ya no va sola en el README
+
+    def f(tema, forma):
+        cartas = [d(tema, 'ancho') for d in dibujos]
+        cols = 1 if forma == 'angosto' else 2
+        cw, ch = cartas[0].w, cartas[0].h
+        celda = cw if cols == 1 else 419
+        W, filas = celda * cols, math.ceil(len(cartas) / cols)
+        L = Lienzo(W, ch * filas, tema, titulo, 26, semilla=semilla)
+        T, H = L.T, ch * filas
+        pausadas = []
+        L.pon(f'<g {L.recorte(f"""<rect width="{W}" height="{H}" rx="26"/>""")}>')
+        for j, c in enumerate(cartas):
+            kf = {}
+            for cuadros, k in c._kf.items():
+                kf[k] = L._kf.setdefault(cuadros, f'c{j}{k}')
+            cls = {}
+            for regla, a in c._cls.items():
+                regla = re.sub(r'animation:(k\d+)', lambda m: 'animation:' + kf[m.group(1)], regla)
+                cls[a] = L._cls.setdefault(regla, f'c{j}{a}')
+            ren = lambda t: re.sub(r'class="(a\d+)"', lambda m: f'class="{cls[m.group(1)]}"', re.sub(r'(id="|url\(#)i(\d+)', rf'\1c{j}i\2', t))  # noqa: E731
+            L.defs.extend(ren(d) for d in c.defs)
+            x, y = (j % cols) * celda + (celda - cw) / 2, (j // cols) * ch
+            corte = L.recorte(f'<rect x="{n(-(celda - cw) / 2)}" width="{celda}" height="{ch}"/>')
+            if c.quieto == PAUSA:
+                pausadas.append(f'.c{j} *')
+            L.pon(f'<g class="c{j}" transform="translate({n(x)} {n(y)})" {corte}>' + ''.join(ren(t) for t in c.cuerpo[c.tras_cielo:]) + '</g>')
+        L.pon('</g>')
+        # las divisiones: finas, se apagan en las puntas y llevan una estrella donde se cruzan
+        vert = L.degradado((0, T['lila'], 0), (.5, T['lila'], .55), (1, T['lila'], 0), hacia='x2="0" y2="1"')
+        hori = L.degradado((0, T['lila'], 0), (.5, T['lila'], .55), (1, T['lila'], 0), hacia='x2="1" y2="0"')
+        for k in range(1, cols):
+            L.pon(caja(k * celda - .6, 18, 1.2, H - 36, 0, vert))
+        for k in range(1, filas):
+            L.pon(caja(18, k * ch - .6, W - 36, 1.2, 0, hori))
+            for m in range(1, cols):
+                L.pon(g(estrella(0, 0, 5.5, T['brillo']), m * celda, k * ch, L.late(.35, 1, 3.4, -k * 1.1)))
+        if pausadas:
+            L.reglas_quieto = f'*:not({", ".join(pausadas)}){{animation:none!important}}{", ".join(pausadas)}{{animation{PAUSA}!important}}'
+        return L
+    panel(nombre)(f)
+
+
+rejilla('hace', 'Lo que hace: ¿me alcanza?, un tope para el mes, Lukia, reportes, efectivo con una frase y sin señal',
+        ['hace-alcanza', 'hace-tope', 'hace-lukia', 'hace-reportes', 'hace-frase', 'hace-sin-senal'], 201)
+rejilla('cifras', 'Resultados del artículo y la encuesta', ['cifras-articulo', 'cifras-riesgo'], 202)
+rejilla('partes', 'Cómo está hecha: app, servidor, IA, página, pruebas y documentos', [f'parte-{p}' for p in PARTES], 203)
+rejilla('equipo', 'Sebastian Rabanal y Alex Ynocencio', ['equipo-sebastian', 'equipo-alex'], 204)
 
 
 # ---------- escribir y revisar ----------

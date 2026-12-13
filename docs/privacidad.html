@@ -4,34 +4,176 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidad de LukIA</title>
+<meta name="description" content="Qué datos usa LukIA, dónde se guardan, quién los recibe y cómo borrarlos.">
+<meta name="theme-color" content="#0C0D22" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F6F5FB" media="(prefers-color-scheme: light)">
+<link rel="icon" href="img/icono.png">
+<link rel="preload" href="fuentes/PlusJakartaSans_800ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/PlusJakartaSans_500Medium.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-body { max-width: 40rem; margin: 0 auto; padding: 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #111827; background: #fff; overflow-wrap: break-word; }
-h1, h2 { color: #0B6B4F; line-height: 1.25; }
-h2 { margin-top: 2rem; }
-li { margin-bottom: .5rem; }
-a { color: #0B6B4F; }
-dt { font-weight: 700; margin-top: .75rem; }
-dd { margin: 0; }
+@font-face { font-family: Jakarta; font-weight: 500; font-display: swap; src: url(fuentes/PlusJakartaSans_500Medium.woff2) format("woff2"); }
+@font-face { font-family: Jakarta; font-weight: 700; font-display: swap; src: url(fuentes/PlusJakartaSans_700Bold.woff2) format("woff2"); }
+@font-face { font-family: Jakarta; font-weight: 800; font-display: swap; src: url(fuentes/PlusJakartaSans_800ExtraBold.woff2) format("woff2"); }
+/* La paleta de la app (app/src/colores.js): oscura, y la clara si el celular la pide */
+:root {
+  color-scheme: dark;
+  --fondo: #0C0D22; --tarjeta: #15172E; --alta: #1D2040; --borde: #2A2D4D; --texto: #F4F2FF; --suave: #A6A3C4;
+  --principal: #7C3AED; --brillo: #C4B5FD; --entra: #34D399; --sale: #FB7185; --aviso: #FBBF24; --hero: #241B52;
+  --nube1: #2A1A63; --nube2: #1C1650; --estrellas: rgba(196, 181, 253, .55); --sombra: rgba(5, 6, 20, .5);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --fondo: #F6F5FB; --tarjeta: #FFFFFF; --alta: #EFEDF8; --borde: #E4E1F0; --texto: #14152B; --suave: #5B5878;
+    --principal: #6D28D9; --brillo: #6D28D9; --entra: #047857; --sale: #BE123C; --aviso: #92400E; --hero: #EDE7FF;
+    --nube1: #DDD0FF; --nube2: #E3DCFF; --estrellas: rgba(124, 58, 237, .28); --sombra: rgba(76, 29, 149, .08);
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--fondo); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 5.5rem; }
+body { margin: 0; color: var(--texto); font: 500 1.0625rem/1.65 Jakarta, system-ui, sans-serif; overflow-wrap: break-word; }
+body::before { /* el cielo de LukIA: dos nubes y un polvo de estrellas, quietos */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(1.2px 1.2px at 12% 18%, var(--estrellas) 50%, transparent 52%), radial-gradient(1px 1px at 78% 9%, var(--estrellas) 50%, transparent 52%),
+    radial-gradient(1.4px 1.4px at 64% 34%, var(--estrellas) 50%, transparent 52%), radial-gradient(1px 1px at 28% 61%, var(--estrellas) 50%, transparent 52%),
+    radial-gradient(1.3px 1.3px at 91% 72%, var(--estrellas) 50%, transparent 52%), radial-gradient(1px 1px at 6% 88%, var(--estrellas) 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 47% 93%, var(--estrellas) 50%, transparent 52%), radial-gradient(1px 1px at 37% 6%, var(--estrellas) 50%, transparent 52%),
+    radial-gradient(60vw 50vh at 92% 8%, var(--nube1), transparent 70%), radial-gradient(50vw 60vh at 0 100%, var(--nube2), transparent 70%);
+}
+a { color: var(--brillo); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { color: var(--texto); }
+:focus-visible { outline: 3px solid var(--brillo); outline-offset: 3px; border-radius: .5rem; }
+strong { font-weight: 800; }
+.i { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.saltar { position: absolute; left: 1rem; top: -5rem; z-index: 3; padding: .75rem 1rem; border-radius: .75rem; background: var(--principal); color: #fff; }
+.saltar:focus { top: 1rem; }
+
+header { position: sticky; top: 0; z-index: 2; background: linear-gradient(var(--fondo) 70%, transparent); }
+header nav { max-width: 60rem; margin: 0 auto; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 1rem; }
+.marca { margin-right: auto; display: flex; align-items: center; gap: .5rem; color: var(--texto); font-weight: 800; font-size: 1.25rem; text-decoration: none; }
+.marca svg { width: 1.75rem; height: 2rem; }
+.volver { display: inline-flex; align-items: center; gap: .4rem; color: var(--suave); text-decoration: none; font-weight: 700; font-size: .95rem; }
+.boton { display: inline-flex; align-items: center; gap: .5rem; padding: .65rem 1.15rem; border-radius: 99rem; background: var(--principal); color: #fff; font-weight: 700; font-size: .95rem; text-decoration: none; box-shadow: 0 .4rem 1.8rem rgba(124, 58, 237, .4); transition: transform .2s, background .2s; }
+.boton:hover { color: #fff; background: #6D28D9; transform: translateY(-1px); }
+
+main { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; display: grid; gap: 1.25rem; }
+.portada { padding: 2rem 0 .5rem; }
+.portada .chapa-grande { display: inline-grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 1.1rem; background: var(--principal); color: #fff; box-shadow: 0 .5rem 2.5rem rgba(124, 58, 237, .45); }
+.portada .chapa-grande .i { width: 1.75rem; height: 1.75rem; }
+h1 { margin: 1rem 0 .75rem; font-size: clamp(2rem, 5.5vw, 3.25rem); line-height: 1.08; letter-spacing: -.03em; font-weight: 800; }
+h1 span { color: var(--brillo); }
+.fecha { display: inline-flex; align-items: flex-start; gap: .6rem; margin: 0 0 1rem; padding: .45rem .95rem; border: 1px solid var(--borde); border-radius: 1rem; line-height: 1.45; background: var(--tarjeta); color: var(--suave); font-size: .9rem; font-weight: 700; }
+.fecha::before { content: ""; flex: none; margin-top: .42em; width: .5rem; height: .5rem; border-radius: 50%; background: var(--entra); box-shadow: 0 0 0 4px color-mix(in srgb, var(--entra) 25%, transparent); }
+.intro { max-width: 46rem; color: var(--suave); font-size: 1.125rem; }
+
+.columnas { display: grid; gap: 1.25rem; }
+@media (min-width: 900px) { .columnas { grid-template-columns: 15rem 1fr; align-items: start; } .indice { position: sticky; top: 5.5rem; } }
+.indice { padding: 1.1rem; border: 1px solid var(--borde); border-radius: 1.25rem; background: color-mix(in srgb, var(--tarjeta) 85%, transparent); }
+.indice p { margin: 0 0 .5rem .4rem; color: var(--suave); font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.indice ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+.indice a { display: flex; align-items: center; gap: .6rem; padding: .45rem .5rem; border-radius: .7rem; color: var(--texto); text-decoration: none; font-size: .92rem; font-weight: 700; line-height: 1.3; }
+.indice a .i { color: var(--brillo); width: 1.05em; height: 1.05em; }
+.indice a:hover { background: var(--alta); }
+@media (max-width: 899px) { .indice ol { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); } }
+
+.secciones { display: grid; gap: 1.25rem; min-width: 0; }
+.tarjeta { position: relative; padding: 1.5rem 1.5rem 1.25rem; border: 1px solid var(--borde); border-radius: 1.5rem; background: color-mix(in srgb, var(--tarjeta) 92%, transparent); box-shadow: 0 1rem 2.5rem var(--sombra); overflow: hidden; }
+.tarjeta::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--tono), transparent 70%); opacity: .8; }
+h2 { display: flex; align-items: center; gap: .75rem; margin: 0 0 1rem; font-size: 1.35rem; line-height: 1.25; letter-spacing: -.015em; font-weight: 800; }
+.emblema { display: inline-grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: .85rem; color: var(--tono); background: color-mix(in srgb, var(--tono) 14%, var(--alta)); border: 1px solid color-mix(in srgb, var(--tono) 35%, var(--borde)); }
+.tarjeta p, .tarjeta li, .tarjeta dd { color: color-mix(in srgb, var(--texto) 86%, var(--suave)); }
+.tarjeta p { margin: 0 0 .9rem; }
+.tarjeta ul, .tarjeta ol { margin: 0 0 .9rem; padding-left: 1.3rem; }
+.tarjeta li { margin-bottom: .6rem; padding-left: .2rem; }
+.tarjeta li::marker { color: var(--tono); }
+.tarjeta strong { color: var(--texto); }
+
+#resumen { background: linear-gradient(135deg, color-mix(in srgb, var(--hero) 90%, transparent), color-mix(in srgb, var(--tarjeta) 92%, transparent)); border-color: color-mix(in srgb, var(--principal) 45%, var(--borde)); }
+.resumen { list-style: none; padding: 0 !important; display: grid; gap: .75rem; }
+@media (min-width: 640px) { .resumen { grid-template-columns: 1fr 1fr; } }
+.resumen li { display: flex; gap: .85rem; align-items: flex-start; margin: 0 !important; padding: 1rem !important; border: 1px solid var(--borde); border-radius: 1.1rem; background: var(--tarjeta); color: var(--texto) !important; font-weight: 700; line-height: 1.45; }
+.resumen .chapa { width: 2.4rem; height: 2.4rem; padding: .55rem; border-radius: .8rem; background: var(--principal); color: #fff; }
+
+.pasos { list-style: none; counter-reset: paso; padding: 0 !important; display: grid; gap: .75rem; }
+.pasos li { counter-increment: paso; display: grid; grid-template-columns: 2.25rem 1fr; gap: .75rem; margin: 0 !important; padding: .9rem 1rem !important; border: 1px solid var(--borde); border-radius: 1rem; background: var(--alta); }
+.pasos li::before { content: counter(paso); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--principal); color: #fff; font-weight: 800; }
+
+#quien dl { display: grid; gap: .75rem; margin: 0 0 1rem; }
+@media (min-width: 640px) { #quien dl { grid-template-columns: 1fr 1fr; } }
+#quien dl div { padding: 1rem 1.1rem; border: 1px solid var(--borde); border-radius: 1.1rem; background: var(--alta); }
+#quien dt { margin: 0 0 .35rem; font-weight: 800; color: var(--texto); }
+#quien dd { margin: 0; font-size: .97rem; }
+
+footer { border-top: 1px solid var(--borde); background: var(--fondo); color: var(--suave); font-size: .95rem; }
+footer div { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem 2.5rem; display: grid; gap: .6rem; }
+footer p { margin: 0; }
+footer .enlaces { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+
+@media (max-width: 560px) { .volver span { display: none; } .tarjeta { padding: 1.25rem 1.1rem 1rem; border-radius: 1.25rem; } h2 { font-size: 1.2rem; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .boton { transition: none; } }
+@media print {
+  :root { --fondo: #fff; --tarjeta: #fff; --alta: #fff; --texto: #000; --suave: #333; --borde: #ccc; }
+  body::before, header, .indice, footer .enlaces { display: none; }
+  .tarjeta { box-shadow: none; break-inside: avoid-page; }
+}
 </style>
 </head>
 <body>
-<h1>Política de privacidad de LukIA</h1>
-<p>Última actualización: 13 de diciembre de 2026. Describe la versión 2.1.0, la que se descarga de GitHub.</p>
-<p>LukIA es una app de Android para llevar tus gastos e ingresos. La hace un equipo de estudiantes universitarios en Perú, responsable de los datos que se explican aquí (en adelante, «nosotros»). En el Perú, tus datos están protegidos por la Ley 29733, de Protección de Datos Personales, y su reglamento (Decreto Supremo 016-2024-JUS).</p>
-
-<h2>Lo más importante</h2>
-<ul>
-<li>Tus movimientos se guardan en tu celular y una copia en nuestro servidor, en Estados Unidos.</li>
-<li>Lo que le escribes o le mandas a Lukia, la asistente, sale de tu celular y lo procesa un proveedor de inteligencia artificial (IA) fuera del Perú.</li>
-<li>No vendemos tus datos, no mostramos publicidad y no usamos herramientas de seguimiento.</li>
-<li>Puedes borrar tu cuenta y tus datos desde la app, cuando quieras.</li>
+<a class="saltar" href="#contenido">Ir al contenido</a>
+<header>
+<nav aria-label="LukIA">
+<a class="marca" href="./"><svg viewBox="17 10 64 72" aria-hidden="true"><path d="M34 27V72H70.7L45.5 60.5 34 27M45.5 60.5 34 72" fill="none" stroke="#A78BFA" stroke-width="2.5" stroke-linejoin="round"/><g fill="#EDE9FE" stroke="#8B5CF6" stroke-width="2.5"><circle cx="34" cy="72" r="4.5"/><circle cx="45.5" cy="60.5" r="4.5"/><circle cx="70.7" cy="72" r="4.5"/></g><path d="M34 15 36.5 24.5 46 27 36.5 29.5 34 39 31.5 29.5 22 27 31.5 24.5z" fill="#A78BFA"/></svg>LukIA</a>
+<a class="volver" href="./"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg><span>Volver a la página</span></a>
+<a class="boton" href="https://github.com/lukia-app/lukia/releases/latest/download/lukia.apk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"/></svg>Descargar</a>
+</nav>
+</header>
+<main id="contenido">
+<div class="portada">
+<span class="chapa-grande"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+<h1>Política de privacidad de <span>LukIA</span></h1>
+<p class="fecha">Última actualización: 13 de diciembre de 2026. Describe la versión 2.1.0, la que se descarga de GitHub.</p>
+<p class="intro">LukIA es una app de Android para llevar tus gastos e ingresos. La hace un equipo de estudiantes universitarios en Perú, responsable de los datos que se explican aquí (en adelante, «nosotros»). En el Perú, tus datos están protegidos por la Ley 29733, de Protección de Datos Personales, y su reglamento (Decreto Supremo 016-2024-JUS).</p>
+</div>
+<div class="columnas">
+<nav class="indice" aria-label="Secciones">
+<p>En esta página</p>
+<ol>
+<li><a href="#consentimiento"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tu consentimiento</a></li>
+<li><a href="#servidor"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>Qué guardamos en el servidor y para qué</a></li>
+<li><a href="#celular"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Lo que se queda en tu celular</a></li>
+<li><a href="#ia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>Lo que sale de tu celular cuando usas la IA</a></li>
+<li><a href="#quien"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg>Quién recibe los datos y en qué país</a></li>
+<li><a href="#google"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Datos de Google</a></li>
+<li><a href="#sugerencias"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v3M12 15h.01"/></svg>Las sugerencias de Lukia</a></li>
+<li><a href="#tiempo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Cuánto tiempo los guardamos</a></li>
+<li><a href="#borrar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></svg>Cómo borrar tus datos</a></li>
+<li><a href="#derechos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>Tus derechos</a></li>
+<li><a href="#edad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Edad</a></li>
+<li><a href="#seguridad"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Seguridad</a></li>
+<li><a href="#cambios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>Cambios</a></li>
+<li><a href="#contacto"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v3M12 15h.01"/></svg>Contacto</a></li>
+</ol>
+</nav>
+<div class="secciones">
+<section id="resumen" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0 14.5 9.5 24 12 14.5 14.5 12 24 9.5 14.5 0 12 9.5 9.5z" fill="currentColor" stroke="none"/></svg></span>Lo más importante</h2>
+<ul class="resumen">
+<li><svg class="i chapa" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg><span>Tus movimientos se guardan en tu celular y una copia en nuestro servidor, en Estados Unidos.</span></li>
+<li><svg class="i chapa" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg><span>Lo que le escribes o le mandas a Lukia, la asistente, sale de tu celular y lo procesa un proveedor de inteligencia artificial (IA) fuera del Perú.</span></li>
+<li><svg class="i chapa" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span>No vendemos tus datos, no mostramos publicidad y no usamos herramientas de seguimiento.</span></li>
+<li><svg class="i chapa" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></svg><span>Puedes borrar tu cuenta y tus datos desde la app, cuando quieras.</span></li>
 </ul>
+</section>
 
-<h2>Tu consentimiento</h2>
+<section id="consentimiento" class="tarjeta" style="--tono:var(--entra)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Tu consentimiento</h2>
 <p>La ley peruana considera <strong>datos sensibles</strong> a los ingresos económicos, y LukIA los usa: lo que te entra, lo que gastas y, si nos lo cuentas, tu saldo y tus ahorros. Los usamos solo con tu consentimiento, que nos das al entrar con tu cuenta después de leer esta política. Si no estás de acuerdo, no entres a la app.</p>
 <p>Leer tu Gmail, usar el micrófono, mandar un archivo y contarle tu saldo a Lukia es opcional. Sin eso, igual puedes anotar tus movimientos. Puedes retirar tu consentimiento en cualquier momento: quita el permiso o borra tu cuenta.</p>
+</section>
 
-<h2>Qué guardamos en el servidor y para qué</h2>
+<section id="servidor" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></span>Qué guardamos en el servidor y para qué</h2>
 <ul>
 <li><strong>Tu cuenta de Google:</strong> tu correo y el identificador que Google le da a tu cuenta. Sirven para que entres y recuperes tus datos en otro celular.</li>
 <li><strong>Tus movimientos:</strong> monto, si es gasto o ingreso, categoría, medio de pago, comercio, nota, fecha, cómo se anotó y una huella para no anotar dos veces lo mismo. Sirven para mostrarte tus cuentas y no perderlas. Si escribes el nombre de una persona en la nota, también se guarda.</li>
@@ -39,8 +181,10 @@ dd { margin: 0; }
 <li><strong>Uso de la IA:</strong> cuántas veces al día la usas, para poner un límite diario. No guardamos ahí lo que preguntaste.</li>
 <li><strong>Categorías de comercios:</strong> una lista común con el nombre de cada comercio y su categoría (por ejemplo, una bodega y «Comida»). No dice quién compró ahí.</li>
 </ul>
+</section>
 
-<h2>Lo que se queda en tu celular</h2>
+<section id="celular" class="tarjeta" style="--tono:var(--entra)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span>Lo que se queda en tu celular</h2>
 <ul>
 <li><strong>Tus chats, tu perfil y tus planes:</strong> las conversaciones con Lukia, tu saldo, tus ahorros, tu ingreso mensual, tu meta y tus planes se guardan solo en tu celular. Pero cuando conversas con Lukia, una parte viaja para que pueda responderte: lo explicamos en la sección siguiente.</li>
 <li><strong>Gmail (opcional):</strong> si le das permiso, LukIA lee en tu celular los correos de constancias de tu banco o billetera. Es de solo lectura. La primera vez revisa desde el día 1 del mes anterior; después, los últimos días. No lee publicidad ni correos de otras personas. Del correo solo saca el monto, el comercio o la persona, la fecha y el medio de pago. No guarda el texto. El movimiento sí se copia al servidor, sin el nombre de la persona.</li>
@@ -48,8 +192,10 @@ dd { margin: 0; }
 <li><strong>Notificaciones:</strong> la versión que se descarga de GitHub <strong>no lee</strong> los avisos de Yape, Plin ni tu banco. El permiso de notificaciones solo sirve para recordarte que anotes tu efectivo.</li>
 <li><strong>Constancias que compartes:</strong> la versión 2.1.0 todavía no trae esta función. Cuando llegue, si compartes con LukIA la imagen de una constancia, la leerá en el celular para anotar el monto, la categoría, el medio de pago y la fecha. No guardará la imagen ni su texto, y los nombres de personas no saldrán del celular. LukIA solo verá la imagen que tú le compartas, no tu galería. El lector de texto es de Google (ML Kit): no le envía la imagen ni el texto, pero sí datos técnicos de uso, como el modelo del celular y si la lectura funcionó.</li>
 </ul>
+</section>
 
-<h2>Lo que sale de tu celular cuando usas la IA</h2>
+<section id="ia" class="tarjeta" style="--tono:var(--sale)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg></span>Lo que sale de tu celular cuando usas la IA</h2>
 <p>Estos datos pasan por nuestro servidor y de ahí van a un proveedor de IA. El servidor no los guarda, salvo el nombre del comercio en la lista común:</p>
 <ul>
 <li><strong>Cuando anotas con una frase:</strong> el texto que escribes o dictas (por ejemplo, «menú 8 soles efectivo»), si hace falta la IA para entenderlo.</li>
@@ -59,49 +205,61 @@ dd { margin: 0; }
 </ul>
 <p>No les enviamos tu correo ni el identificador de tu cuenta. Evita escribirle a Lukia contraseñas, claves o números de tarjeta.</p>
 <p><strong>Micrófono (opcional):</strong> se enciende cuando lo tocas. Si conversas por voz con Lukia, vuelve a escucharte después de cada respuesta, hasta que termines la conversación. Quien convierte tu voz en texto es el servicio de voz de tu celular, normalmente el de Google, que puede procesar el audio en sus servidores. LukIA no recibe ni guarda el audio, solo el texto.</p>
+</section>
 
-<h2>Quién recibe los datos y en qué país</h2>
+<section id="quien" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></svg></span>Quién recibe los datos y en qué país</h2>
 <p>Para funcionar, LukIA envía datos fuera del Perú. Al usarla aceptas este envío, que la ley llama flujo transfronterizo.</p>
 <dl>
-<dt>Render (Estados Unidos)</dt>
-<dd>Aloja nuestro servidor. Por ahí pasa todo lo que la app envía.</dd>
-<dt>Supabase (Estados Unidos)</dt>
-<dd>Aloja la base de datos, con lo que dice «Qué guardamos en el servidor».</dd>
-<dt>Z.ai (Singapur)</dt>
-<dd>Es el primer proveedor de IA que usamos. Según sus condiciones, no entrena sus modelos con lo que le enviamos, aunque puede conservarlo un tiempo en memoria temporal.</dd>
-<dt>Cloudflare (su red está en varios países)</dt>
-<dd>Es la IA que usamos si la primera no responde. Según sus condiciones, no entrena sus modelos con lo que le enviamos.</dd>
-<dt>DeepSeek (China)</dt>
-<dd>Es la última opción, si fallan las otras dos. No recibe imágenes, pero sí texto, incluido el de tus archivos. Sus condiciones no dejan claro si usa ese texto para entrenar sus modelos.</dd>
-<dt>Google (Estados Unidos y otros países)</dt>
-<dd>Comprueba tu cuenta cuando entras y, si das permiso, entrega a tu celular los correos del banco.</dd>
-<dt>GitHub (Estados Unidos)</dt>
-<dd>La app le pregunta si hay una versión nueva y la descarga de ahí. No le enviamos tus datos de LukIA.</dd>
+<div><dt>Render (Estados Unidos)</dt>
+<dd>Aloja nuestro servidor. Por ahí pasa todo lo que la app envía.</dd></div>
+<div><dt>Supabase (Estados Unidos)</dt>
+<dd>Aloja la base de datos, con lo que dice «Qué guardamos en el servidor».</dd></div>
+<div><dt>Z.ai (Singapur)</dt>
+<dd>Es el primer proveedor de IA que usamos. Según sus condiciones, no entrena sus modelos con lo que le enviamos, aunque puede conservarlo un tiempo en memoria temporal.</dd></div>
+<div><dt>Cloudflare (su red está en varios países)</dt>
+<dd>Es la IA que usamos si la primera no responde. Según sus condiciones, no entrena sus modelos con lo que le enviamos.</dd></div>
+<div><dt>DeepSeek (China)</dt>
+<dd>Es la última opción, si fallan las otras dos. No recibe imágenes, pero sí texto, incluido el de tus archivos. Sus condiciones no dejan claro si usa ese texto para entrenar sus modelos.</dd></div>
+<div><dt>Google (Estados Unidos y otros países)</dt>
+<dd>Comprueba tu cuenta cuando entras y, si das permiso, entrega a tu celular los correos del banco.</dd></div>
+<div><dt>GitHub (Estados Unidos)</dt>
+<dd>La app le pregunta si hay una versión nueva y la descarga de ahí. No le enviamos tus datos de LukIA.</dd></div>
 </dl>
 <p>Como cualquier servicio de internet, los que se conectan directamente con tu celular ven tu dirección IP. También entregaríamos datos a una autoridad si la ley nos obliga.</p>
+</section>
 
-<h2>Datos de Google</h2>
+<section id="google" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>Datos de Google</h2>
 <p>El uso que LukIA hace de la información recibida de las API de Google cumple con la <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de datos de usuario de los servicios de API de Google</a>, incluidos los requisitos de uso limitado. Lo que sacamos de tus correos solo se usa para anotar tus movimientos y mostrarte tus cuentas. No se usa para publicidad, no se vende y ninguna persona del equipo lee tus correos. Solo pasa a otros lo necesario para que la app funcione: el movimiento, a nuestro servidor; y el nombre del comercio y los totales de tus cuentas, a la IA.</p>
+</section>
 
-<h2>Las sugerencias de Lukia</h2>
+<section id="sugerencias" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v3M12 15h.01"/></svg></span>Las sugerencias de Lukia</h2>
 <p>Lukia usa tus datos para calcular si te alcanza y proponerte planes de ahorro. Son una guía y pueden tener errores: no son asesoría financiera. No decidimos nada sobre ti con esos cálculos, no te ponemos un puntaje de crédito y no los compartimos con bancos ni empresas de préstamos.</p>
+</section>
 
-<h2>Cuánto tiempo los guardamos</h2>
+<section id="tiempo" class="tarjeta" style="--tono:var(--aviso)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>Cuánto tiempo los guardamos</h2>
 <ul>
 <li><strong>En el servidor:</strong> tu cuenta, tus movimientos, tus sesiones y tu uso de la IA, hasta que borres tu cuenta. Si borras un solo movimiento, deja de aparecer en la app, pero queda marcado como borrado en el servidor hasta que borres la cuenta.</li>
 <li><strong>En tu celular:</strong> hasta que cierres sesión, borres tu cuenta o desinstales la app. Cada chat lo puedes borrar por separado, y también puedes pedirle a Lukia que olvide algo, como tu ingreso o tus planes.</li>
 <li><strong>La lista común de comercios y categorías:</strong> se conserva, porque no está unida a ninguna cuenta.</li>
 </ul>
+</section>
 
-<h2>Cómo borrar tus datos</h2>
-<ol>
+<section id="borrar" class="tarjeta" style="--tono:var(--sale)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></svg></span>Cómo borrar tus datos</h2>
+<ol class="pasos">
 <li>En la app, entra a <strong>Ajustes → Borrar mi cuenta</strong>. Se borran en ese momento tu cuenta, tus movimientos, tus sesiones y tu uso de la IA del servidor, y todo lo de LukIA en ese celular.</li>
 <li>Si ya no tienes la app, vuelve a instalarla, entra con la misma cuenta de Google y haz lo mismo.</li>
 <li>Para que LukIA deje de leer tu Gmail, apaga <strong>Correos del banco</strong> en Ajustes. Para quitarle el permiso del todo, entra a <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
 </ol>
 <p>Cerrar sesión borra los datos del celular, pero no la copia del servidor.</p>
+</section>
 
-<h2>Tus derechos</h2>
+<section id="derechos" class="tarjeta" style="--tono:var(--entra)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>Tus derechos</h2>
 <p>La ley te permite:</p>
 <ul>
 <li><strong>Acceder</strong> a tus datos: los ves en la app y puedes descargar tu balance pidiéndoselo a Lukia.</li>
@@ -110,17 +268,36 @@ dd { margin: 0; }
 <li><strong>Oponerte</strong> a un uso o <strong>retirar tu consentimiento:</strong> quita el permiso o borra tu cuenta.</li>
 </ul>
 <p>Si algo de esto no lo puedes hacer desde la app, escríbenos como dice «Contacto». Si crees que no respetamos tus derechos, puedes reclamar ante la Autoridad Nacional de Protección de Datos Personales, del Ministerio de Justicia y Derechos Humanos.</p>
+</section>
 
-<h2>Edad</h2>
+<section id="edad" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>Edad</h2>
 <p>LukIA es para mayores de 18 años.</p>
+</section>
 
-<h2>Seguridad</h2>
+<section id="seguridad" class="tarjeta" style="--tono:var(--entra)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>Seguridad</h2>
 <p>La conexión con el servidor va cifrada (https). En el celular, los datos están en el espacio privado que Android reserva para la app, y la llave de tu sesión, en su almacén seguro. Usa un bloqueo de pantalla: quien tenga tu celular desbloqueado puede ver tus cuentas. Ningún sistema es infalible. Si un problema de seguridad afecta tus datos, te avisaremos y lo informaremos a la autoridad, como manda la ley.</p>
+</section>
 
-<h2>Cambios</h2>
+<section id="cambios" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg></span>Cambios</h2>
 <p>Si una versión nueva usa otros datos, actualizaremos esta página antes de publicarla. Los cambios anteriores se pueden ver en el <a href="https://github.com/lukia-app/lukia/commits/HEAD/docs/privacidad.html">historial del archivo</a>.</p>
+</section>
 
-<h2>Contacto</h2>
+<section id="contacto" class="tarjeta" style="--tono:var(--brillo)">
+<h2><span class="emblema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v3M12 15h.01"/></svg></span>Contacto</h2>
 <p>Escríbenos en <a href="https://github.com/lukia-app/lukia/issues">github.com/lukia-app/lukia/issues</a>. Es una página <strong>pública</strong>: no pongas tu nombre, tu correo, tus montos ni capturas con datos. Cuéntanos solo qué necesitas y acordaremos contigo una forma privada de seguir.</p>
+</section>
+</div>
+</div>
+</main>
+<footer>
+<div>
+<p>Hecha en Lima por <a href="https://github.com/CoreCodev">Sebastian Rabanal</a> y <a href="https://github.com/LimitCodev">Alex Ynocencio</a>.</p>
+<p>LukIA no pertenece a Yape, Plin ni a ningún banco. Las marcas son de sus dueños.</p>
+<p class="enlaces"><a href="./">Página de LukIA</a> <a href="https://github.com/lukia-app/lukia">Código en GitHub</a> <a href="#contenido">Volver arriba</a></p>
+</div>
+</footer>
 </body>
 </html>

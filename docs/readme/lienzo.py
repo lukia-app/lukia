@@ -243,6 +243,8 @@ class Lienzo:
         self.defs, self.cuerpo, self._kf, self._cls = [], [], {}, {}
         if cielo:
             self._cielo()
+        self.tras_cielo = len(self.cuerpo)  # lo que viene después es el dibujo: `rejilla` lo reusa sin el fondo
+        self.reglas_quieto = None  # para mezclar paneles con distinto `quieto`
 
     def pon(self, *piezas):
         self.cuerpo.extend(piezas)
@@ -364,5 +366,5 @@ class Lienzo:
         estilo = ''.join(f'@keyframes {v}{{{k}}}' for k, v in self._kf.items()) + ''.join(f'.{v}{{{k}}}' for k, v in self._cls.items())
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">'
                 f'<title>{escape(self.titulo)}</title>'
-                f'<style>{estilo}@media(prefers-reduced-motion:reduce){{*{{animation{self.quieto}!important}}}}</style>'
+                f'<style>{estilo}@media(prefers-reduced-motion:reduce){{{self.reglas_quieto or f"*{{animation{self.quieto}!important}}"}}}</style>'
                 f'<defs>{"".join(self.defs)}</defs>{"".join(self.cuerpo)}{marco}</svg>')
