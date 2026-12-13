@@ -9,9 +9,9 @@ import { Esperando } from '../componentes/Esperando';
 import { AvatarLukia } from '../componentes/Lukia';
 import { Texto } from '../componentes/Texto';
 import { avisarAppsAlLector } from '../datos/avisos';
-import { leerCorreos, permitirCorreos } from '../datos/correos';
+import { gmailEnPausaHasta, leerCorreos, permitirCorreos } from '../datos/correos';
 import { CLAVE_CONSTANCIAS, inicioDelMes, movimientosEntre } from '../datos/db';
-import { MES } from '../movimientos';
+import { HORA, MES } from '../movimientos';
 import { sincronizar } from '../datos/sync';
 import { useTema } from '../tema';
 
@@ -103,6 +103,7 @@ function PasoConstancias({ seguir }: { seguir: () => void }) {
 
 /** Mientras se leen los correos desde el mes pasado (el primer análisis), y cuántos movimientos salieron. */
 function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; seguir: () => void }) {
+  const pausa = encontrados === 'leyendo' ? null : gmailEnPausaHasta();
   const hoy = new Date();
   const meses = `${MES.format(inicioDelMes(hoy, -1)).toLowerCase()} y ${MES.format(hoy).toLowerCase()}`;
   return (
@@ -125,6 +126,11 @@ function Analisis({ encontrados, seguir }: { encontrados: 'leyendo' | number; se
           <Texto tono="suave" className="text-center text-base">
             {encontrados === 1 ? 'Encontré 1 movimiento' : `Encontré ${encontrados} movimientos`} de {meses}. Con esto Lukia
             ya conoce tus gastos.
+          </Texto>
+        )}
+        {pausa && (
+          <Texto tono="suave" className="text-center text-base">
+            Gmail me pidió esperar un rato. Desde las {HORA.format(pausa)} sigo leyendo el resto de tus correos, sin que hagas nada.
           </Texto>
         )}
       </View>

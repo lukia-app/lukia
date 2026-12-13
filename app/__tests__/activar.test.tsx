@@ -1,14 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
-import { leerCorreos, permitirCorreos } from '../src/datos/correos';
+import { gmailEnPausaHasta, leerCorreos, permitirCorreos } from '../src/datos/correos';
 import { sincronizar } from '../src/datos/sync';
 import Activar from '../src/app/activar';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 // La versión de GitHub se compila sin el lector de avisos: el módulo nativo no existe
 jest.mock('../src/datos/avisos', () => ({ avisarAppsAlLector: jest.fn() }));
-jest.mock('../src/datos/correos', () => ({ permitirCorreos: jest.fn(), leerCorreos: jest.fn(async () => 0) }));
+jest.mock('../src/datos/correos', () => ({ permitirCorreos: jest.fn(), leerCorreos: jest.fn(async () => 0), gmailEnPausaHasta: jest.fn(() => null) }));
 jest.mock('../src/datos/sync', () => ({ sincronizar: jest.fn() }));
 jest.mock('../modules/lukia-notificaciones', () => ({ __esModule: true, default: null }));
 jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
@@ -42,6 +42,17 @@ test('al dar permiso muestra que está leyendo los correos y después cuántos m
   await act(async () => terminar());
   expect(await screen.findByText(/Encontré 3 movimientos/)).toBeTruthy();
   expect(screen.getByText('Seguir')).toBeTruthy();
+});
+
+test('si Gmail pidió esperar, muestra lo encontrado y desde qué hora sigue', async () => {
+  jest.mocked(permitirCorreos).mockResolvedValue(true);
+  jest.mocked(sincronizar).mockResolvedValue();
+  jest.mocked(gmailEnPausaHasta).mockReturnValue(new Date(2026, 11, 13, 18, 30));
+  await irACorreos();
+  await fireEvent.press(screen.getByText('Leer mis correos del banco'));
+  expect(await screen.findByText(/Encontré 3 movimientos/)).toBeTruthy();
+  expect(screen.getByText(/Gmail me pidió esperar un rato\. Desde las 6:30/)).toBeTruthy();
+  jest.mocked(gmailEnPausaHasta).mockReturnValue(null);
 });
 
 test('si Gmail falla en el análisis, vuelve al paso y lo dice en vez de decir "Listo"', async () => {
