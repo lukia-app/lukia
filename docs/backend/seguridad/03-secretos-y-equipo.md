@@ -7,7 +7,7 @@
 | Cosa | Dónde vive | Estado |
 |---|---|---|
 | `app/lukia-upload.jks` y `app/credentials.json` | La máquina de quien firma, más un respaldo privado | Ya los ignora `app/.gitignore` (comprobado con `git check-ignore`) |
-| Claves de Z.ai, Cloudflare y DeepSeek | GitHub Secrets para el CI y Secret Manager o variables secretas para producción | Pendiente (sesión 5) |
+| Claves de Z.ai, Cloudflare y DeepSeek | En local, `server/.env` de cada desarrollador (ya ignorado por el `.gitignore` de la raíz). GitHub Secrets para el CI y Secret Manager o variables secretas para producción | DeepSeek local: listo el 13-dic-2026. CI y producción: pendiente (sesión 5) |
 | `DATABASE_URL` y `DATABASE_URL_DIRECTA` | Igual que las claves de IA. En local, `.env`, que ya está ignorado | Pendiente (sesión 3) |
 | La cuenta de servicio de Play Integrity | Secret Manager | Pendiente (sesión 8) |
 | Copias de la base | Un lugar privado y cifrado | Ver [02](02-datos-de-usuarios.md) |
@@ -16,6 +16,12 @@
 - **Si una clave llega a git**, se rota de inmediato en el panel del proveedor. Borrar el commit no basta, porque ya pudo copiarse.
 - **Activar la protección de push y el escaneo de secretos de GitHub** en el repo: Settings → Code security. Que sea gratis para repos públicos está NO VERIFICADO aquí; hay que confirmarlo en Settings.
 - **`.env.example`** lleva solo los nombres de las variables, nunca los valores.
+- **Una clave por desarrollador.** Cada persona del equipo tiene su propia clave de DeepSeek, creada en https://platform.deepseek.com/api_keys con su nombre. Todas gastan el mismo saldo, pero si se filtra una se borra solo esa, sin cortar a los demás.
+- **Cómo preparar la clave en local:**
+  1. `cp server/.env.example server/.env` y `chmod 600 server/.env`.
+  2. Abrir `server/.env` con un editor y pegar la clave en `DEEPSEEK_API_KEY=`. No usar `echo sk-... > .env`: la clave quedaría en el historial de la terminal.
+  3. Comprobar sin mostrar la clave: `git check-ignore -v server/.env` debe nombrar `.gitignore`, y `git status --short` no debe listar `server/.env`.
+- **Cómo pasar una clave nueva:** por un canal que se borre solo (mensaje temporal o un enlace de un solo uso). Nunca por un issue, un PR, un commit ni un chat que guarde el historial.
 
 ## 2. Los datos personales del equipo
 
