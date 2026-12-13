@@ -247,6 +247,6 @@ test('olvidar borra solo lo que el usuario pidió', () => {
 
 test('llenadoDelChat llega a 1 cuando Lukia ya no ve el inicio', () => {
   const muchos = (n: number) => Array.from({ length: n }, () => nuevoMensaje('u', 'hola'));
-  expect(llenadoDelChat(muchos(6))).toBe(0.5);
-  expect(llenadoDelChat(muchos(30))).toBe(1);
+  expect(llenadoDelChat(muchos(20))).toBe(0.5);
+  expect(llenadoDelChat(muchos(50))).toBe(1);
 });

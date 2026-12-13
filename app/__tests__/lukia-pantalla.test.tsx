@@ -240,13 +240,15 @@ test('la barra de memoria avisa cuando el chat ya es largo', async () => {
   await render(<Lukia />);
   expect(screen.getByLabelText('Memoria de Lukia en este chat')).toBeTruthy();
   expect(screen.queryByText(/Este chat ya es largo/)).toBeNull();
-  for (let i = 0; i < 6; i++) {
+  expect(screen.getByText('3%')).toBeTruthy(); // el saludo: 1 de 40
+  for (let i = 0; i < 20; i++) {
     jest.mocked(api).mockResolvedValueOnce({ texto: `ok ${i}`, acciones: [] });
     await escribir(`hola ${i}`);
   }
-  // 1 saludo + 12 mensajes: la lista no los dibuja todos, así que se mira la barra
-  expect(api).toHaveBeenCalledTimes(6);
+  // 1 saludo + 40 mensajes: la lista no los dibuja todos, así que se mira la barra
+  expect(api).toHaveBeenCalledTimes(20);
   expect(await screen.findByText(/Este chat ya es largo/)).toBeTruthy();
+  expect(screen.getByText('100%')).toBeTruthy();
 });
 
 test('en la primera conversación no hay botón de chats', async () => {
