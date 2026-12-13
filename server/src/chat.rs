@@ -592,6 +592,9 @@ pub async fn chat(
     for m in &mut mensajes {
         m.texto = m.texto.trim().to_owned();
     }
+    // solo el largo: aquí nada va a Postgres, y un \0 en el texto de un archivo viejo (antes de que `limpiar`
+    // lo quitara) vuelve en cada mensaje del chat; rechazarlo trabaría ese chat
+    let cabe = |t: &str, max: usize| t.chars().count() <= max;
     // el último lo escribe el usuario: es lo que Lukia contesta
     if mensajes.len() > MAX_MENSAJES
         || !mensajes.last().is_some_and(|m| m.rol == Rol::U)
@@ -604,10 +607,10 @@ pub async fn chat(
                 } else {
                     MAX_RESPUESTA + MAX_MARCAS
                 };
-                m.texto.is_empty() || !corto(&m.texto, tope)
+                m.texto.is_empty() || !cabe(&m.texto, tope)
             })
-        || !corto(&p.contexto, MAX_CONTEXTO)
-        || p.archivo.as_deref().is_some_and(|a| !corto(a, MAX_ARCHIVO))
+        || !cabe(&p.contexto, MAX_CONTEXTO)
+        || p.archivo.as_deref().is_some_and(|a| !cabe(a, MAX_ARCHIVO))
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }

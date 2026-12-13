@@ -17,8 +17,10 @@ export type Leido = {
 const NUMEROS: Record<string, number> = Object.assign(Object.create(null), {
   un: 1, una: 1, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17,
   dieciocho: 18, diecinueve: 19, veinte: 20, veintiun: 21, veintiuna: 21, treinta: 30, cuarenta: 40, cincuenta: 50,
-  sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100,
+  sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300,
+  cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900, mil: 1000,
 });
+const MAX_CENTIMOS = 99_999_999; // el tope de leerMonto
 ['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'].forEach((p, i) => {
   NUMEROS[p] = i + 1;
   NUMEROS[`veinti${p}`] = 21 + i;
@@ -117,6 +119,17 @@ export function leerFrase(texto: string): Leido {
   for (let i = 0; i < palabras.length; i++) {
     let valor = numero(palabras, i);
     if (valor === null) continue;
+    // "doscientos cincuenta", "dos mil quinientos": las palabras seguidas se suman de mayor a menor y "mil" multiplica
+    if (!/^\d/.test(palabras[i])) {
+      // lo que sigue cabe en los ceros del anterior: "ciento treinta" sí, "cinco cuatro" son dos montos
+      const ceros = (n: number) => 10 ** /0*$/.exec(String(n))![0].length;
+      let ultimo = NUMEROS[palabras[i]];
+      for (let sig = palabras[i + 1]; sig === 'mil' || NUMEROS[sig] < ceros(ultimo); sig = palabras[i + 1]) {
+        valor = sig === 'mil' ? valor * 1000 : valor + NUMEROS[sig] * 100;
+        ultimo = NUMEROS[sig];
+        i++;
+      }
+    }
     const decena = NUMEROS[palabras[i]];
     if (decena >= 30 && decena % 10 === 0 && palabras[i + 1] === 'y' && NUMEROS[palabras[i + 2]] < 10) {
       valor += NUMEROS[palabras[i + 2]] * 100; // "treinta y cinco"
@@ -131,7 +144,7 @@ export function leerFrase(texto: string): Leido {
       valor += 50;
       i += 2;
     }
-    montos.add(valor);
+    if (valor <= MAX_CENTIMOS) montos.add(valor);
   }
 
   const ingresos = buscar(palabras, INGRESOS);

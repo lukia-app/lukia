@@ -437,7 +437,7 @@ mod tests {
     async fn textos_raros_no_tumban_la_ia(db: PgPool) {
         let app = probar(db.clone());
         let t = entrar(&app, "ana").await;
-        // \u0000 no pasa en ninguna ruta: es un 422, no un 500
+        // \u0000: 422 donde iría a Postgres; el chat no guarda nada y lo deja pasar
         assert_eq!(
             interpretar(&app, Some(&t), "\u{0}menu 8").await.0,
             StatusCode::UNPROCESSABLE_ENTITY
@@ -446,7 +446,7 @@ mod tests {
             chat(&app, &t, json!([{ "rol": "u", "texto": "ho\u{0}la" }]))
                 .await
                 .0,
-            StatusCode::UNPROCESSABLE_ENTITY
+            StatusCode::OK
         );
         let raros = [
             "🙂".repeat(200),
@@ -665,6 +665,14 @@ mod tests {
                 estado
             );
         }
+        // un \0 en el texto de un archivo viejo no traba el chat
+        let cuerpo = json!({ "mensajes": hola, "contexto": "", "archivo": "S/ 20\u{0}" });
+        assert_eq!(
+            pedir(&app, "POST", "/ia/chat", Some(&t), Some(cuerpo))
+                .await
+                .0,
+            StatusCode::OK
+        );
         assert_eq!(
             chat(&app, &t, json!([{ "rol": "u", "texto": "esto falla" }]))
                 .await
