@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { colores } from '../colores';
@@ -10,7 +10,12 @@ import { Texto } from './Texto';
 export function Pantalla({ children, conBarra }: { children: ReactNode; conBarra?: boolean }) {
   return (
     <SafeAreaView className="flex-1 bg-fondo" edges={conBarra ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
-      <ScrollView contentContainerClassName="grow gap-4 px-5 pb-8 pt-6">{children}</ScrollView>
+      {/* con el teclado abierto, los botones de abajo suben en vez de quedar tapados, y se tocan al primer intento */}
+      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerClassName="grow gap-4 px-5 pb-8 pt-6" keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

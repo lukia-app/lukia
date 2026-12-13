@@ -10,6 +10,8 @@ import { sincronizar, useRecargar } from '../../datos/sync';
 import { formatearMonto, montoConSigno } from '../../montos';
 import { agruparPorDia, FECHA_LARGA, filtrar, HORA, nombreDeMovimiento, type Filtro, type Movimiento } from '../../movimientos';
 import { useTema } from '../../tema';
+import { AVISO_CONSTANCIAS } from '../../avisos';
+import LukiaNotificaciones from '../../../modules/lukia-notificaciones';
 
 const FILTROS: [Filtro, string][] = [
   ['todo', 'Todo'],
@@ -141,7 +143,9 @@ export default function Movimientos() {
       {filtroVisible !== 'pases' && dias.length === 0 && (
         <Texto tono="suave" className="text-base">
           {todos.length === 0
-            ? 'Aún no hay movimientos. Cuando pagues o te paguen, aparecerán aquí.'
+            ? LukiaNotificaciones
+              ? 'Aún no hay movimientos. Cuando pagues o te paguen, aparecerán aquí.'
+              : `Aún no hay movimientos. ${AVISO_CONSTANCIAS} El efectivo, con el botón +.`
             : 'No hay movimientos con este filtro.'}
         </Texto>
       )}

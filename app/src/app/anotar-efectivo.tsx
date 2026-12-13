@@ -86,6 +86,7 @@ export default function AnotarEfectivo() {
         editable={!pensando}
         maxLength={200}
         placeholder="menu 8 lucas"
+        autoFocus // se llega aquí para escribir: el teclado sale solo, sin otro toque
         autoCorrect={false}
         returnKeyType="done"
       />

@@ -66,7 +66,7 @@ export function calcularAlcance({ hoy, gastoReciente, primerMovimiento, mes, sal
   }
 
   if (!primerMovimiento) {
-    return { ...base, estado: 'empezando', mensaje: 'Cuando entren tus primeros pagos, aquí te digo si te alcanza hasta fin de mes.' };
+    return { ...base, estado: 'empezando', mensaje: 'Con tus primeros pagos anotados, aquí te digo si te alcanza hasta fin de mes.' };
   }
   const sobrante = mes.entradas - mes.salidas - ritmo * diasQueFaltan;
   return sobrante >= 0
