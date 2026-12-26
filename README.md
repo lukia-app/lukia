@@ -1,5 +1,7 @@
 <div align="center">
 
+<h1>LukIA: app de finanzas personales para universitarios en Perú</h1>
+
 <p><a href="https://lukia-app.github.io/lukia/">
 <picture>
   <source media="(max-width: 860px) and (prefers-color-scheme: light)" srcset="docs/readme/svg/portada-angosto-claro.svg">
@@ -40,6 +42,8 @@
 LukIA es una app de finanzas personales para **universitarios peruanos**: gente que no recibe lo mismo todos los meses (mesada, propinas, cachuelos) y que paga casi todo con Yape en montos chiquitos que nadie apunta.
 
 Su idea central: **la app lleva la cuenta sola**. No tienes que llenar formularios. Compartes la constancia de tu pago, o dejas que lea los correos de tu banco, y LukIA hace el resto. Lo único que anotas a mano es el efectivo, y basta con una frase.
+
+> **English:** LukIA is an Android personal finance app and expense tracker for university students in Peru. Share a Yape, Plin or bank receipt and it logs the expense on your phone, even offline. React Native, Expo, TypeScript and a Rust API.
 
 El nombre junta **lucas** (como le decimos a la plata) e **IA**, la que ordena tus gastos y te los explica en simple.
 
